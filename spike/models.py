@@ -1,0 +1,43 @@
+from django.db import models
+
+class Member(models.Model):
+    active = models.BooleanField(default=False)
+    unit = models.PositiveIntegerField()
+
+class Listing(models.Model):
+    owner = models.ForeignKey(Member, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16, default='freelance')
+    status = models.CharField(max_length=16, default='active')
+    capacity = models.PositiveIntegerField(default=1)
+    revision = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity')]
+
+class Application(models.Model):
+    listing = models.ForeignKey(Listing, on_delete=models.PROTECT)
+    member = models.ForeignKey(Member, on_delete=models.PROTECT)
+    accepted = models.BooleanField(default=False)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['listing','member'], name='one_application_per_member')]
+
+class Agreement(models.Model):
+    application = models.OneToOneField(Application, on_delete=models.PROTECT)
+    status = models.CharField(max_length=16, default='active')
+    revision = models.PositiveIntegerField(default=1)
+
+class Confirmation(models.Model):
+    agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
+    member = models.ForeignKey(Member, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['agreement','member','revision'], name='one_confirmation_per_revision')]
+
+class OutboxEvent(models.Model):
+    key = models.CharField(max_length=120, unique=True)
+    kind = models.CharField(max_length=40)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, default='pending')
+    token = models.PositiveBigIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
