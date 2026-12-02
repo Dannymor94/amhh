@@ -25,14 +25,25 @@ docker exec -i "$POSTGRES_CONTAINER" createdb -U amhh amhh_demo
 python -m pip install -c requirements.lock -r requirements.demo.txt
 python -m pip check
 python -m django check --deploy --fail-level WARNING
+# Invalid demo environments must fail before serving any request.
+if env -u AMHH_SECRET_KEY python -m django check > "$work/invalid.log" 2>&1; then
+  echo 'Missing secret accepted'; exit 1
+fi
+if PGDATABASE=amhh python -m django check > "$work/invalid.log" 2>&1; then
+  echo 'Wrong database accepted'; exit 1
+fi
+if AMHH_DEMO_ORIGIN=http://localhost:18443 python -m django check > "$work/invalid.log" 2>&1; then
+  echo 'Insecure origin accepted'; exit 1
+fi
+echo 'DEMO_INVALID_CONFIG_REFUSED_PASS'
 python -m django migrate --noinput
 python -m spike.demo_seed seed > "$work/accounts.json"
 # Real separate WSGI server, loopback only.
 gunicorn spike.demo_wsgi:application --bind 127.0.0.1:18081 --workers 2 --timeout 30 --access-logfile /dev/null > "$work/app.log" 2>&1 &
 app_pid=$!
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$work/key.pem" -out "$work/cert.pem" > /dev/null 2>&1
-docker pull caddy:2.11.9-alpine
-image="$(docker image inspect --format '{{index .RepoDigests 0}}' caddy:2.11.9-alpine)"
+image="caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+docker pull "$image"
 printf 'DEMO_PROXY_IMAGE %s\n' "$image"
 export DEMO_GATE_HASH="$(docker run --rm "$image" caddy hash-password --plaintext "$gate_password")"
 # Caddy is the only proxy; localhost TLS certificate trusted explicitly by curl.
@@ -44,6 +55,7 @@ for i in $(seq 1 30); do
   sleep 1
 done
 [[ "$code" == 401 ]]
+[[ "$(curl -s --cacert "$work/cert.pem" -u 'reviewer:wrong-password' -o /dev/null -w '%{http_code}' "$base/login/")" == 401 ]]
 auth="$DEMO_GATE_USER:$gate_password"
 request() { curl --silent --show-error --cacert "$work/cert.pem" -u "$auth" "$@"; }
 [[ "$(request -o /dev/null -w '%{http_code}' "$base/")" == 404 ]]
