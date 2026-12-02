@@ -9,7 +9,7 @@ from .worker import run_tick
 
 class CommunityTests(TransactionTestCase):
     def member(self,n,role='member'):
-        return Member.objects.create(active=True,unit=1,role=role,user=get_user_model().objects.create_user(username=f'synthetic_{n}'))
+        return Member.objects.create(active=True,unit=1,role=role,support_until=timezone.now()+timedelta(hours=8) if role=='central_admin' else None,user=get_user_model().objects.create_user(username=f'synthetic_{n}'))
     def setUp(self):
         self.a=self.member('a')
         self.b=self.member('b')
@@ -87,4 +87,42 @@ class CommunityTests(TransactionTestCase):
         self.assertEqual(c.route_tickets(),1)
         t.refresh_from_db()
         self.assertEqual(t.assignee_id,other.pk)
+        self.assertEqual(c.route_tickets(),0)
+
+    def test_routing_skips_self_report_before_limit_and_requires_availability(self):
+        own=c.report(self.admin.pk,'complaint','Own report')
+        target=c.report(self.a.pk,'technical','Other report')
+        self.assertEqual(c.route_tickets(limit=1),1)
+        own.refresh_from_db();target.refresh_from_db()
+        self.assertIsNone(own.assignee_id)
+        self.assertEqual(target.assignee_id,self.admin.pk)
+        from .rules import availability
+        availability(self.admin.pk,False)
+        another=c.report(self.b.pk,'support','Another report')
+        self.assertEqual(c.route_tickets(limit=1),0)
+        another.refresh_from_db()
+        self.assertIsNone(another.assignee_id)
+
+    def test_config_rate_and_withdraw(self):
+        from .rules import rules,update_rules,BOUNDS
+        data={k:getattr(rules(),k) for k in BOUNDS}
+        data.update(group_min=2,initiative_daily=1,ticket_daily=1,ticket_capacity=1)
+        with self.assertRaises(Rejected): update_rules(self.a.pk,0,data)
+        update_rules(self.admin.pk,0,data)
+        with self.assertRaises(Rejected): update_rules(self.admin.pk,0,data)
+        item=c.propose(self.a.pk,'Idea','Synthetic')
+        with self.assertRaises(c.RateLimited): c.propose(self.a.pk,'Another','Synthetic')
+        c.vote(self.b.pk,item.pk)
+        c.withdraw_vote(self.b.pk,item.pk)
+        self.assertEqual(InitiativeVote.objects.count(),0)
+        g=c.create_group(self.a.pk,'Group','Synthetic')
+        c.interest(self.b.pk,g.pk);c.interest(self.admin.pk,g.pk)
+        c.leave_group(self.b.pk,g.pk)
+        with self.assertRaises(Rejected): c.start_group(self.a.pk,g.pk)
+        c.interest(self.b.pk,g.pk)
+        self.assertEqual(c.start_group(self.a.pk,g.pk).status,'started')
+        c.report(self.a.pk,'support','First')
+        with self.assertRaises(c.RateLimited): c.report(self.a.pk,'support','Second')
+        c.report(self.b.pk,'support','Third')
+        self.assertEqual(c.route_tickets(),1)
         self.assertEqual(c.route_tickets(),0)

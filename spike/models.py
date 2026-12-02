@@ -1,11 +1,13 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 class Member(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True)
     active = models.BooleanField(default=False)
     unit = models.PositiveIntegerField()
     role = models.CharField(max_length=32, default='member')
+    support_until = models.DateTimeField(null=True,blank=True)
 
 class Listing(models.Model):
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
@@ -119,6 +121,7 @@ class Review(models.Model):
         ]
 
 class Initiative(models.Model):
+    created_at = models.DateTimeField(default=timezone.now)
     author = models.ForeignKey('member', on_delete=models.PROTECT)
     title = models.CharField(max_length=120)
     description = models.TextField()
@@ -180,3 +183,12 @@ class Notification(models.Model):
     read_at = models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=('member','key'),name='one_notification_key')]
+
+class AutomationRules(models.Model):
+    revision = models.PositiveIntegerField(default=0)
+    group_min = models.PositiveIntegerField(default=5)
+    ticket_capacity = models.PositiveIntegerField(default=20)
+    initiative_daily = models.PositiveIntegerField(default=5)
+    ticket_daily = models.PositiveIntegerField(default=20)
+    listing_days = models.PositiveIntegerField(default=30)
+    reminder_days = models.PositiveIntegerField(default=7)

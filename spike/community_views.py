@@ -34,8 +34,9 @@ def new_item(request,kind):
     form=ProposalForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         try: (c.propose if kind=='initiative' else c.create_group)(actor,**form.cleaned_data)
+        except c.RateLimited: form.add_error(None,'Дневной лимит инициатив исчерпан. Попробуйте позже.')
         except Rejected: return denied()
-        return redirect('community')
+        else: return redirect('community')
     return render(request,'spike/editor.html',{'form':form,'heading':'Новая инициатива' if kind=='initiative' else 'Новая учебная группа'})
 
 @never_cache
@@ -44,7 +45,7 @@ def new_item(request,kind):
 def action(request,kind,pk):
     actor=actor_id(request)
     if actor is None: return denied()
-    functions={'vote':c.vote,'publish':c.publish_task,'interest':c.interest,'start':c.start_group,'thank':c.thank,'close':c.close_ticket}
+    functions={'vote':c.vote,'unvote':c.withdraw_vote,'leave':c.leave_group,'publish':c.publish_task,'interest':c.interest,'start':c.start_group,'thank':c.thank,'close':c.close_ticket}
     if kind not in functions: return denied()
     try: functions[kind](actor,pk)
     except Rejected: return denied()
@@ -60,8 +61,9 @@ def support(request):
     form=ReportForm(request.POST if request.method=='POST' else None)
     try:
         if request.method=='POST' and form.is_valid():
-            c.report(actor,**form.cleaned_data)
-            return redirect('support')
+            try: c.report(actor,**form.cleaned_data)
+            except c.RateLimited: form.add_error(None,'Дневной лимит обращений исчерпан. Новое обращение не создано.')
+            else: return redirect('support')
         rows=c.tickets_for(actor)
     except Rejected: return denied()
-    return render(request,'spike/support.html',{'form':form,'rows':rows})
+    return render(request,'spike/support.html',{'form':form,'rows':rows,'can_route':request.user.member.role=='central_admin'})

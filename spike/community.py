@@ -7,7 +7,9 @@ from .models import Initiative, InitiativeVote, LearningGroup, GroupInterest, Gr
 from .services import lock_members, Rejected
 from .conversations import scope
 
-GROUP_MIN=5
+from .rules import rules
+
+class RateLimited(Rejected): pass
 CATEGORIES={'support','technical','complaint','suggestion'}
 
 def text_value(value,limit):
@@ -18,6 +20,8 @@ def text_value(value,limit):
 @transaction.atomic
 def propose(actor,title,description):
     lock_members(actor)
+    if Initiative.objects.filter(author_id=actor,created_at__gt=timezone.now()-timedelta(days=1)).count()>=rules().initiative_daily:
+        raise RateLimited('daily initiative limit')
     return Initiative.objects.create(author_id=actor,title=text_value(title,120),description=text_value(description,2000))
 
 @transaction.atomic
@@ -37,7 +41,7 @@ def publish_task(actor,pk):
     if item.status!='open': raise Rejected('not open')
     # Explicit human decision; votes never execute code or automatically publish tasks.
     listing=Listing.objects.create(owner_id=actor,kind='freelance',title=item.title,
-        description=item.description,capacity=1,expires_at=timezone.now()+timedelta(days=30))
+        description=item.description,capacity=1,expires_at=timezone.now()+timedelta(days=rules().listing_days))
     item.listing=listing
     item.status='published'
     item.save(update_fields=['listing','status'])
@@ -50,18 +54,27 @@ def create_group(actor,title,description):
 
 @transaction.atomic
 def interest(actor,pk):
-    lock_members(actor)
-    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status='forming',organizer__active=True).first()
-    if not group or group.organizer_id==actor: raise Rejected('not eligible')
+    owner=LearningGroup.objects.filter(pk=pk).values_list('organizer_id',flat=True).first()
+    if owner is None or owner==actor: raise Rejected('not eligible')
+    lock_members(actor,owner)
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status='forming',organizer_id=owner).first()
+    if not group: raise Rejected('not eligible')
     return GroupInterest.objects.get_or_create(group=group,member_id=actor)[0]
 
 @transaction.atomic
 def start_group(actor,pk):
-    lock_members(actor)
+    # Snapshot participant IDs, lock all members in global order, then lock group.
+    # A changed interest set rejects this attempt; never acquire member locks after group.
+    if not LearningGroup.objects.filter(pk=pk,organizer_id=actor).exists(): raise Rejected('not authorized')
+    ids=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True))
+    locked={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=ids|{actor}).order_by('pk')}
+    if actor not in locked or not locked[actor].active: raise Rejected('not authorized')
     group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,organizer_id=actor).first()
     if not group: raise Rejected('not authorized')
     if group.status=='started': return group
-    if group.status!='forming' or GroupInterest.objects.filter(group=group,member__active=True).count()<GROUP_MIN:
+    if ids!=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)):
+        raise Rejected('interest set changed; retry')
+    if group.status!='forming' or sum(locked[i].active for i in ids if i in locked)<rules().group_min:
         raise Rejected('not ready')
     group.status='started'
     group.save(update_fields=['status'])
@@ -83,15 +96,22 @@ def community_page(actor):
     groups=list(LearningGroup.objects.filter(organizer__active=True).annotate(
         count=Count('groupinterest',filter=Q(groupinterest__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','organizer_id','count')[:50])
+    minimum=rules().group_min
+    joined=set(GroupInterest.objects.filter(member_id=actor,group_id__in=[g['id'] for g in groups]).values_list('group_id',flat=True))
+    voted=set(InitiativeVote.objects.filter(member_id=actor,initiative_id__in=[i['id'] for i in initiatives]).values_list('initiative_id',flat=True))
+    for i in initiatives: i['voted']=i['id'] in voted
     for g in groups:
         g['own']=g.pop('organizer_id')==actor
-        g['ready']=g['count']>=GROUP_MIN
+        g['ready']=g['count']>=minimum
+        g['joined']=g['id'] in joined
     return {'initiatives':initiatives,'groups':groups,'admin':member.role=='central_admin'}
 
 @transaction.atomic
 def report(actor,category,body):
     lock_members(actor)
     if category not in CATEGORIES: raise Rejected('invalid category')
+    if SupportTicket.objects.filter(author_id=actor,created_at__gt=timezone.now()-timedelta(days=1)).count()>=rules().ticket_daily:
+        raise RateLimited('daily ticket limit')
     return SupportTicket.objects.create(author_id=actor,category=category,body=text_value(body,2000))
 
 @transaction.atomic
@@ -100,18 +120,24 @@ def route_tickets(limit=50):
     with connection.cursor() as cur:
         cur.execute('SELECT pg_try_advisory_xact_lock(%s)',[7412201])
         if not cur.fetchone()[0]: return 0
-    admins=list(Member.objects.select_for_update(skip_locked=True).filter(active=True,role='central_admin').order_by('pk'))
+    admins=list(Member.objects.select_for_update(skip_locked=True).filter(active=True,role='central_admin',support_until__gt=timezone.now()).order_by('pk'))
     if not admins: return 0
     ids=[m.pk for m in admins]
     loads={i:0 for i in ids}
     for r in SupportTicket.objects.filter(status='open',assignee_id__in=ids).values('assignee_id').annotate(n=Count('pk')):
         loads[r['assignee_id']]=r['n']
+    capacity=rules().ticket_capacity
+    eligible=[i for i in ids if loads[i]<capacity]
+    if not eligible: return 0
     tickets=SupportTicket.objects.select_for_update(skip_locked=True,of=('self',)).filter(status='open').filter(
         Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')
-    ).order_by('pk')[:limit]
+    )
+    # Exclude permanently unassignable head rows BEFORE the bounded selection.
+    if len(eligible)==1: tickets=tickets.exclude(author_id=eligible[0])
+    tickets=tickets.order_by('pk')[:limit]
     count=0
     for t in tickets:
-        candidates=[i for i in ids if i!=t.author_id]
+        candidates=[i for i in eligible if i!=t.author_id and loads[i]<capacity]
         if not candidates: continue
         i=min(candidates,key=lambda k:(loads[k],k))
         t.assignee_id=i
@@ -136,3 +162,17 @@ def close_ticket(actor,pk):
     if member.role!='central_admin': raise Rejected('not authorized')
     n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).update(status='closed')
     if not n: raise Rejected('not authorized or closed')
+
+@transaction.atomic
+def withdraw_vote(actor,pk):
+    lock_members(actor)
+    item=Initiative.objects.select_for_update(of=('self',)).filter(pk=pk,status='open').first()
+    if not item: raise Rejected('not open')
+    InitiativeVote.objects.filter(initiative=item,member_id=actor).delete()
+
+@transaction.atomic
+def leave_group(actor,pk):
+    lock_members(actor)
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status__in=['forming','started']).first()
+    if not group: raise Rejected('not found')
+    GroupInterest.objects.filter(group=group,member_id=actor).delete()

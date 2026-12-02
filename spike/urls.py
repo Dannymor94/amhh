@@ -1,8 +1,10 @@
 from django.urls import path
 from django.contrib.auth.views import LoginView, LogoutView
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views
 
 urlpatterns = [
+    path('operations/rules/',rules_views.settings_page,name='automation_rules'),
+    path('support/availability/',rules_views.available,name='support_availability'),
     path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),
     path('inbox/',inbox_views.page,name='inbox'),
     path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
