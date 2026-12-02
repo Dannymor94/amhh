@@ -40,3 +40,7 @@ SECURE_CONTENT_TYPE_NOSNIFF=True
 SECURE_REFERRER_POLICY='no-referrer'
 X_FRAME_OPTIONS='DENY'
 MIDDLEWARE=['spike.demo_gate.ProxyGate','django.middleware.security.SecurityMiddleware',*MIDDLEWARE,'django.middleware.clickjacking.XFrameOptionsMiddleware']
+
+# A private short-lived origin must not preload HSTS or affect sibling domains.
+# Retain a positive HSTS header and all other deploy checks.
+SILENCED_SYSTEM_CHECKS=['security.W005','security.W021']

@@ -1,0 +1,10 @@
+from django import template
+register=template.Library()
+LABELS={'active':'Активно','archived':'В архиве','amending':'Согласование условий',
+        'completed':'Завершено','disputed':'Открыт спор','cancelled':'Отменено',
+        'open':'Открыто','closed':'Закрыто','support':'Помощь','technical':'Техническая ошибка',
+        'complaint':'Жалоба','suggestion':'Предложение','dispute':'Спор',
+        'resume':'Возобновить сотрудничество','cancel':'Отменить договорённость'}
+@register.filter
+def ui_label(value):
+    return LABELS.get(value,'Неизвестный статус')

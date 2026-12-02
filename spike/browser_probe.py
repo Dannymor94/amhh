@@ -137,3 +137,55 @@ class BrowserProbe(LiveServerTestCase):
                 a.close(); b.close(); browser.close()
         self.assertTrue(Member.objects.get(user__username='synthetic_browser_candidate').active)
         self.assertEqual(MembershipDecision.objects.count(),1)
+
+
+class DemoScreenProbe(LiveServerTestCase):
+    def test_seeded_screens_layout_and_label_integrity(self):
+        # Seed is called directly only inside the disposable Django test DB.
+        from .demo_seed import seed
+        creds=seed()
+        listing=Listing.objects.filter(kind='work').first().pk
+        agreement=Agreement.objects.get().pk
+        plan=[
+            (None,['/login/','/signup/']),
+            ('demo_specialist',['/','/?kind=people','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/']),
+            ('demo_employer',['/me/',f'/agreements/{agreement}/thread/']),
+            ('demo_rep',['/membership/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/']),
+            ('demo_pending',['/membership/status/']),
+        ]
+        checks=0
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                for username,paths in plan:
+                    context=browser.new_context(viewport={'width':390,'height':844})
+                    try:
+                        page=context.new_page()
+                        page.set_default_timeout(10000)
+                        if username:
+                            page.goto(self.live_server_url+'/login/')
+                            page.locator('#id_username').fill(username)
+                            page.locator('#id_password').fill(creds['password'])
+                            page.get_by_role('button',name='Войти').click()
+                        for path in paths:
+                            response=page.goto(self.live_server_url+path)
+                            self.assertEqual(response.status,200,(username,path))
+                            expect(page.locator('main')).to_be_visible()
+                            expect(page.locator('main h1')).to_have_count(1)
+                            for width in [360,390,768,1440]:
+                                page.set_viewport_size({'width':width,'height':900})
+                                result=page.evaluate("""() => {
+                                  const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);
+                                  return {overflow:document.documentElement.scrollWidth>window.innerWidth,
+                                    duplicates:ids.length!==new Set(ids).size,
+                                    brokenLabels:[...document.querySelectorAll('label[for]')].filter(e=>!document.getElementById(e.htmlFor)).length};
+                                }""")
+                                self.assertEqual(result,{'overflow':False,'duplicates':False,'brokenLabels':0},(username,path,width))
+                                checks+=1
+                            print(f'DEMO_SCREEN_PASS role={username or "anonymous"} path={path} widths=4',flush=True)
+                    finally: context.close()
+            finally: browser.close()
+        self.assertEqual(checks,4*sum(len(paths) for _,paths in plan))
+        print(f'DEMO_SCREEN_MATRIX_PASS screens={checks//4} checks={checks}',flush=True)
