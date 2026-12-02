@@ -59,6 +59,19 @@ def decision(request,pk):
 
 class MemberLoginView(LoginView):
     template_name='spike/login.html'
+    def get_form(self,form_class=None):
+        from django.conf import settings
+        form=super().get_form(form_class)
+        roles=['demo_specialist','demo_employer','demo_teacher','demo_rep','demo_admin','demo_pending']
+        if getattr(settings,'DEMO_ROLE_CHOOSER',False):
+            selected=self.request.GET.get('role','')
+            if selected in roles and not form.is_bound: form.initial['username']=selected
+        return form
+    def get_context_data(self,**kwargs):
+        from django.conf import settings
+        context=super().get_context_data(**kwargs)
+        context['demo_roles']=getattr(settings,'DEMO_ROLE_CHOOSER',False)
+        return context
     def get_success_url(self):
         if actor_id(self.request) is None:
             return reverse('membership_status')

@@ -41,6 +41,10 @@ jobs:
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: bash ops/demo_drill.sh
+      - name: Closed HTTPS demo perimeter drill
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ops/demo/perimeter_drill.sh
       - name: Optional Q2 broker experiment (not a runtime dependency)
         run: |
           python -m pip install -c requirements.lock django-q2==1.11.1
