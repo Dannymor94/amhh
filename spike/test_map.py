@@ -1,0 +1,39 @@
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.test import TransactionTestCase
+from django.utils import timezone
+from .models import Member,Skill,Profile,Listing
+from .search import discover
+from .opportunity_map import skill_map
+
+class MapTests(TransactionTestCase):
+    def setUp(self):
+        self.actor=Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_map'))
+        self.skill=Skill.objects.create(name='python')
+        self.rare=Skill.objects.create(name='rare-synthetic')
+    def test_open_status_requires_consent_and_expires(self):
+        self.client.force_login(self.actor.user)
+        self.client.post('/me/profile/',{'headline':'Engineer','skills':'python','open_to_opportunities':'on'})
+        self.assertFalse(Profile.objects.exists())
+        self.assertEqual(self.client.post('/me/profile/',{'headline':'Engineer','skills':'python','discoverable':'on','open_to_opportunities':'on'}).status_code,302)
+        p=Profile.objects.get()
+        self.assertTrue(p.open_until>timezone.now())
+        self.assertEqual(len(discover(self.actor.pk,'','open')['profiles']),1)
+        p.open_until=timezone.now()-timedelta(seconds=1)
+        p.save()
+        self.assertEqual(discover(self.actor.pk,'','open')['profiles'],[])
+        self.assertEqual(len(discover(self.actor.pk,'','people')['profiles']),1)
+    def test_map_counts_and_small_cells(self):
+        for i in range(5):
+            person=Member.objects.create(active=True,unit=2)
+            profile=Profile.objects.create(member=person,headline='Synthetic',discoverable=True,open_until=timezone.now()+timedelta(days=1))
+            profile.skills.add(self.skill)
+            listing=Listing.objects.create(owner=person,title='Synthetic',expires_at=timezone.now()+timedelta(days=1))
+            listing.skills.add(self.skill)
+            if i==0: listing.skills.add(self.rare)
+        self.assertEqual(skill_map(self.actor.pk),[{'name':'python','demand':5,'supply':5}])
+        Profile.objects.filter(member=person).update(discoverable=False)
+        self.assertEqual(skill_map(self.actor.pk),[{'name':'python','demand':5,'supply':None}])
+        self.assertEqual(self.client.get('/map/').status_code,404)
+        self.client.force_login(self.actor.user)
+        self.assertNotContains(self.client.get('/map/'),'rare-synthetic')

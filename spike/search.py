@@ -1,7 +1,7 @@
 """Bounded opt-in discovery, Russian stemming and a tiny explicit synonym dictionary."""
 from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Case, When, Value, BooleanField
 from django.utils import timezone
 from .domains import DOMAINS
 from .models import Listing, Profile, Application
@@ -30,23 +30,29 @@ def listings():
 @transaction.atomic
 def discover(actor,q='',kind='all'):
     lock_members(actor)
-    if len(q)>MAX_QUERY or kind not in {'all','people',*DOMAINS}:
+    if len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}:
         raise ValueError('invalid search')
     qs = listings()
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
     profiles = Profile.objects.filter(member__active=True,discoverable=True)
+    now=timezone.now()
+    if kind=='open': profiles=profiles.filter(open_until__gt=now)
+    profiles=profiles.annotate(is_open=Case(When(open_until__gt=now,then=Value(True)),default=Value(False),output_field=BooleanField()))
     if q.strip():
         terms=expanded(q)
         query=fts(terms)
-        qs=qs.annotate(document=SearchVector('title','description',config='russian')).filter(document=query)
+        listing_skill=Q()
+        for term in terms:
+            listing_skill |= Q(skills__name__iexact=term)
+        qs=qs.annotate(document=SearchVector('title','description',config='russian')).filter(Q(document=query)|listing_skill).distinct()
         skill_filter=Q()
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
     return {
-        'listings':[] if kind=='people' else list(qs.order_by('-id').values('id','kind','title','description','capacity')[:LIMIT]),
-        'profiles':[] if kind in DOMAINS else list(profiles.order_by('-id').values('id','headline','summary')[:LIMIT]),
+        'listings':[] if kind in {'people','open'} else list(qs.order_by('-id').values('id','kind','title','description','capacity')[:LIMIT]),
+        'profiles':[] if kind in DOMAINS else list(profiles.order_by('-id').values('id','headline','summary','is_open')[:LIMIT]),
     }
 
 @transaction.atomic

@@ -1,7 +1,8 @@
 from django.urls import path
-from . import views, account_views, conversation_views
+from . import views, account_views, conversation_views, map_views
 
 urlpatterns = [
+    path('map/',map_views.map_page,name='skill_map'),
     path('agreements/<int:pk>/thread/',conversation_views.thread_page,name='thread'),
     path('agreements/<int:pk>/messages/',conversation_views.message_send,name='message_send'),
     path('agreements/<int:pk>/review/',conversation_views.review_send,name='review_send'),

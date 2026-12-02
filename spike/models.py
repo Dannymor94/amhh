@@ -13,6 +13,7 @@ class Listing(models.Model):
     status = models.CharField(max_length=16, default='active')
     title = models.CharField(max_length=120, blank=True, default='')
     description = models.TextField(blank=True, default='')
+    skills = models.ManyToManyField('Skill', blank=True)
     capacity = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
@@ -93,6 +94,7 @@ class Profile(models.Model):
     headline = models.CharField(max_length=120)
     summary = models.TextField(blank=True, default='')
     discoverable = models.BooleanField(default=False)
+    open_until = models.DateTimeField(null=True, blank=True)
     skills = models.ManyToManyField(Skill, blank=True)
 
 class Message(models.Model):
