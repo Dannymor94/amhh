@@ -94,3 +94,17 @@ def listing_apply(request, pk):
     except (Rejected,Listing.DoesNotExist):
         return denied()
     return redirect('listing_detail',pk=pk)
+
+from .operations import operations_summary
+
+@never_cache
+@require_GET
+def operations_dashboard(request):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    try:
+        summary = operations_summary(actor)
+    except Rejected:
+        return denied()
+    return render(request,'spike/operations.html',summary)
