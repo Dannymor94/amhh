@@ -170,3 +170,13 @@ class MembershipDecision(models.Model):
     reviewer = models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
     approved = models.BooleanField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+class Notification(models.Model):
+    member = models.ForeignKey(Member,on_delete=models.PROTECT)
+    key = models.CharField(max_length=160)
+    kind = models.CharField(max_length=32)
+    object_id = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('member','key'),name='one_notification_key')]

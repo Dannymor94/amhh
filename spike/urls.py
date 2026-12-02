@@ -1,8 +1,10 @@
 from django.urls import path
 from django.contrib.auth.views import LoginView, LogoutView
-from . import views, account_views, conversation_views, map_views, community_views, membership_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views
 
 urlpatterns = [
+    path('inbox/',inbox_views.page,name='inbox'),
+    path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
     path('login/',LoginView.as_view(template_name='spike/login.html'),name='login'),
     path('logout/',LogoutView.as_view(),name='logout'),
     path('signup/',membership_views.signup,name='signup'),

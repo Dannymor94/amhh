@@ -39,6 +39,10 @@ def send(pk,actor,nonce,body):
         raise Rejected('invalid message')
     item,created=Message.objects.get_or_create(agreement=row,sender_id=actor,nonce=nonce,defaults={'body':body.strip()})
     if not created and item.body!=body.strip(): raise Rejected('nonce conflict')
+    if created:
+        from .notifications import notify
+        other=next(iter(parties(row)-{actor}))
+        notify(other,'message',row.pk,f'message:{item.pk}')
     return item
 
 @transaction.atomic

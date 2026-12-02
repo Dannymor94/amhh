@@ -1,0 +1,25 @@
+"""Database-only inbox. No message bodies or external delivery."""
+from django.db import transaction
+from django.utils import timezone
+from .models import Notification
+from .services import lock_members, Rejected
+
+LABELS={'application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено'}
+
+def notify(member,kind,object_id,key):
+    if kind not in LABELS: raise ValueError('unknown notification')
+    return Notification.objects.get_or_create(member_id=member,key=key,defaults={'kind':kind,'object_id':object_id})[0]
+
+@transaction.atomic
+def inbox(actor):
+    lock_members(actor)
+    rows=list(Notification.objects.filter(member_id=actor).order_by('-pk').values('id','kind','object_id','read_at')[:50])
+    for item in rows: item['label']=LABELS[item['kind']]
+    return rows
+
+@transaction.atomic
+def mark_read(actor,pk):
+    lock_members(actor)
+    row=Notification.objects.filter(pk=pk,member_id=actor).first()
+    if row is None: raise Rejected('not found')
+    Notification.objects.filter(pk=pk,member_id=actor,read_at__isnull=True).update(read_at=timezone.now())

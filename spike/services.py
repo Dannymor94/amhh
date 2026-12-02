@@ -31,7 +31,11 @@ def apply(listing_id, actor):
     listing = Listing.objects.select_for_update().get(pk=listing_id)
     if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.status != 'active' or listing.expires_at <= timezone.now():
         raise Rejected('listing not eligible')
-    return Application.objects.get_or_create(listing=listing, member_id=actor)[0]
+    app,created=Application.objects.get_or_create(listing=listing, member_id=actor)
+    if created:
+        from .notifications import notify
+        notify(owner,'application',app.pk,f'application:{app.pk}')
+    return app
 
 @transaction.atomic
 def accept(application_id, actor):
@@ -48,7 +52,10 @@ def accept(application_id, actor):
         raise Rejected('capacity or lifecycle')
     app.accepted = True
     app.save(update_fields=['accepted'])
-    return Agreement.objects.create(application=app, terms=listing.description)
+    agreement=Agreement.objects.create(application=app, terms=listing.description)
+    from .notifications import notify
+    notify(app.member_id,'accepted',agreement.pk,f'accepted:{agreement.pk}')
+    return agreement
 
 def participant_ids(agreement_id):
     row = Agreement.objects.values('application__member_id', 'application__listing__owner_id').get(pk=agreement_id)
@@ -88,6 +95,9 @@ def confirm(agreement_id, actor, expected_revision, evidence=None):
         agreement.status = 'completed'
         agreement.save(update_fields=['status'])
         OutboxEvent.objects.get_or_create(key=f'agreement:{agreement.pk}:completed:{agreement.revision}', defaults={'kind':'agreement.completed','payload':{'agreement_id':agreement.pk,'domain':kind,'result':DOMAINS[kind].result}})
+        from .notifications import notify
+        for member in sorted(participants):
+            notify(member,'completed',agreement.pk,f'completed:{agreement.pk}:{agreement.revision}')
     return agreement
 
 @transaction.atomic
