@@ -1,0 +1,54 @@
+from django.shortcuts import render, redirect
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_http_methods, require_GET, require_POST
+from .views import actor_id, denied
+from .account import ProfileForm, ListingForm, profile_initial, save_profile, publish, workspace
+from .services import accept, Rejected
+from .models import Application
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def profile_edit(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try:
+        form=ProfileForm(request.POST if request.method=='POST' else None,initial=profile_initial(actor))
+        if request.method=='POST' and form.is_valid():
+            save_profile(actor,form.cleaned_data)
+            return redirect('workspace')
+    except Rejected: return denied()
+    return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль'})
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def listing_new(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    form=ListingForm(request.POST if request.method=='POST' else None)
+    if request.method=='POST' and form.is_valid():
+        try: listing=publish(actor,form.cleaned_data)
+        except Rejected: return denied()
+        return redirect('listing_detail',pk=listing.pk)
+    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление'})
+
+@never_cache
+@require_GET
+def workspace_page(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: data=workspace(actor)
+    except Rejected: return denied()
+    return render(request,'spike/workspace.html',data)
+
+@never_cache
+@csrf_protect
+@require_POST
+def application_accept(request,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: accept(pk,actor)
+    except (Rejected,Application.DoesNotExist): return denied()
+    return redirect('workspace')
