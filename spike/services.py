@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent
+from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent, RecoveryAction
 from .policy import can_complete, can_verify
 from .outbox import claim, acknowledge
 
@@ -89,5 +89,27 @@ def edit_listing(listing_id, actor, expected_revision):
     changed = Listing.objects.filter(pk=listing_id, owner_id=actor, revision=expected_revision, status='active').update(revision=F('revision')+1)
     if changed != 1: raise Rejected('stale or forbidden')
 
-def archive_due(now):
-    return Listing.objects.filter(status='active', expires_at__lte=now).update(status='archived')
+@transaction.atomic
+def archive_due(now, limit=100):
+    ids = list(Listing.objects.select_for_update(skip_locked=True).filter(
+        status='active', expires_at__lte=now
+    ).order_by('pk').values_list('pk', flat=True)[:limit])
+    return Listing.objects.filter(pk__in=ids).update(status='archived')
+
+@transaction.atomic
+def retry_failed(event_id, actor, expected_token):
+    member = lock_members(actor)[actor]
+    if member.role != 'central_admin':
+        raise Rejected('not authorized')
+    event = OutboxEvent.objects.select_for_update().filter(pk=event_id, status='failed', token=expected_token).first()
+    if event is None or event.kind != 'agreement.completed' or event.error_code not in {'lease_expired','transient'}:
+        raise Rejected('not retryable')
+    RecoveryAction.objects.create(event=event, actor=member, prior_token=event.token, prior_attempts=event.attempts)
+    event.status = 'pending'
+    event.attempts = 0
+    event.available_at = None
+    event.lease_until = None
+    event.error_code = ''
+    event.save(update_fields=['status','attempts','available_at','lease_until','error_code'])
+    # Never reset the fencing token.
+

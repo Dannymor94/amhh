@@ -1,6 +1,8 @@
 from django.db import models
+from django.conf import settings
 
 class Member(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True)
     active = models.BooleanField(default=False)
     unit = models.PositiveIntegerField()
     role = models.CharField(max_length=32, default='member')
@@ -49,3 +51,17 @@ class EventReceipt(models.Model):
     event = models.OneToOneField(OutboxEvent, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
+
+class RecoveryAction(models.Model):
+    event = models.ForeignKey(OutboxEvent, on_delete=models.PROTECT)
+    actor = models.ForeignKey(Member, on_delete=models.PROTECT)
+    prior_token = models.PositiveBigIntegerField()
+    prior_attempts = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['event','prior_token'], name='one_retry_per_failed_claim')]
+
+class WorkerHeartbeat(models.Model):
+    name = models.CharField(max_length=32, unique=True)
+    last_tick = models.DateTimeField()

@@ -1,0 +1,48 @@
+"""Narrow authenticated HTTP seam; no public signup or production UI."""
+import json
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_GET, require_POST
+from .models import Member, Agreement
+from .services import read_agreement, confirm, Rejected
+
+def actor_id(request):
+    if not request.user.is_authenticated or not request.user.is_active:
+        return None
+    return Member.objects.filter(user_id=request.user.pk, active=True).values_list('pk',flat=True).first()
+
+def denied():
+    return JsonResponse({'error':'not found'},status=404)
+
+@never_cache
+@require_GET
+def agreement_detail(request, pk):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    try:
+        return JsonResponse(read_agreement(pk, actor))
+    except Rejected:
+        return denied()
+
+@never_cache
+@csrf_protect
+@require_POST
+def agreement_confirm(request, pk):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    if request.content_type != 'application/json' or len(request.body) > 1024:
+        return JsonResponse({'error':'invalid request'},status=400)
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data,dict) or set(data) != {'revision'} or type(data['revision']) is not int or data['revision'] < 1:
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        return JsonResponse({'error':'invalid request'},status=400)
+    try:
+        row = confirm(pk, actor, data['revision'])
+        return JsonResponse({'id':row.pk,'status':row.status,'revision':row.revision})
+    except (Rejected, Agreement.DoesNotExist):
+        return denied()

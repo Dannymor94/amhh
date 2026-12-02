@@ -1,0 +1,99 @@
+import json
+from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import Client, TransactionTestCase
+from django.utils import timezone
+from .models import Member, Listing, OutboxEvent, EventReceipt, RecoveryAction
+from .services import apply, accept, revoke_member, retry_failed, Rejected
+from .outbox import MAX_ATTEMPTS, claim
+from .worker import run_tick, health
+
+class WorkerTests(TransactionTestCase):
+    def setUp(self):
+        self.now=timezone.now()
+        self.event=OutboxEvent.objects.create(key='first',kind='agreement.completed')
+    def test_tick_drains_bounded_and_restart_no_duplicate(self):
+        OutboxEvent.objects.create(key='second',kind='agreement.completed')
+        self.assertEqual(run_tick(limit=1,clock=lambda:self.now)['processed'],1)
+        self.assertEqual(run_tick(limit=1,clock=lambda:self.now)['processed'],1)
+        self.assertEqual(run_tick(clock=lambda:self.now)['processed'],0)
+        self.assertEqual(EventReceipt.objects.count(),2)
+        self.assertFalse(health(self.now)['attention'])
+        self.assertTrue(health(self.now+timedelta(seconds=121))['stale'])
+    def test_worker_failure_and_backoff(self):
+        def broken(*args, **kwargs):
+            raise RuntimeError('private synthetic text')
+        self.assertEqual(run_tick(clock=lambda:self.now,handler=broken)['errors'],1)
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.error_code,'transient')
+        self.assertEqual(run_tick(clock=lambda:self.now)['processed'],0)
+        self.assertEqual(run_tick(clock=lambda:self.now+timedelta(seconds=3))['processed'],1)
+    def test_expired_final_claim_and_controlled_recovery(self):
+        self.event.attempts=MAX_ATTEMPTS-1
+        self.event.save()
+        _,old=claim(self.now,seconds=1)
+        later=self.now+timedelta(seconds=2)
+        run_tick(clock=lambda:later)
+        self.assertTrue(health(later)['attention'])
+        admin=Member.objects.create(active=True,unit=1,role='central_admin')
+        outsider=Member.objects.create(active=True,unit=2)
+        with self.assertRaises(Rejected): retry_failed(self.event.pk,outsider.pk,old)
+        retry_failed(self.event.pk,admin.pk,old)
+        with self.assertRaises(Rejected): retry_failed(self.event.pk,admin.pk,old)
+        self.assertEqual(RecoveryAction.objects.count(),1)
+        self.assertEqual(run_tick(clock=lambda:later)['processed'],1)
+        self.event.refresh_from_db()
+        self.assertGreater(self.event.token,old)
+    def test_scheduler_skips_missed_ticks_and_command(self):
+        member=Member.objects.create(active=True,unit=1)
+        Listing.objects.create(owner=member,expires_at=self.now-timedelta(days=90))
+        out=StringIO()
+        call_command('automation_tick',stdout=out)
+        self.assertEqual(json.loads(out.getvalue())['archived'],1)
+        out=StringIO()
+        call_command('automation_tick',stdout=out)
+        self.assertEqual(json.loads(out.getvalue())['archived'],0)
+        self.assertEqual(OutboxEvent.objects.count(),1)
+
+class HttpTests(TransactionTestCase):
+    def setUp(self):
+        User=get_user_model()
+        self.owner_user=User.objects.create_user(username='synthetic_owner')
+        self.worker_user=User.objects.create_user(username='synthetic_worker')
+        self.other_user=User.objects.create_user(username='synthetic_other')
+        self.owner=Member.objects.create(active=True,unit=1,user=self.owner_user)
+        self.worker=Member.objects.create(active=True,unit=2,user=self.worker_user)
+        self.other=Member.objects.create(active=True,unit=3,user=self.other_user)
+        self.rep=Member.objects.create(active=True,unit=2,role='unit_representative')
+        listing=Listing.objects.create(owner=self.owner,expires_at=timezone.now()+timedelta(days=1))
+        self.agreement=accept(apply(listing.pk,self.worker.pk).pk,self.owner.pk)
+        self.url=f'/agreements/{self.agreement.pk}/'
+    def test_anonymous_outsider_missing_and_revoked(self):
+        self.assertEqual(self.client.get(self.url).status_code,404)
+        self.client.force_login(self.other_user)
+        foreign=self.client.get(self.url)
+        missing=self.client.get('/agreements/999999/')
+        self.assertEqual((foreign.status_code,foreign.content),(missing.status_code,missing.content))
+        self.assertEqual(foreign.status_code,404)
+        self.client.force_login(self.worker_user)
+        response=self.client.get(self.url)
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response['Cache-Control'])
+        revoke_member(self.rep.pk,self.worker.pk)
+        self.assertEqual(self.client.get(self.url).status_code,404)
+    def test_identity_from_session_and_csrf(self):
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.post(self.url+'confirm/',{'revision':1},content_type='application/json').status_code,404)
+        self.client.force_login(self.worker_user)
+        self.assertEqual(self.client.post(self.url+'confirm/',{'revision':1,'actor':self.owner.pk},content_type='application/json').status_code,400)
+        csrf=Client(enforce_csrf_checks=True)
+        csrf.force_login(self.worker_user)
+        self.assertEqual(csrf.post(self.url+'confirm/',{'revision':1},content_type='application/json').status_code,403)
+        self.assertEqual(self.client.get(self.url+'confirm/').status_code,405)
+        self.assertEqual(self.client.post(self.url+'confirm/',{'revision':1},content_type='application/json').status_code,200)
+        self.client.force_login(self.owner_user)
+        response=self.client.post(self.url+'confirm/',{'revision':1},content_type='application/json')
+        self.assertEqual(response.json()['status'],'completed')

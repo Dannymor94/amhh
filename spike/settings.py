@@ -1,8 +1,17 @@
 import os
 SECRET_KEY = 'synthetic-only-test-key-not-for-deploy'
-INSTALLED_APPS = ['django.contrib.contenttypes', 'spike']
+INSTALLED_APPS = ['django.contrib.contenttypes', 'django.contrib.auth', 'django.contrib.sessions', 'spike']
 DATABASES = {'default': {'ENGINE': 'django.db.backends.postgresql', 'NAME': os.getenv('PGDATABASE','amhh'), 'USER': os.getenv('PGUSER','amhh'), 'PASSWORD': os.getenv('PGPASSWORD','synthetic'), 'HOST': os.getenv('PGHOST','127.0.0.1'), 'PORT': os.getenv('PGPORT','5432')}}
 USE_TZ = True
 TIME_ZONE = 'UTC'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 MIGRATION_MODULES = {'spike': None}
+
+ROOT_URLCONF = 'spike.urls'
+ALLOWED_HOSTS = ['localhost', 'testserver']
+MIDDLEWARE = [
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+]
+# These are intentionally synthetic settings, not deploy settings.

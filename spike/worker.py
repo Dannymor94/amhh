@@ -1,0 +1,43 @@
+"""Bounded database-only automation tick; no external effects."""
+from datetime import timedelta
+from django.utils import timezone
+from .models import OutboxEvent, WorkerHeartbeat, Listing
+from .outbox import claim, fail, process_db_event, reap_exhausted
+from .services import archive_due
+
+def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
+    if not 1 <= limit <= 500:
+        raise ValueError('limit must be 1..500')
+    # State-based catch-up, not a replay of every missed scheduler invocation.
+    now = clock()
+    archived = archive_due(now, limit=limit)
+    exhausted = reap_exhausted(now, limit=limit)
+    processed = 0
+    errors = 0
+    for _ in range(limit):
+        task = claim(clock())
+        if task is None:
+            break
+        pk, token = task
+        try:
+            if handler(pk, token, clock=clock):
+                processed += 1
+            else:
+                errors += 1
+        except Exception:
+            # Never persist arbitrary exception text (may contain confidential data).
+            # A DB outage may also prevent recording failure; let the command fail.
+            fail(pk, token, clock(), clock=clock)
+            errors += 1
+    WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
+    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors}
+
+def health(now, *, stale_seconds=120, backlog_limit=100):
+    heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()
+    pending = OutboxEvent.objects.filter(status='pending').count()
+    failed = OutboxEvent.objects.filter(status='failed').count()
+    expired = OutboxEvent.objects.filter(status='processing',lease_until__lte=now).count()
+    overdue = Listing.objects.filter(status='active',expires_at__lte=now).count()
+    stale = heartbeat is None or heartbeat <= now-timedelta(seconds=stale_seconds)
+    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'stale':stale,
+            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit}
