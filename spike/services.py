@@ -1,8 +1,9 @@
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent, RecoveryAction
-from .policy import can_complete, can_verify
+from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent, RecoveryAction, TermsRevision, TermsApproval
+from .policy import can_verify
+from .domains import DOMAINS, evidence_for
 
 class Rejected(Exception): pass
 
@@ -28,7 +29,7 @@ def apply(listing_id, actor):
     owner = Listing.objects.values_list('owner_id', flat=True).get(pk=listing_id)
     lock_members(actor, owner)
     listing = Listing.objects.select_for_update().get(pk=listing_id)
-    if listing.owner_id != owner or listing.owner_id == actor or listing.status != 'active' or listing.expires_at <= timezone.now():
+    if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.status != 'active' or listing.expires_at <= timezone.now():
         raise Rejected('listing not eligible')
     return Application.objects.get_or_create(listing=listing, member_id=actor)[0]
 
@@ -40,14 +41,14 @@ def accept(application_id, actor):
     lock_members(actor, candidate['member_id'])
     listing = Listing.objects.select_for_update().get(pk=candidate['listing_id'])
     app = Application.objects.select_for_update().get(pk=application_id)
-    if listing.owner_id != actor or app.listing_id != listing.pk or app.member_id != candidate['member_id'] or listing.kind != 'freelance':
+    if listing.owner_id != actor or app.listing_id != listing.pk or app.member_id != candidate['member_id'] or listing.kind not in DOMAINS:
         raise Rejected('not authorized')
     if app.accepted: return Agreement.objects.get(application=app)
     if listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
         raise Rejected('capacity or lifecycle')
     app.accepted = True
     app.save(update_fields=['accepted'])
-    return Agreement.objects.create(application=app)
+    return Agreement.objects.create(application=app, terms=listing.description)
 
 def participant_ids(agreement_id):
     row = Agreement.objects.values('application__member_id', 'application__listing__owner_id').get(pk=agreement_id)
@@ -58,13 +59,13 @@ def read_agreement(agreement_id, actor):
     lock_members(actor)
     row = Agreement.objects.filter(pk=agreement_id).filter(
         Q(application__member_id=actor) | Q(application__listing__owner_id=actor)
-    ).values('id','status','revision').first()
+    ).values('id','status','revision','terms','application__listing__kind').first()
     if row is None:
         raise Rejected('not authorized')
     return row
 
 @transaction.atomic
-def confirm(agreement_id, actor, expected_revision):
+def confirm(agreement_id, actor, expected_revision, evidence=None):
     participants = participant_ids(agreement_id)
     if actor not in participants:
         raise Rejected('not authorized')
@@ -73,13 +74,20 @@ def confirm(agreement_id, actor, expected_revision):
     app = agreement.application
     if participants != {app.member_id, app.listing.owner_id} or agreement.revision != expected_revision or agreement.status not in {'active','completed'}:
         raise Rejected('invalid confirmation')
+    kind = app.listing.kind
+    required_evidence = evidence_for(kind, owner=actor == app.listing.owner_id)
+    if evidence is None and kind == 'freelance':
+        evidence = 'accepted'
+    if required_evidence is None or evidence != required_evidence:
+        raise Rejected('invalid domain evidence')
     if agreement.status == 'completed': return agreement
-    Confirmation.objects.get_or_create(agreement=agreement, member_id=actor, revision=expected_revision)
-    confirmed = set(Confirmation.objects.filter(agreement=agreement, revision=expected_revision).values_list('member_id',flat=True))
-    if can_complete(kind=app.listing.kind, dispute=False, confirmations=confirmed, required=participants):
+    Confirmation.objects.get_or_create(agreement=agreement, member_id=actor, revision=expected_revision, defaults={'evidence':evidence})
+    confirmed = dict(Confirmation.objects.filter(agreement=agreement, revision=expected_revision).values_list('member_id','evidence'))
+    required = {app.listing.owner_id: evidence_for(kind, owner=True), app.member_id: evidence_for(kind, owner=False)}
+    if all(confirmed.get(pk) == value for pk, value in required.items()):
         agreement.status = 'completed'
         agreement.save(update_fields=['status'])
-        OutboxEvent.objects.get_or_create(key=f'agreement:{agreement.pk}:completed:{agreement.revision}', defaults={'kind':'agreement.completed','payload':{'agreement_id':agreement.pk}})
+        OutboxEvent.objects.get_or_create(key=f'agreement:{agreement.pk}:completed:{agreement.revision}', defaults={'kind':'agreement.completed','payload':{'agreement_id':agreement.pk,'domain':kind,'result':DOMAINS[kind].result}})
     return agreement
 
 @transaction.atomic
@@ -112,3 +120,57 @@ def retry_failed(event_id, actor, expected_token):
     event.save(update_fields=['status','attempts','available_at','lease_until','error_code'])
     # Never reset the fencing token.
 
+
+@transaction.atomic
+def propose_terms(agreement_id, actor, expected_revision, text):
+    if not isinstance(text,str) or not text.strip() or len(text)>4000:
+        raise Rejected('invalid terms')
+    participants = participant_ids(agreement_id)
+    if actor not in participants:
+        raise Rejected('not authorized')
+    lock_members(*participants)
+    agreement = Agreement.objects.select_for_update().get(pk=agreement_id)
+    if agreement.status != 'active' or agreement.revision != expected_revision or text.strip() == agreement.terms:
+        raise Rejected('invalid amendment')
+    agreement.revision += 1
+    agreement.status = 'amending'
+    agreement.save(update_fields=['revision','status'])
+    return TermsRevision.objects.create(agreement=agreement, revision=agreement.revision, proposed_by_id=actor, text=text.strip())
+
+@transaction.atomic
+def approve_terms(agreement_id, actor, expected_revision):
+    participants = participant_ids(agreement_id)
+    if actor not in participants:
+        raise Rejected('not authorized')
+    lock_members(*participants)
+    agreement = Agreement.objects.select_for_update().get(pk=agreement_id)
+    if agreement.status != 'amending' or agreement.revision != expected_revision:
+        raise Rejected('stale or invalid amendment')
+    proposal = TermsRevision.objects.select_for_update().get(agreement=agreement, revision=expected_revision, status='pending')
+    TermsApproval.objects.get_or_create(proposal=proposal, member_id=actor)
+    approved = set(TermsApproval.objects.filter(proposal=proposal).values_list('member_id',flat=True))
+    if participants <= approved:
+        proposal.status = 'accepted'
+        proposal.save(update_fields=['status'])
+        agreement.terms = proposal.text
+        agreement.status = 'active'
+        agreement.save(update_fields=['terms','status'])
+    return agreement
+
+@transaction.atomic
+def decline_terms(agreement_id, actor, expected_revision):
+    participants = participant_ids(agreement_id)
+    if actor not in participants:
+        raise Rejected('not authorized')
+    lock_members(*participants)
+    agreement = Agreement.objects.select_for_update().get(pk=agreement_id)
+    if agreement.status != 'amending' or agreement.revision != expected_revision:
+        raise Rejected('stale or invalid amendment')
+    proposal = TermsRevision.objects.select_for_update().get(agreement=agreement, revision=expected_revision, status='pending')
+    proposal.status = 'declined'
+    proposal.save(update_fields=['status'])
+    # Old outcome confirmations remain invalid, including after a declined proposal.
+    agreement.revision += 1
+    agreement.status = 'active'
+    agreement.save(update_fields=['revision','status'])
+    return agreement

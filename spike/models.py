@@ -11,6 +11,8 @@ class Listing(models.Model):
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
     kind = models.CharField(max_length=16, default='freelance')
     status = models.CharField(max_length=16, default='active')
+    title = models.CharField(max_length=120, blank=True, default='')
+    description = models.TextField(blank=True, default='')
     capacity = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
@@ -28,11 +30,13 @@ class Agreement(models.Model):
     application = models.OneToOneField(Application, on_delete=models.PROTECT)
     status = models.CharField(max_length=16, default='active')
     revision = models.PositiveIntegerField(default=1)
+    terms = models.TextField(blank=True, default='')
 
 class Confirmation(models.Model):
     agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
     member = models.ForeignKey(Member, on_delete=models.PROTECT)
     revision = models.PositiveIntegerField()
+    evidence = models.CharField(max_length=32, default='accepted')
     class Meta:
         constraints = [models.UniqueConstraint(fields=['agreement','member','revision'], name='one_confirmation_per_revision')]
 
@@ -65,3 +69,28 @@ class RecoveryAction(models.Model):
 class WorkerHeartbeat(models.Model):
     name = models.CharField(max_length=32, unique=True)
     last_tick = models.DateTimeField()
+
+class TermsRevision(models.Model):
+    agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    proposed_by = models.ForeignKey(Member, on_delete=models.PROTECT)
+    text = models.TextField()
+    status = models.CharField(max_length=16, default='pending')
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['agreement','revision'], name='one_terms_revision')]
+
+class TermsApproval(models.Model):
+    proposal = models.ForeignKey(TermsRevision, on_delete=models.PROTECT)
+    member = models.ForeignKey(Member, on_delete=models.PROTECT)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['proposal','member'], name='one_terms_approval')]
+
+class Skill(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+
+class Profile(models.Model):
+    member = models.OneToOneField(Member, on_delete=models.PROTECT)
+    headline = models.CharField(max_length=120)
+    summary = models.TextField(blank=True, default='')
+    discoverable = models.BooleanField(default=False)
+    skills = models.ManyToManyField(Skill, blank=True)

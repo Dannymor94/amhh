@@ -38,12 +38,12 @@ def agreement_confirm(request, pk):
         return JsonResponse({'error':'invalid request'},status=400)
     try:
         data = json.loads(request.body)
-        if not isinstance(data,dict) or set(data) != {'revision'} or type(data['revision']) is not int or data['revision'] < 1:
+        if not isinstance(data,dict) or not {'revision'} <= set(data) <= {'revision','evidence'} or type(data['revision']) is not int or data['revision'] < 1 or ('evidence' in data and not isinstance(data['evidence'],str)):
             raise ValueError()
     except (ValueError, UnicodeError):
         return JsonResponse({'error':'invalid request'},status=400)
     try:
-        row = confirm(pk, actor, data['revision'])
+        row = confirm(pk, actor, data['revision'], data.get('evidence'))
         return JsonResponse({'id':row.pk,'status':row.status,'revision':row.revision})
     except (Rejected, Agreement.DoesNotExist):
         return denied()
