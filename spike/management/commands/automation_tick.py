@@ -17,7 +17,10 @@ class Command(BaseCommand):
         if not 1 <= opts['limit'] <= 500 or not 1 <= opts['interval'] <= 3600:
             raise CommandError('invalid limit or interval')
         if opts['health_only']:
-            self.stdout.write(json.dumps(health(timezone.now())))
+            result = health(timezone.now())
+            self.stdout.write(json.dumps(result))
+            if result['attention']:
+                raise CommandError('automation attention required')
             return
         while True:
             result = run_tick(limit=opts['limit'])

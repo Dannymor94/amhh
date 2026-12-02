@@ -31,6 +31,7 @@ jobs:
       - run: python -m pip check
       - run: python -m pip freeze
       - run: python -m unittest -v test_policy
+      - run: python -m django makemigrations --check --dry-run --settings=spike.settings
       - run: python -m django test spike --settings=spike.settings -v 2
       - name: Optional Q2 broker experiment (not a runtime dependency)
         run: |

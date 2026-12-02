@@ -5,7 +5,6 @@ DATABASES = {'default': {'ENGINE': 'django.db.backends.postgresql', 'NAME': os.g
 USE_TZ = True
 TIME_ZONE = 'UTC'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-MIGRATION_MODULES = {'spike': None}
 
 ROOT_URLCONF = 'spike.urls'
 ALLOWED_HOSTS = ['localhost', 'testserver']
