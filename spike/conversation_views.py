@@ -14,6 +14,10 @@ class MessageForm(forms.Form):
     body=forms.CharField(max_length=2000,widget=forms.Textarea(attrs={'rows':3}),label='Сообщение')
 
 class ReviewForm(forms.Form):
+    def __init__(self,*args,**kwargs):
+        kwargs.setdefault('auto_id','id_review_%s')
+        super().__init__(*args,**kwargs)
+
     score=forms.TypedChoiceField(choices=[(n,str(n)) for n in range(1,6)],coerce=int,label='Оценка')
     body=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Отзыв')
 

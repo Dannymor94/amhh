@@ -54,3 +54,15 @@ class ConversationTests(TransactionTestCase):
         data={'nonce':uuid.uuid4(),'body':'synthetic'}
         self.assertEqual(c.post(self.url+'messages/',data).status_code,403)
         self.assertEqual(c.post(self.url+'messages/',data,HTTP_X_CSRFTOKEN=c.cookies['csrftoken'].value).status_code,302)
+
+    def test_distinct_message_and_review_field_ids(self):
+        pk=self.agreement.pk
+        confirm(pk,self.a.pk,1)
+        confirm(pk,self.b.pk,1)
+        self.client.force_login(self.a.user)
+        response=self.client.get(self.url+'thread/')
+        self.assertContains(response,'id="id_body"',count=1)
+        self.assertContains(response,'id="id_review_body"',count=1)
+        self.assertContains(response,'for="id_review_body"',count=1)
+        self.assertEqual(self.client.post(self.url+'review/',{'score':5,'body':'Synthetic review'}).status_code,302)
+        self.assertEqual(Review.objects.get().body,'Synthetic review')

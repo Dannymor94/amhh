@@ -89,6 +89,7 @@ class BrowserProbe(LiveServerTestCase):
         self.assertEqual((Listing.objects.count(),Application.objects.count(),Agreement.objects.count(),Message.objects.count(),Initiative.objects.count(),SupportTicket.objects.count()),(1,1,1,1,1,1))
         self.assertEqual(Agreement.objects.get().status,'completed')
         self.assertEqual((Review.objects.count(),Gratitude.objects.count()),(2,1))
+        self.assertEqual(set(Review.objects.values_list('body',flat=True)),{'Отзыв исполнителя','Отзыв заказчика'})
 
     def test_invitation_registration_and_approval(self):
         U=get_user_model()
