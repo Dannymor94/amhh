@@ -1,7 +1,11 @@
 from django.urls import path
-from . import views, account_views, conversation_views, map_views
+from . import views, account_views, conversation_views, map_views, community_views
 
 urlpatterns = [
+    path('community/',community_views.center,name='community'),
+    path('community/new/<str:kind>/',community_views.new_item,name='community_new'),
+    path('community/action/<str:kind>/<int:pk>/',community_views.action,name='community_action'),
+    path('support/',community_views.support,name='support'),
     path('map/',map_views.map_page,name='skill_map'),
     path('agreements/<int:pk>/thread/',conversation_views.thread_page,name='thread'),
     path('agreements/<int:pk>/messages/',conversation_views.message_send,name='message_send'),

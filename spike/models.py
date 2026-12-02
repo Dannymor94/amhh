@@ -117,3 +117,43 @@ class Review(models.Model):
             models.UniqueConstraint(fields=['agreement','author'],name='one_review_per_author'),
             models.CheckConstraint(condition=models.Q(score__gte=1,score__lte=5),name='review_score_range'),
         ]
+
+class Initiative(models.Model):
+    author = models.ForeignKey('member', on_delete=models.PROTECT)
+    title = models.CharField(max_length=120)
+    description = models.TextField()
+    status = models.CharField(max_length=16, default='open')
+    listing = models.OneToOneField('listing', on_delete=models.PROTECT, null=True, blank=True)
+
+class InitiativeVote(models.Model):
+    initiative = models.ForeignKey('initiative', on_delete=models.PROTECT)
+    member = models.ForeignKey('member', on_delete=models.PROTECT)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('initiative','member'), name='one_initiative_vote')]
+
+class LearningGroup(models.Model):
+    organizer = models.ForeignKey('member', on_delete=models.PROTECT)
+    title = models.CharField(max_length=120)
+    description = models.TextField()
+    status = models.CharField(max_length=16, default='forming')
+
+class GroupInterest(models.Model):
+    group = models.ForeignKey('learninggroup', on_delete=models.PROTECT)
+    member = models.ForeignKey('member', on_delete=models.PROTECT)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('group','member'), name='one_group_interest')]
+
+class Gratitude(models.Model):
+    agreement = models.ForeignKey('agreement', on_delete=models.PROTECT)
+    member = models.ForeignKey('member', on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('agreement','member'), name='one_gratitude')]
+
+class SupportTicket(models.Model):
+    author = models.ForeignKey('member', on_delete=models.PROTECT)
+    assignee = models.ForeignKey('member', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    category = models.CharField(max_length=20)
+    body = models.TextField()
+    status = models.CharField(max_length=16, default='open')
+    created_at = models.DateTimeField(auto_now_add=True)

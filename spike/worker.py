@@ -29,8 +29,10 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
             # A DB outage may also prevent recording failure; let the command fail.
             fail(pk, token, clock(), clock=clock)
             errors += 1
+    from .community import route_tickets
+    routed = route_tickets(limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
-    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors}
+    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed}
 
 def health(now, *, stale_seconds=120, backlog_limit=100):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()

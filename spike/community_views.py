@@ -1,0 +1,67 @@
+from django import forms
+from django.shortcuts import render,redirect
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_GET,require_POST,require_http_methods
+from .views import actor_id,denied
+from .services import Rejected
+from . import community as c
+
+class ProposalForm(forms.Form):
+    title=forms.CharField(max_length=120,label='Название')
+    description=forms.CharField(max_length=2000,label='Описание',widget=forms.Textarea(attrs={'rows':4}))
+
+class ReportForm(forms.Form):
+    category=forms.ChoiceField(choices=[('support','Помощь'),('technical','Техническая ошибка'),('complaint','Жалоба'),('suggestion','Предложение')],label='Категория')
+    body=forms.CharField(max_length=2000,label='Обращение',widget=forms.Textarea(attrs={'rows':4}))
+
+@never_cache
+@require_GET
+def center(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: data=c.community_page(actor)
+    except Rejected: return denied()
+    return render(request,'spike/community.html',data)
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def new_item(request,kind):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    if kind not in {'initiative','group'}: return denied()
+    form=ProposalForm(request.POST if request.method=='POST' else None)
+    if request.method=='POST' and form.is_valid():
+        try: (c.propose if kind=='initiative' else c.create_group)(actor,**form.cleaned_data)
+        except Rejected: return denied()
+        return redirect('community')
+    return render(request,'spike/editor.html',{'form':form,'heading':'Новая инициатива' if kind=='initiative' else 'Новая учебная группа'})
+
+@never_cache
+@csrf_protect
+@require_POST
+def action(request,kind,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    functions={'vote':c.vote,'publish':c.publish_task,'interest':c.interest,'start':c.start_group,'thank':c.thank,'close':c.close_ticket}
+    if kind not in functions: return denied()
+    try: functions[kind](actor,pk)
+    except Rejected: return denied()
+    if kind=='thank': return redirect('thread',pk=pk)
+    return redirect('support' if kind=='close' else 'community')
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def support(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    form=ReportForm(request.POST if request.method=='POST' else None)
+    try:
+        if request.method=='POST' and form.is_valid():
+            c.report(actor,**form.cleaned_data)
+            return redirect('support')
+        rows=c.tickets_for(actor)
+    except Rejected: return denied()
+    return render(request,'spike/support.html',{'form':form,'rows':rows})
