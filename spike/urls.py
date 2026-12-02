@@ -1,5 +1,5 @@
 from django.urls import path
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LogoutView
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views
 
 urlpatterns = [
@@ -9,9 +9,10 @@ urlpatterns = [
     path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),
     path('inbox/',inbox_views.page,name='inbox'),
     path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
-    path('login/',LoginView.as_view(template_name='spike/login.html'),name='login'),
+    path('login/',membership_views.MemberLoginView.as_view(),name='login'),
     path('logout/',LogoutView.as_view(),name='logout'),
     path('signup/',membership_views.signup,name='signup'),
+    path('membership/status/',membership_views.membership_status,name='membership_status'),
     path('membership/',membership_views.invite_page,name='invite'),
     path('membership/<int:pk>/decision/',membership_views.decision,name='membership_decision'),
     path('community/',community_views.center,name='community'),

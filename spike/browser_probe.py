@@ -2,7 +2,7 @@
 from django.contrib.auth import get_user_model
 from django.test import LiveServerTestCase
 from playwright.sync_api import sync_playwright, expect
-from .models import Member, Listing, Application, Agreement, Message, Initiative, SupportTicket
+from .models import Member, Listing, Application, Agreement, Message, Initiative, SupportTicket, Review, Gratitude, MembershipDecision
 
 class BrowserProbe(LiveServerTestCase):
     def setUp(self):
@@ -54,6 +54,22 @@ class BrowserProbe(LiveServerTestCase):
                 expect(worker.get_by_text('Синтетическое сообщение',exact=True)).to_be_visible()
                 self.layout(worker,[360,390,768,1440])
                 worker.set_viewport_size({'width':390,'height':844})
+                owner.get_by_role('button',name='Подтвердить результат').click()
+                expect(owner.get_by_text('Вы подтвердили результат. Ожидается вторая сторона.')).to_be_visible()
+                worker.reload()
+                worker.get_by_role('button',name='Подтвердить результат').click()
+                expect(worker.get_by_role('heading',name='Благодарность')).to_be_visible()
+                worker.get_by_label('Оценка').select_option('5')
+                worker.get_by_label('Отзыв').fill('Отзыв исполнителя')
+                worker.get_by_role('button',name='Оставить отзыв').click()
+                owner.reload()
+                expect(owner.get_by_text('Отзыв исполнителя',exact=True)).to_have_count(0)
+                owner.get_by_label('Оценка').select_option('4')
+                owner.get_by_label('Отзыв').fill('Отзыв заказчика')
+                owner.get_by_role('button',name='Оставить отзыв').click()
+                expect(owner.get_by_text('Отзыв исполнителя',exact=True)).to_be_visible()
+                owner.get_by_role('button',name='Поблагодарить').click()
+                expect(owner.get_by_text('Благодарность отмечена.')).to_be_visible()
                 worker.goto(self.live_server_url+'/community/')
                 worker.get_by_role('link',name='Предложить идею').click()
                 worker.get_by_label('Название').fill('Синтетическая инициатива')
@@ -71,3 +87,51 @@ class BrowserProbe(LiveServerTestCase):
             finally:
                 a.close(); b.close(); browser.close()
         self.assertEqual((Listing.objects.count(),Application.objects.count(),Agreement.objects.count(),Message.objects.count(),Initiative.objects.count(),SupportTicket.objects.count()),(1,1,1,1,1,1))
+        self.assertEqual(Agreement.objects.get().status,'completed')
+        self.assertEqual((Review.objects.count(),Gratitude.objects.count()),(2,1))
+
+    def test_invitation_registration_and_approval(self):
+        U=get_user_model()
+        Member.objects.create(active=True,unit=3,role='unit_representative',user=U.objects.create_user(username='synthetic_browser_rep',password='Synthetic-test-only!63'))
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            a=browser.new_context(viewport={'width':390,'height':844})
+            b=browser.new_context(viewport={'width':390,'height':844})
+            try:
+                rep=a.new_page(); candidate=b.new_page()
+                rep.set_default_timeout(10000); candidate.set_default_timeout(10000)
+                rep.goto(self.live_server_url+'/login/')
+                rep.locator('#id_username').fill('synthetic_browser_rep')
+                rep.locator('#id_password').fill('Synthetic-test-only!63')
+                rep.get_by_role('button',name='Войти').click()
+                rep.get_by_role('link',name='Приглашения').click()
+                rep.get_by_label('Номер юнита').fill('3')
+                rep.get_by_role('button',name='Создать приглашение').click()
+                token=rep.locator('#invitation-token').inner_text()
+                self.assertGreaterEqual(len(token),20)
+                candidate.goto(self.live_server_url+'/signup/')
+                candidate.locator('#id_username').fill('synthetic_browser_candidate')
+                candidate.locator('#id_password1').fill('Synthetic-test-only!84')
+                candidate.locator('#id_password2').fill('Synthetic-test-only!84')
+                candidate.get_by_label('Код приглашения').fill(token)
+                candidate.get_by_role('button',name='Сохранить').click()
+                expect(candidate.get_by_role('heading',name='Заявка на членство')).to_be_visible()
+                candidate.goto(self.live_server_url+'/login/')
+                candidate.locator('#id_username').fill('synthetic_browser_candidate')
+                candidate.locator('#id_password').fill('Synthetic-test-only!84')
+                candidate.get_by_role('button',name='Войти').click()
+                expect(candidate.get_by_role('heading',name='Заявка на членство')).to_be_visible()
+                self.assertEqual(candidate.request.get(self.live_server_url+'/').status,404)
+                rep.goto(self.live_server_url+'/membership/')
+                expect(rep.get_by_text('synthetic_browser_candidate · юнит 3')).to_be_visible()
+                rep.get_by_role('button',name='Подтвердить',exact=True).click()
+                candidate.get_by_role('link',name='Проверить статус').click()
+                expect(candidate.get_by_role('heading',name='Найдите свою возможность')).to_be_visible()
+                expect(candidate.get_by_role('link',name='Приглашения')).to_have_count(0)
+                candidate.get_by_role('button',name='Выйти').click()
+                expect(candidate.get_by_role('heading',name='Вход в AM HH')).to_be_visible()
+                self.assertEqual(candidate.request.get(self.live_server_url+'/').status,404)
+            finally:
+                a.close(); b.close(); browser.close()
+        self.assertTrue(Member.objects.get(user__username='synthetic_browser_candidate').active)
+        self.assertEqual(MembershipDecision.objects.count(),1)

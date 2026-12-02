@@ -1,5 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.views import LoginView
+from django.urls import reverse
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.shortcuts import render,redirect
@@ -54,3 +56,17 @@ def decision(request,pk):
     try: decide(actor,pk,request.POST['decision']=='approve')
     except Rejected: return denied()
     return redirect('invite')
+
+class MemberLoginView(LoginView):
+    template_name='spike/login.html'
+    def get_success_url(self):
+        if actor_id(self.request) is None:
+            return reverse('membership_status')
+        return super().get_success_url()
+
+@never_cache
+@require_http_methods(['GET'])
+def membership_status(request):
+    if not request.user.is_authenticated: return redirect('login')
+    if actor_id(request) is not None: return redirect('opportunities')
+    return render(request,'spike/pending.html',{'signed_in':True})
