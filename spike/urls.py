@@ -3,6 +3,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views
 
 urlpatterns = [
+    path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),
     path('inbox/',inbox_views.page,name='inbox'),
     path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
     path('login/',LoginView.as_view(template_name='spike/login.html'),name='login'),

@@ -111,7 +111,7 @@ def archive_due(now, limit=100):
     ids = list(Listing.objects.select_for_update(skip_locked=True).filter(
         status='active', expires_at__lte=now
     ).order_by('pk').values_list('pk', flat=True)[:limit])
-    return Listing.objects.filter(pk__in=ids).update(status='archived')
+    return Listing.objects.filter(pk__in=ids).update(status='archived',revision=F('revision')+1)
 
 @transaction.atomic
 def retry_failed(event_id, actor, expected_token):

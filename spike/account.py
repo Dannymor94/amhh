@@ -68,7 +68,7 @@ def publish(actor,data):
 @transaction.atomic
 def workspace(actor):
     lock_members(actor)
-    own=list(Listing.objects.filter(owner_id=actor).order_by('-pk').values('id','title','kind','status')[:50])
+    own=list(Listing.objects.filter(owner_id=actor).order_by('-pk').values('id','title','kind','status','revision','expires_at')[:50])
     incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True).order_by('-pk')
                   .values('id','listing__title','accepted','member_id')[:50])
     outgoing=list(Application.objects.filter(member_id=actor).order_by('-pk')

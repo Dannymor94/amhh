@@ -52,3 +52,18 @@ def application_accept(request,pk):
     try: accept(pk,actor)
     except (Rejected,Application.DoesNotExist): return denied()
     return redirect('workspace')
+
+from .lifecycle import transition
+
+@never_cache
+@csrf_protect
+@require_POST
+def listing_transition(request,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try:
+        revision=int(request.POST.get('revision',''))
+        if revision<0: raise ValueError()
+        transition(actor,pk,revision,request.POST.get('action'))
+    except (ValueError,Rejected): return denied()
+    return redirect('workspace')

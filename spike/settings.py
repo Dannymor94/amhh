@@ -30,3 +30,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME':'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 LANGUAGE_CODE = 'ru'
+
+# LiveServerTestCase's WSGI file handlers require nonempty URL prefixes.
+STATIC_URL = '/static/'
+MEDIA_URL = '/media/'
