@@ -33,6 +33,10 @@ jobs:
       - run: python -m unittest -v test_policy
       - run: python -m django makemigrations --check --dry-run --settings=spike.settings
       - run: python -m django test spike --settings=spike.settings -v 2
+      - name: PostgreSQL backup and restore drill (synthetic only)
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ops/restore_drill.sh
       - name: Optional Q2 broker experiment (not a runtime dependency)
         run: |
           python -m pip install -c requirements.lock django-q2==1.11.1
