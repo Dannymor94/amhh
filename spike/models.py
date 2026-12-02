@@ -157,6 +157,7 @@ class Gratitude(models.Model):
 class SupportTicket(models.Model):
     author = models.ForeignKey('member', on_delete=models.PROTECT)
     assignee = models.ForeignKey('member', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    conflict_member = models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
     category = models.CharField(max_length=20)
     body = models.TextField()
     status = models.CharField(max_length=16, default='open')
@@ -193,3 +194,15 @@ class AutomationRules(models.Model):
     ticket_daily = models.PositiveIntegerField(default=20)
     listing_days = models.PositiveIntegerField(default=30)
     reminder_days = models.PositiveIntegerField(default=7)
+
+class AgreementDispute(models.Model):
+    agreement = models.ForeignKey(Agreement,on_delete=models.PROTECT)
+    ticket = models.OneToOneField(SupportTicket,on_delete=models.PROTECT,related_name='dispute')
+    revision = models.PositiveIntegerField()
+    status = models.CharField(max_length=16,default='open')
+    resolution = models.CharField(max_length=16,blank=True,default='')
+    reason = models.TextField(blank=True,default='')
+    resolver = models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+    resolved_at = models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('agreement',),condition=models.Q(status='open'),name='one_open_dispute')]

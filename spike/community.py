@@ -132,12 +132,14 @@ def route_tickets(limit=50):
     tickets=SupportTicket.objects.select_for_update(skip_locked=True,of=('self',)).filter(status='open').filter(
         Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')
     )
-    # Exclude permanently unassignable head rows BEFORE the bounded selection.
-    if len(eligible)==1: tickets=tickets.exclude(author_id=eligible[0])
-    tickets=tickets.order_by('pk')[:limit]
+    # Filter conflicts before slicing even with multiple eligible operators.
+    assignable=Q(pk__in=[])
+    for i in eligible:
+        assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i))
+    tickets=tickets.filter(assignable).order_by('pk')[:limit]
     count=0
     for t in tickets:
-        candidates=[i for i in eligible if i!=t.author_id and loads[i]<capacity]
+        candidates=[i for i in eligible if i not in {t.author_id,t.conflict_member_id} and loads[i]<capacity]
         if not candidates: continue
         i=min(candidates,key=lambda k:(loads[k],k))
         t.assignee_id=i
@@ -151,7 +153,7 @@ def tickets_for(actor):
     member=lock_members(actor)[actor]
     q=Q(author_id=actor)
     if member.role=='central_admin': q|=Q(assignee_id=actor)
-    rows=list(SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','assignee_id')[:50])
+    rows=list(SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','assignee_id','dispute__resolution')[:50])
     for r in rows:
         r['assigned_to_me']=r.pop('assignee_id')==actor and member.role=='central_admin'
     return rows
@@ -160,7 +162,7 @@ def tickets_for(actor):
 def close_ticket(actor,pk):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).update(status='closed')
+    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category='dispute').update(status='closed')
     if not n: raise Rejected('not authorized or closed')
 
 @transaction.atomic

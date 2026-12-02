@@ -46,6 +46,11 @@ def action(request,kind,pk):
     actor=actor_id(request)
     if actor is None: return denied()
     functions={'vote':c.vote,'unvote':c.withdraw_vote,'leave':c.leave_group,'publish':c.publish_task,'interest':c.interest,'start':c.start_group,'thank':c.thank,'close':c.close_ticket}
+    if kind=='resolve':
+        from .disputes import resolve
+        try: resolve(actor,pk,request.POST.get('decision'),request.POST.get('reason'))
+        except Rejected: return denied()
+        return redirect('support')
     if kind not in functions: return denied()
     try: functions[kind](actor,pk)
     except Rejected: return denied()

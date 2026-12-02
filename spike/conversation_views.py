@@ -69,6 +69,9 @@ def agreement_action(request,pk):
         elif action=='propose': propose_terms(pk,actor,rev,request.POST.get('terms'))
         elif action=='approve': approve_terms(pk,actor,rev)
         elif action=='decline': decline_terms(pk,actor,rev)
+        elif action=='dispute':
+            from .disputes import open_dispute
+            open_dispute(actor,pk,rev,request.POST.get('reason'))
         else: raise Rejected('invalid action')
     except (ValueError,Rejected,Agreement.DoesNotExist): return denied()
     return redirect('thread',pk=pk)
