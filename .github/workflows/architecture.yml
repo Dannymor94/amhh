@@ -39,6 +39,11 @@ jobs:
           python -m pip check
           python -m pip freeze
           python -m django test spike.q2_probe --settings=spike.q2_settings -v 2
+      - name: Browser probe (test-only Playwright, system Chrome)
+        run: |
+          python -m pip install -c requirements.lock playwright==1.65.3
+          google-chrome --version
+          python -m django test spike.browser_probe --settings=spike.settings -v 2
   dependency-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
