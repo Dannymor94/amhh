@@ -1,0 +1,3 @@
+{% extends "spike/base.html" %}{% block title %}Объявление — AM HH{% endblock %}{% block content %}
+<p><a href="{% url 'opportunities' %}">Все возможности</a></p><article class="card"><span class="tag">{% if listing.kind == 'work' %}Работа{% elif listing.kind == 'learning' %}Обучение{% else %}Фриланс{% endif %}</span><h1>{{ listing.title|default:"Объявление" }}</h1><p class="description">{{ listing.description }}</p><p class="muted">Мест всего: {{ listing.capacity }}</p>
+{% if listing.own %}<p class="notice">Это ваше объявление.</p>{% elif listing.applied %}<p class="notice">Отклик отправлен.</p>{% else %}<form method="post" action="{% url 'listing_apply' listing.id %}">{% csrf_token %}<button>Откликнуться</button></form>{% endif %}</article>{% endblock %}

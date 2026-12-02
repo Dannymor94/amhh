@@ -47,3 +47,50 @@ def agreement_confirm(request, pk):
         return JsonResponse({'id':row.pk,'status':row.status,'revision':row.revision})
     except (Rejected, Agreement.DoesNotExist):
         return denied()
+
+from django.shortcuts import render, redirect
+from .search import discover, visible_listing
+from .services import apply
+from .models import Listing
+
+@never_cache
+@require_GET
+def opportunities(request):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    q = request.GET.get('q','').strip()
+    kind = request.GET.get('kind','all')
+    try:
+        results = discover(actor,q,kind)
+    except Rejected:
+        return denied()
+    except ValueError:
+        return JsonResponse({'error':'invalid search'},status=400)
+    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,**results})
+
+@never_cache
+@require_GET
+@ensure_csrf_cookie
+def listing_detail(request, pk):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    try:
+        listing = visible_listing(actor,pk)
+    except Rejected:
+        return denied()
+    return render(request,'spike/listing_detail.html',{'listing':listing})
+
+@never_cache
+@csrf_protect
+@require_POST
+def listing_apply(request, pk):
+    actor = actor_id(request)
+    if actor is None:
+        return denied()
+    try:
+        apply(pk,actor)
+    except (Rejected,Listing.DoesNotExist):
+        return denied()
+    return redirect('listing_detail',pk=pk)

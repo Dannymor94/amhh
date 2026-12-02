@@ -14,3 +14,9 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
 ]
 # These are intentionally synthetic settings, not deploy settings.
+
+TEMPLATES = [{
+    'BACKEND':'django.template.backends.django.DjangoTemplates',
+    'APP_DIRS':True,
+    'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth']},
+}]
