@@ -24,23 +24,22 @@ def reap_exhausted(now, limit=100):
     )
 
 @transaction.atomic
-def claim(now, seconds=60):
+def claim(now, seconds=60, *, clock=None):
     if seconds <= 0:
         raise ValueError('lease must be positive')
     reap_exhausted(now)
     event = OutboxEvent.objects.select_for_update(skip_locked=True).filter(eligible(now), attempts__lt=MAX_ATTEMPTS).order_by('pk').first()
     if event is None:
         return None
+    # Live workers sample the lease start after acquiring the row lock.
+    if clock is not None:
+        now = clock()
     event.status = 'processing'
     event.token += 1
     event.attempts += 1
     event.lease_until = now + timedelta(seconds=seconds)
     event.save(update_fields=['status','token','attempts','lease_until'])
     return event.pk, event.token
-
-def acknowledge(pk, token, now):
-    # Legacy test seam: acknowledgement is not proof of an external effect.
-    return current(pk, token, now).update(status='done', lease_until=None, error_code='') == 1
 
 @transaction.atomic
 def fail(pk, token, now, code='transient', *, clock=None):
@@ -69,11 +68,12 @@ def process_db_event(pk, token, *, clock=timezone.now):
     if event is None or event.lease_until is None or event.lease_until <= clock():
         return False
     if event.kind != 'agreement.completed':
-        fail(pk, token, clock(), 'unsupported_kind')
+        fail(pk, token, clock(), 'unsupported_kind', clock=clock)
         return False
     EventReceipt.objects.get_or_create(event=event)
     event.status = 'done'
     event.lease_until = None
+    event.available_at = None
     event.error_code = ''
-    event.save(update_fields=['status','lease_until','error_code'])
+    event.save(update_fields=['status','lease_until','available_at','error_code'])
     return True

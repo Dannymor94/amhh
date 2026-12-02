@@ -8,7 +8,9 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 from .models import Agreement, Application, Confirmation, Listing, Member, OutboxEvent
-from .services import accept, acknowledge, apply, claim, confirm, edit_listing, Rejected
+from .services import accept, apply, confirm, edit_listing, Rejected
+from .outbox import claim, process_db_event
+from .models import EventReceipt
 
 
 class ConcurrentInvariants(TransactionTestCase):
@@ -79,12 +81,13 @@ class ConcurrentInvariants(TransactionTestCase):
         self.assertEqual(OutboxEvent.objects.count(), 1)
 
     def test_simultaneous_claim_only_one_winner(self):
-        event = OutboxEvent.objects.create(key="one", kind="test")
+        event = OutboxEvent.objects.create(key="one", kind="agreement.completed")
         now = timezone.now()
         results = self.race(lambda: claim(now), lambda: claim(now))
         claims = [value for status, value in results if status == "ok" and value is not None]
         self.assertEqual(claims, [(event.pk, 1)])
-        self.assertTrue(acknowledge(event.pk, 1, now))
+        self.assertTrue(process_db_event(event.pk, 1, clock=lambda: now))
+        self.assertEqual(EventReceipt.objects.count(), 1)
 
     def test_event_failure_rolls_back_completion(self):
         agreement = accept(apply(self.listing.pk, self.worker.pk).pk, self.owner.pk)

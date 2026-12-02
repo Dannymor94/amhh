@@ -3,7 +3,6 @@ from django.db.models import F, Q
 from django.utils import timezone
 from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent, RecoveryAction
 from .policy import can_complete, can_verify
-from .outbox import claim, acknowledge
 
 class Rejected(Exception): pass
 

@@ -15,7 +15,7 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     processed = 0
     errors = 0
     for _ in range(limit):
-        task = claim(clock())
+        task = claim(clock(), clock=clock)
         if task is None:
             break
         pk, token = task

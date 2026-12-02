@@ -2,7 +2,10 @@ from datetime import timedelta
 from django.test import TransactionTestCase
 from django.utils import timezone
 from .models import Member, Listing, Application, Agreement, OutboxEvent
-from .services import apply, accept, confirm, archive_due, claim, acknowledge, edit_listing, Rejected
+from .services import apply, accept, confirm, archive_due, edit_listing, Rejected
+
+from .outbox import claim, process_db_event
+from .models import EventReceipt
 
 class VerticalTests(TransactionTestCase):
     def setUp(self):
@@ -31,10 +34,11 @@ class VerticalTests(TransactionTestCase):
         self.worker.active=False; self.worker.save()
         with self.assertRaises(Rejected): apply(self.listing.pk,self.worker.pk)
     def test_fencing(self):
-        OutboxEvent.objects.create(key='synthetic',kind='test'); now=timezone.now()
+        OutboxEvent.objects.create(key='synthetic',kind='agreement.completed'); now=timezone.now()
         pk,old=claim(now,seconds=1); _,new=claim(now+timedelta(seconds=2))
-        self.assertFalse(acknowledge(pk,old,now+timedelta(seconds=2)))
-        self.assertTrue(acknowledge(pk,new,now+timedelta(seconds=2)))
+        self.assertFalse(process_db_event(pk,old,clock=lambda:now+timedelta(seconds=2)))
+        self.assertTrue(process_db_event(pk,new,clock=lambda:now+timedelta(seconds=2)))
+        self.assertEqual(EventReceipt.objects.count(),1)
     def test_dispute_denies_confirmation(self):
         a=self.agreement(); a.status='disputed'; a.save()
         with self.assertRaises(Rejected): confirm(a.pk,self.owner.pk,1)
