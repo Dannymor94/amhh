@@ -2,7 +2,8 @@
 from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
-from .models import Agreement, Message, Review, Gratitude
+from .models import Agreement, Message, Review, Gratitude, Confirmation, TermsRevision, TermsApproval
+from .domains import evidence_for
 from .services import lock_members, Rejected
 
 def parties(row):
@@ -26,7 +27,11 @@ def thread(pk,actor):
     reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body'))
     reviewed=any(r['author_id']==actor for r in reviews)
     both=parties(row)<=set(r['author_id'] for r in reviews)
-    return {'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
+    evidence=evidence_for(row.application.listing.kind,owner=actor==row.application.listing.owner_id)
+    pending=TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').first()
+    approved=bool(pending and TermsApproval.objects.filter(proposal=pending,member_id=actor).exists())
+    return {'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
+            'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
             'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}

@@ -7,6 +7,7 @@ from django.utils import timezone
 from .models import Profile, Skill, Listing, Application, Agreement
 from .services import lock_members, Rejected
 from .domains import DOMAINS
+from .rules import rules
 
 LABELS={'work':'Работа','freelance':'Фриланс','learning':'Обучение'}
 def normalized_skills(value):
@@ -61,7 +62,7 @@ def publish(actor,data):
     if data['kind'] not in DOMAINS:
         raise Rejected('invalid domain')
     item=Listing.objects.create(owner_id=actor,kind=data['kind'],title=data['title'],
-        description=data['description'],capacity=data['capacity'],expires_at=timezone.now()+timedelta(days=30))
+        description=data['description'],capacity=data['capacity'],expires_at=timezone.now()+timedelta(days=rules().listing_days))
     item.skills.set([Skill.objects.get_or_create(name=s)[0] for s in sorted(data.get('skills',[]))])
     return item
 

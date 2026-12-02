@@ -19,6 +19,7 @@ class Listing(models.Model):
     capacity = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
+    reminded_revision = models.PositiveIntegerField(null=True,blank=True)
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity')]
 

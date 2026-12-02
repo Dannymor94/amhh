@@ -4,7 +4,7 @@ from django.utils import timezone
 from .models import Notification
 from .services import lock_members, Rejected
 
-LABELS={'application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено'}
+LABELS={'application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено','listing_due':'Подтвердите актуальность объявления'}
 
 def notify(member,kind,object_id,key):
     if kind not in LABELS: raise ValueError('unknown notification')

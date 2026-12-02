@@ -6,7 +6,8 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 from .views import actor_id, denied
 from .conversations import thread,send,review
-from .services import Rejected
+from .services import Rejected,confirm,propose_terms,approve_terms,decline_terms
+from .models import Agreement
 
 class MessageForm(forms.Form):
     nonce=forms.UUIDField(widget=forms.HiddenInput)
@@ -52,4 +53,22 @@ def review_send(request,pk):
     if not form.is_valid(): return page(request,pk,actor,review_form=form)
     try: review(pk,actor,**form.cleaned_data)
     except Rejected: return denied()
+    return redirect('thread',pk=pk)
+
+@never_cache
+@csrf_protect
+@require_POST
+def agreement_action(request,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try:
+        rev=int(request.POST.get('revision',''))
+        if rev<1: raise ValueError()
+        action=request.POST.get('action')
+        if action=='confirm': confirm(pk,actor,rev,request.POST.get('evidence'))
+        elif action=='propose': propose_terms(pk,actor,rev,request.POST.get('terms'))
+        elif action=='approve': approve_terms(pk,actor,rev)
+        elif action=='decline': decline_terms(pk,actor,rev)
+        else: raise Rejected('invalid action')
+    except (ValueError,Rejected,Agreement.DoesNotExist): return denied()
     return redirect('thread',pk=pk)

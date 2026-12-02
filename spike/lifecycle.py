@@ -4,6 +4,8 @@ from django.db import transaction
 from django.utils import timezone
 from .models import Listing,Application
 from .services import lock_members,Rejected
+from .rules import rules
+from django.db.models import F,Q
 
 @transaction.atomic
 def transition(actor,pk,expected_revision,action):
@@ -17,9 +19,36 @@ def transition(actor,pk,expected_revision,action):
         if Application.objects.filter(listing=row,accepted=True).count()>=row.capacity:
             raise Rejected('capacity exhausted')
         row.status='active'
-        row.expires_at=now+timedelta(days=30)
+        row.expires_at=now+timedelta(days=rules().listing_days)
     else:
         raise Rejected('invalid transition')
     row.revision+=1
     row.save(update_fields=['status','expires_at','revision'])
     return row
+
+def due(now,days):
+    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now,
+        expires_at__lte=now+timedelta(days=days)).filter(
+        Q(reminded_revision__isnull=True)|~Q(reminded_revision=F('revision')))
+
+@transaction.atomic
+def remind_one(pk,owner,now,days):
+    lock_members(owner)
+    row=due(now,days).select_for_update(of=('self',),skip_locked=True).filter(pk=pk,owner_id=owner).first()
+    if row is None: return False
+    if Application.objects.filter(listing=row,accepted=True).count()<row.capacity:
+        from .notifications import notify
+        notify(owner,'listing_due',row.pk,f'listing:{row.pk}:due:{row.revision}')
+    # Filled listings do not need a renewal reminder; don't block the bounded queue.
+    row.reminded_revision=row.revision
+    row.save(update_fields=['reminded_revision'])
+    return True
+
+def remind_due(now,limit=50):
+    days=rules().reminder_days
+    rows=list(due(now,days).order_by('expires_at','pk').values_list('pk','owner_id')[:limit])
+    count=0
+    for pk,owner in rows:
+        try: count+=remind_one(pk,owner,now,days)
+        except Rejected: continue
+    return count
