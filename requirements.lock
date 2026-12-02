@@ -1,0 +1,7 @@
+# Resolved baseline from successful CI 46967773944 (Linux / Python 3.13).
+# Exact versions only; hash verification, SBOM and vulnerability audit remain open.
+asgiref==3.13.0
+Django==5.2.20
+psycopg==3.3.9
+psycopg-binary==3.3.9
+sqlparse==0.6.1
