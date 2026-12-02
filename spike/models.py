@@ -206,3 +206,10 @@ class AgreementDispute(models.Model):
     resolved_at = models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=('agreement',),condition=models.Q(status='open'),name='one_open_dispute')]
+
+class InitiativeDecision(models.Model):
+    initiative = models.OneToOneField(Initiative,on_delete=models.PROTECT,related_name='decision')
+    reviewer = models.ForeignKey(Member,on_delete=models.PROTECT)
+    reason = models.TextField()
+    votes_snapshot = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)

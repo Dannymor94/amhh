@@ -105,6 +105,7 @@ class BrowserProbe(LiveServerTestCase):
                 rep.locator('#id_username').fill('synthetic_browser_rep')
                 rep.locator('#id_password').fill('Synthetic-test-only!63')
                 rep.get_by_role('button',name='Войти').click()
+                rep.get_by_text('Ещё',exact=True).click()
                 rep.get_by_role('link',name='Приглашения').click()
                 rep.get_by_label('Номер юнита').fill('3')
                 rep.get_by_role('button',name='Создать приглашение').click()

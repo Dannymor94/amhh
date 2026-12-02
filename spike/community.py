@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db import transaction, connection
 from django.db.models import Count, Q
 from django.utils import timezone
-from .models import Initiative, InitiativeVote, LearningGroup, GroupInterest, Gratitude, SupportTicket, Member, Listing
+from .models import Initiative, InitiativeVote, LearningGroup, GroupInterest, Gratitude, SupportTicket, Member, Listing, Agreement, InitiativeDecision
 from .services import lock_members, Rejected
 from .conversations import scope
 
@@ -32,19 +32,22 @@ def vote(actor,pk):
     return InitiativeVote.objects.get_or_create(initiative=item,member_id=actor)[0]
 
 @transaction.atomic
-def publish_task(actor,pk):
+def publish_task(actor,pk,reason=None):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
     item=Initiative.objects.select_for_update(of=('self',)).filter(pk=pk,author__active=True).first()
     if not item: raise Rejected('not found')
     if item.listing_id: return item.listing
     if item.status!='open': raise Rejected('not open')
+    reason=text_value(reason,2000)
+    votes=InitiativeVote.objects.filter(initiative=item,member__active=True).count()
     # Explicit human decision; votes never execute code or automatically publish tasks.
     listing=Listing.objects.create(owner_id=actor,kind='freelance',title=item.title,
         description=item.description,capacity=1,expires_at=timezone.now()+timedelta(days=rules().listing_days))
     item.listing=listing
     item.status='published'
     item.save(update_fields=['listing','status'])
+    InitiativeDecision.objects.create(initiative=item,reviewer_id=actor,reason=reason,votes_snapshot=votes)
     return listing
 
 @transaction.atomic
@@ -92,14 +95,19 @@ def community_page(actor):
     member=lock_members(actor)[actor]
     initiatives=list(Initiative.objects.filter(author__active=True).annotate(
         votes=Count('initiativevote',filter=Q(initiativevote__member__active=True),distinct=True)
-    ).order_by('-pk').values('id','title','description','status','listing_id','votes')[:50])
+    ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot')[:50])
     groups=list(LearningGroup.objects.filter(organizer__active=True).annotate(
         count=Count('groupinterest',filter=Q(groupinterest__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','organizer_id','count')[:50])
     minimum=rules().group_min
     joined=set(GroupInterest.objects.filter(member_id=actor,group_id__in=[g['id'] for g in groups]).values_list('group_id',flat=True))
     voted=set(InitiativeVote.objects.filter(member_id=actor,initiative_id__in=[i['id'] for i in initiatives]).values_list('initiative_id',flat=True))
-    for i in initiatives: i['voted']=i['id'] in voted
+    linked=[i['listing_id'] for i in initiatives if i['listing_id']]
+    # Development task capacity is one; show only aggregate progress, never agreement content.
+    outcomes=dict(Agreement.objects.filter(application__listing_id__in=linked).values_list('application__listing_id','status'))
+    for i in initiatives:
+        i['voted']=i['id'] in voted
+        i['task_state']=outcomes.get(i['listing_id'],i['listing__status'] or '')
     for g in groups:
         g['own']=g.pop('organizer_id')==actor
         g['ready']=g['count']>=minimum

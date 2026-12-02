@@ -1,0 +1,2 @@
+# UX-04
+Four primary member links: discovery, workspace, inbox, create; secondary community/map/support and scoped role links in native details disclosure. No new JS runtime. Browser onboarding probe opens disclosure before role link. This is a conservative simplification, not a usability study; real mobile testing still needed.

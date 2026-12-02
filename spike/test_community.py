@@ -2,7 +2,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.test import TransactionTestCase
 from django.utils import timezone
-from .models import Member,Listing,InitiativeVote,GroupInterest,Gratitude,SupportTicket
+from .models import Member,Listing,InitiativeVote,GroupInterest,Gratitude,SupportTicket,InitiativeDecision
 from . import community as c
 from .services import apply,accept,confirm,Rejected
 from .worker import run_tick
@@ -21,9 +21,18 @@ class CommunityTests(TransactionTestCase):
         self.assertEqual(InitiativeVote.objects.count(),1)
         self.assertEqual(Listing.objects.count(),0)
         with self.assertRaises(Rejected): c.publish_task(self.b.pk,item.pk)
-        l=c.publish_task(self.admin.pk,item.pk)
-        self.assertEqual(c.publish_task(self.admin.pk,item.pk).pk,l.pk)
+        with self.assertRaises(Rejected): c.publish_task(self.admin.pk,item.pk)
+        l=c.publish_task(self.admin.pk,item.pk,'Synthetic public reason')
+        self.assertEqual(c.publish_task(self.admin.pk,item.pk,'Retry').pk,l.pk)
+        d=InitiativeDecision.objects.get(initiative=item)
+        self.assertEqual((d.reason,d.votes_snapshot,d.reviewer_id),('Synthetic public reason',1,self.admin.pk))
         self.assertEqual((Listing.objects.count(),l.kind),(1,'freelance'))
+        a=accept(apply(l.pk,self.b.pk).pk,self.admin.pk)
+        confirm(a.pk,self.b.pk,1)
+        confirm(a.pk,self.admin.pk,1)
+        self.assertEqual(c.community_page(self.a.pk)['initiatives'][0]['task_state'],'completed')
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/community/'),'Выпуск новой версии не подтверждён.')
     def test_group_requires_active_interest_and_organizer(self):
         group=c.create_group(self.a.pk,'Study','Synthetic')
         members=[self.member(str(i)) for i in range(5)]

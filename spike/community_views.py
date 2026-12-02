@@ -52,7 +52,9 @@ def action(request,kind,pk):
         except Rejected: return denied()
         return redirect('support')
     if kind not in functions: return denied()
-    try: functions[kind](actor,pk)
+    try:
+        if kind=='publish': c.publish_task(actor,pk,request.POST.get('reason'))
+        else: functions[kind](actor,pk)
     except Rejected: return denied()
     if kind=='thank': return redirect('thread',pk=pk)
     return redirect('support' if kind=='close' else 'community')
