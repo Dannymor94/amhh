@@ -3,6 +3,7 @@ from django.db import models
 class Member(models.Model):
     active = models.BooleanField(default=False)
     unit = models.PositiveIntegerField()
+    role = models.CharField(max_length=32, default='member')
 
 class Listing(models.Model):
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
@@ -41,3 +42,10 @@ class OutboxEvent(models.Model):
     token = models.PositiveBigIntegerField(default=0)
     lease_until = models.DateTimeField(null=True)
     attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(null=True)
+    error_code = models.CharField(max_length=32, blank=True, default='')
+
+class EventReceipt(models.Model):
+    event = models.OneToOneField(OutboxEvent, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
