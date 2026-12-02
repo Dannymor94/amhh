@@ -83,6 +83,14 @@ def verify():
     assert new.pk>1 and Listing.objects.count()==2
     print('RESTORED_AUTH_RELATIONS_RECEIPTS_SEQUENCES_PASS')
 
+def backlog():
+    from .models import WorkerHeartbeat
+    now=timezone.now()
+    # Exercise count threshold, stale heartbeat and already assigned overdue support.
+    OutboxEvent.objects.bulk_create([OutboxEvent(key=f'backlog-{i}',kind='agreement.completed') for i in range(101)])
+    WorkerHeartbeat.objects.filter(name='outbox').update(last_tick=now-timedelta(minutes=10))
+    SupportTicket.objects.filter(status='open').update(created_at=now-timedelta(days=2))
+
 if __name__=='__main__':
     guard()
-    {'seed':seed,'fingerprint':fingerprint,'verify':verify}[sys.argv[1]]()
+    {'seed':seed,'fingerprint':fingerprint,'verify':verify,'backlog':backlog}[sys.argv[1]]()

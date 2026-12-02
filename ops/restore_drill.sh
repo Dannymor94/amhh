@@ -29,3 +29,25 @@ cmp "$work/source.txt" "$work/target.txt"
 PGDATABASE="$target_db" python -m spike.restore_probe verify
 # Backup must not leave the runner or be published as a public artifact.
 printf 'RESTORE_DRILL_PASS bytes=%s\n' "$(wc -c < "$work/backup.dump")"
+
+# Exercise separate-process monitoring against the restored disposable DB.
+PGDATABASE="$target_db" python ops/health_probe.py > "$work/healthy.json"
+PGDATABASE="$target_db" python -m spike.restore_probe backlog
+code=0
+PGDATABASE="$target_db" python ops/health_probe.py > "$work/attention.json" || code=$?
+[[ "$code" == 1 ]]
+code=0
+PGDATABASE="$target_db" PGHOST=127.0.0.1 PGPORT=1 python ops/health_probe.py > "$work/unavailable.json" || code=$?
+[[ "$code" == 2 ]]
+python - "$work" <<'PY'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+healthy=json.loads((p/'healthy.json').read_text())
+attention=json.loads((p/'attention.json').read_text())
+unavailable=json.loads((p/'unavailable.json').read_text())
+assert healthy['state']=='healthy'
+assert attention['state']=='attention' and attention['pending']==101 and attention['stale'] and attention['support_overdue']==1
+assert unavailable=={'state':'unavailable'}
+print('MONITOR_PROBE_PASS healthy=0 attention=1 unavailable=2 pending=101 overdue_support=1')
+PY

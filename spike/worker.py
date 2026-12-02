@@ -37,13 +37,14 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
     return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'reminded':reminded}
 
-def health(now, *, stale_seconds=120, backlog_limit=100):
+def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()
     pending = OutboxEvent.objects.filter(status='pending').count()
     failed = OutboxEvent.objects.filter(status='failed').count()
     expired = OutboxEvent.objects.filter(status='processing',lease_until__lte=now).count()
     overdue = Listing.objects.filter(status='active',expires_at__lte=now).count()
     unrouted = SupportTicket.objects.filter(status='open').filter(Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')).count()
+    support_overdue = SupportTicket.objects.filter(status='open',created_at__lte=now-timedelta(hours=support_hours)).count()
     stale = heartbeat is None or heartbeat <= now-timedelta(seconds=stale_seconds)
-    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'stale':stale,
-            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0}
+    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'support_overdue':support_overdue,'stale':stale,
+            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0 or support_overdue>0}
