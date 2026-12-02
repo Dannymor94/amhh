@@ -157,3 +157,16 @@ class SupportTicket(models.Model):
     body = models.TextField()
     status = models.CharField(max_length=16, default='open')
     created_at = models.DateTimeField(auto_now_add=True)
+
+class Invitation(models.Model):
+    issuer = models.ForeignKey(Member,on_delete=models.PROTECT)
+    unit = models.PositiveIntegerField()
+    digest = models.CharField(max_length=64,unique=True)
+    expires_at = models.DateTimeField()
+    used_by = models.OneToOneField(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+
+class MembershipDecision(models.Model):
+    member = models.OneToOneField(Member,on_delete=models.PROTECT,related_name='+')
+    reviewer = models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    approved = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)

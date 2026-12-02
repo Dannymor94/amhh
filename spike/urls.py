@@ -1,7 +1,13 @@
 from django.urls import path
-from . import views, account_views, conversation_views, map_views, community_views
+from django.contrib.auth.views import LoginView, LogoutView
+from . import views, account_views, conversation_views, map_views, community_views, membership_views
 
 urlpatterns = [
+    path('login/',LoginView.as_view(template_name='spike/login.html'),name='login'),
+    path('logout/',LogoutView.as_view(),name='logout'),
+    path('signup/',membership_views.signup,name='signup'),
+    path('membership/',membership_views.invite_page,name='invite'),
+    path('membership/<int:pk>/decision/',membership_views.decision,name='membership_decision'),
     path('community/',community_views.center,name='community'),
     path('community/new/<str:kind>/',community_views.new_item,name='community_new'),
     path('community/action/<str:kind>/<int:pk>/',community_views.action,name='community_action'),

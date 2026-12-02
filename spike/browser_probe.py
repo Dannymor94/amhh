@@ -1,22 +1,14 @@
 """Actual browser probe, explicit CI invocation, synthetic sessions only."""
 from django.contrib.auth import get_user_model
-from django.test import LiveServerTestCase, Client
+from django.test import LiveServerTestCase
 from playwright.sync_api import sync_playwright, expect
 from .models import Member, Listing, Application, Agreement, Message, Initiative, SupportTicket
 
 class BrowserProbe(LiveServerTestCase):
     def setUp(self):
         U=get_user_model()
-        self.owner=Member.objects.create(active=True,unit=1,user=U.objects.create_user(username='synthetic_browser_owner'))
-        self.worker=Member.objects.create(active=True,unit=2,user=U.objects.create_user(username='synthetic_browser_worker'))
-    def session_cookie(self,member):
-        c=Client()
-        c.force_login(member.user)
-        return c.cookies['sessionid'].value
-    def session(self,browser,cookie):
-        context=browser.new_context(viewport={'width':390,'height':844})
-        context.add_cookies([{'name':'sessionid','value':cookie,'url':self.live_server_url}])
-        return context
+        self.owner=Member.objects.create(active=True,unit=1,user=U.objects.create_user(username='synthetic_browser_owner',password='Synthetic-test-only!63'))
+        self.worker=Member.objects.create(active=True,unit=2,user=U.objects.create_user(username='synthetic_browser_worker',password='Synthetic-test-only!63'))
     def layout(self,page,widths):
         for width in widths:
             page.set_viewport_size({'width':width,'height':900})
@@ -25,15 +17,22 @@ class BrowserProbe(LiveServerTestCase):
                 f'horizontal overflow at {width}px on {page.url}')
             print(f'BROWSER_LAYOUT_PASS width={width} path={page.url.split(self.live_server_url)[-1]}',flush=True)
     def test_mobile_vertical_and_community(self):
-        owner_cookie=self.session_cookie(self.owner)
-        worker_cookie=self.session_cookie(self.worker)
         with sync_playwright() as pw:
             browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
-            a=self.session(browser,owner_cookie)
-            b=self.session(browser,worker_cookie)
+            a=browser.new_context(viewport={'width':390,'height':844})
+            b=browser.new_context(viewport={'width':390,'height':844})
             try:
                 owner=a.new_page(); worker=b.new_page()
-                owner.goto(self.live_server_url+'/listings/new/')
+                for page,username in [(owner,'synthetic_browser_owner'),(worker,'synthetic_browser_worker')]:
+                    response=page.goto(self.live_server_url+'/login/')
+                    self.assertEqual(response.status,200)
+                    page.locator('#id_username').fill(username)
+                    page.locator('#id_password').fill('Synthetic-test-only!63')
+                    page.get_by_role('button',name='Войти').click()
+                    expect(page.get_by_role('heading',name='Найдите свою возможность')).to_be_visible()
+                response=owner.goto(self.live_server_url+'/listings/new/')
+                self.assertEqual(response.status,200)
+                expect(owner.get_by_role('heading',name='Новое объявление')).to_be_visible()
                 owner.get_by_label('Направление').select_option('freelance')
                 owner.get_by_label('Название',exact=True).fill('Синтетический проект')
                 owner.get_by_label('Описание и условия').fill('Python')

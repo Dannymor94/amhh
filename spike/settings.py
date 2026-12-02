@@ -20,3 +20,13 @@ TEMPLATES = [{
     'APP_DIRS':True,
     'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth']},
 }]
+
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/login/'
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME':'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME':'django.contrib.auth.password_validation.MinimumLengthValidator','OPTIONS':{'min_length':12}},
+    {'NAME':'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME':'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+LANGUAGE_CODE = 'ru'
