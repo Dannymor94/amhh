@@ -74,3 +74,17 @@ class CommunityTests(TransactionTestCase):
         csrf=Client(enforce_csrf_checks=True)
         csrf.force_login(self.a.user)
         self.assertEqual(csrf.post('/support/',{'category':'support','body':'Synthetic'}).status_code,403)
+
+    def test_unassigned_when_no_eligible_admin(self):
+        from .worker import health
+        t=c.report(self.admin.pk,'complaint','Synthetic own report')
+        self.assertEqual(c.route_tickets(),0)
+        t.refresh_from_db()
+        self.assertIsNone(t.assignee_id)
+        self.assertEqual(health(timezone.now())['unrouted'],1)
+        self.assertTrue(health(timezone.now())['attention'])
+        other=self.member('next','central_admin')
+        self.assertEqual(c.route_tickets(),1)
+        t.refresh_from_db()
+        self.assertEqual(t.assignee_id,other.pk)
+        self.assertEqual(c.route_tickets(),0)

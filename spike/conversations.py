@@ -2,7 +2,7 @@
 from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
-from .models import Agreement, Message, Review
+from .models import Agreement, Message, Review, Gratitude
 from .services import lock_members, Rejected
 
 def parties(row):
@@ -28,6 +28,7 @@ def thread(pk,actor):
     both=parties(row)<=set(r['author_id'] for r in reviews)
     return {'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'actor':actor,'reviewed':reviewed,
+            'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
             'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}
 
 @transaction.atomic

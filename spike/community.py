@@ -23,7 +23,7 @@ def propose(actor,title,description):
 @transaction.atomic
 def vote(actor,pk):
     lock_members(actor)
-    item=Initiative.objects.select_for_update().filter(pk=pk,status='open',author__active=True).first()
+    item=Initiative.objects.select_for_update(of=('self',)).filter(pk=pk,status='open',author__active=True).first()
     if not item: raise Rejected('not open')
     return InitiativeVote.objects.get_or_create(initiative=item,member_id=actor)[0]
 
@@ -31,7 +31,7 @@ def vote(actor,pk):
 def publish_task(actor,pk):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    item=Initiative.objects.select_for_update().filter(pk=pk,author__active=True).first()
+    item=Initiative.objects.select_for_update(of=('self',)).filter(pk=pk,author__active=True).first()
     if not item: raise Rejected('not found')
     if item.listing_id: return item.listing
     if item.status!='open': raise Rejected('not open')
@@ -51,14 +51,14 @@ def create_group(actor,title,description):
 @transaction.atomic
 def interest(actor,pk):
     lock_members(actor)
-    group=LearningGroup.objects.select_for_update().filter(pk=pk,status='forming',organizer__active=True).first()
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status='forming',organizer__active=True).first()
     if not group or group.organizer_id==actor: raise Rejected('not eligible')
     return GroupInterest.objects.get_or_create(group=group,member_id=actor)[0]
 
 @transaction.atomic
 def start_group(actor,pk):
     lock_members(actor)
-    group=LearningGroup.objects.select_for_update().filter(pk=pk,organizer_id=actor).first()
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,organizer_id=actor).first()
     if not group: raise Rejected('not authorized')
     if group.status=='started': return group
     if group.status!='forming' or GroupInterest.objects.filter(group=group,member__active=True).count()<GROUP_MIN:
@@ -106,7 +106,7 @@ def route_tickets(limit=50):
     loads={i:0 for i in ids}
     for r in SupportTicket.objects.filter(status='open',assignee_id__in=ids).values('assignee_id').annotate(n=Count('pk')):
         loads[r['assignee_id']]=r['n']
-    tickets=SupportTicket.objects.select_for_update(skip_locked=True).filter(status='open').filter(
+    tickets=SupportTicket.objects.select_for_update(skip_locked=True,of=('self',)).filter(status='open').filter(
         Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')
     ).order_by('pk')[:limit]
     count=0

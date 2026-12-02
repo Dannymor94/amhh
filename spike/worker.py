@@ -1,7 +1,8 @@
 """Bounded database-only automation tick; no external effects."""
 from datetime import timedelta
 from django.utils import timezone
-from .models import OutboxEvent, WorkerHeartbeat, Listing
+from django.db.models import Q
+from .models import OutboxEvent, WorkerHeartbeat, Listing, SupportTicket
 from .outbox import claim, fail, process_db_event, reap_exhausted
 from .services import archive_due
 
@@ -40,6 +41,7 @@ def health(now, *, stale_seconds=120, backlog_limit=100):
     failed = OutboxEvent.objects.filter(status='failed').count()
     expired = OutboxEvent.objects.filter(status='processing',lease_until__lte=now).count()
     overdue = Listing.objects.filter(status='active',expires_at__lte=now).count()
+    unrouted = SupportTicket.objects.filter(status='open').filter(Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')).count()
     stale = heartbeat is None or heartbeat <= now-timedelta(seconds=stale_seconds)
-    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'stale':stale,
-            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit}
+    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'stale':stale,
+            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0}
