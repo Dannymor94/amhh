@@ -94,3 +94,24 @@ class Profile(models.Model):
     summary = models.TextField(blank=True, default='')
     discoverable = models.BooleanField(default=False)
     skills = models.ManyToManyField(Skill, blank=True)
+
+class Message(models.Model):
+    agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
+    sender = models.ForeignKey(Member, on_delete=models.PROTECT)
+    nonce = models.UUIDField()
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['agreement','sender','nonce'], name='one_message_per_nonce')]
+
+class Review(models.Model):
+    agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
+    author = models.ForeignKey(Member, on_delete=models.PROTECT)
+    score = models.PositiveSmallIntegerField()
+    body = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['agreement','author'],name='one_review_per_author'),
+            models.CheckConstraint(condition=models.Q(score__gte=1,score__lte=5),name='review_score_range'),
+        ]

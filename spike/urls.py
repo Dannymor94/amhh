@@ -1,7 +1,10 @@
 from django.urls import path
-from . import views, account_views
+from . import views, account_views, conversation_views
 
 urlpatterns = [
+    path('agreements/<int:pk>/thread/',conversation_views.thread_page,name='thread'),
+    path('agreements/<int:pk>/messages/',conversation_views.message_send,name='message_send'),
+    path('agreements/<int:pk>/review/',conversation_views.review_send,name='review_send'),
     path('me/',account_views.workspace_page,name='workspace'),
     path('me/profile/',account_views.profile_edit,name='profile_edit'),
     path('listings/new/',account_views.listing_new,name='listing_new'),
