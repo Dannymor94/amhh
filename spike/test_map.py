@@ -4,7 +4,7 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 from .models import Member,Skill,Profile,Listing
 from .search import discover
-from .opportunity_map import skill_map
+from .opportunity_map import skill_map,refresh_market_snapshot
 
 class MapTests(TransactionTestCase):
     def setUp(self):
@@ -26,14 +26,39 @@ class MapTests(TransactionTestCase):
     def test_map_counts_and_small_cells(self):
         for i in range(5):
             person=Member.objects.create(active=True,unit=2)
-            profile=Profile.objects.create(member=person,headline='Synthetic',discoverable=True,open_until=timezone.now()+timedelta(days=1))
+            profile=Profile.objects.create(member=person,headline='Synthetic',discoverable=True,open_until=timezone.now()+timedelta(days=3))
             profile.skills.add(self.skill)
-            listing=Listing.objects.create(owner=person,title='Synthetic',expires_at=timezone.now()+timedelta(days=1))
+            listing=Listing.objects.create(owner=person,title='Synthetic',expires_at=timezone.now()+timedelta(days=3))
             listing.skills.add(self.skill)
             if i==0: listing.skills.add(self.rare)
-        self.assertEqual(skill_map(self.actor.pk),[{'name':'python','demand':5,'supply':5}])
+        now=timezone.now()
+        self.assertTrue(refresh_market_snapshot(now))
+        data=skill_map(self.actor.pk)
+        self.assertEqual(data['rows'][0]['demand']['participants'],'5–9')
+        self.assertIsNone(data['rows'][0]['offer'])
+        self.assertEqual(data['profiles'],[{'name':'python','participants':'5–9'}])
         Profile.objects.filter(member=person).update(discoverable=False)
-        self.assertEqual(skill_map(self.actor.pk),[{'name':'python','demand':5,'supply':None}])
+        self.assertFalse(refresh_market_snapshot(now))
+        self.assertEqual(skill_map(self.actor.pk),data)
+        self.assertTrue(refresh_market_snapshot(now+timedelta(days=1)))
+        self.assertEqual(skill_map(self.actor.pk)['profiles'],[])
         self.assertEqual(self.client.get('/map/').status_code,404)
         self.client.force_login(self.actor.user)
         self.assertNotContains(self.client.get('/map/'),'rare-synthetic')
+
+    def test_group_discovery_counts_distinct_people_and_separates_formats(self):
+        now=timezone.now()
+        owner=Member.objects.create(active=True,unit=2)
+        def add(person,fmt):
+            row=Listing.objects.create(owner=person,kind='learning',intent='seek_learning',format=fmt,
+                expires_at=now+timedelta(days=3))
+            row.skills.add(self.skill)
+        for _ in range(6):add(owner,'mentoring')
+        for _ in range(5):add(Member.objects.create(active=True,unit=2),'course')
+        refresh_market_snapshot(now)
+        rows=skill_map(self.actor.pk)['rows']
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['format'],'Курсы')
+        self.assertTrue(rows[0]['group_candidate'])
+        self.assertIsNone(rows[0]['offer'])
+        self.assertEqual(rows[0]['demand']['participants'],'5–9')

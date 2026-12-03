@@ -10,6 +10,6 @@ from .services import Rejected
 def map_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: rows=skill_map(actor)
+    try: data=skill_map(actor)
     except Rejected: return denied()
-    return render(request,'spike/skill_map.html',{'rows':rows})
+    return render(request,'spike/skill_map.html',data)

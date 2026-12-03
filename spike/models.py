@@ -251,3 +251,9 @@ class RecurringNeed(models.Model):
     next_due=models.DateTimeField(null=True,blank=True,db_index=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(interval_days=0,next_due__isnull=True)|models.Q(interval_days__in=[7,30,90],next_due__isnull=False),name='valid_recurrence_schedule')]
+
+
+class MarketSnapshot(models.Model):
+    as_of=models.DateField()
+    markets=models.JSONField(default=list)
+    profiles=models.JSONField(default=list)
