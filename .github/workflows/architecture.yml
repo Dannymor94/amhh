@@ -37,6 +37,10 @@ jobs:
       - run: python -m unittest -v test_policy
       - run: python -m django makemigrations --check --dry-run --settings=spike.settings
       - run: python -m django test spike --settings=spike.settings -v 2
+      - name: Upgrade populated legacy market schema (synthetic only)
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ops/market_upgrade_drill.sh
       - name: PostgreSQL backup and restore drill (synthetic only)
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

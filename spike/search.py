@@ -25,11 +25,11 @@ def fts(terms):
         query |= SearchQuery(term,config='russian',search_type='plain')
     return query
 
-def listings():
-    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=timezone.now(),kind__in=DOMAINS)
+def listings(now=None):
+    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now or timezone.now(),kind__in=DOMAINS)
 
-def available_listings():
-    return listings().annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
+def available_listings(now=None):
+    return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
 
 @transaction.atomic
 def discover(actor,q='',kind='all',side='all'):
@@ -81,16 +81,16 @@ def visible_listing(actor,pk):
     row['matches']=matches_for_listing(pk,actor) if row['free'] else []
     return row
 
-def matches_for_listing(pk,actor):
+def matches_for_listing(pk,actor,now=None):
     # Caller must be inside atomic transaction and hold the active actor lock.
     # Limit candidates at DB level; rank by exact normalized skill intersections.
-    seed=available_listings().filter(pk=pk).first()
+    seed=available_listings(now).filter(pk=pk).first()
     if seed is None: return []
     skill_ids=list(seed.skills.values_list('pk',flat=True))
     if not skill_ids: return []
     domain,side,_,_=contract(seed.kind,seed.intent)
     intents=[key for key,v in INTENTS.items() if v[0]==domain and v[1]!=side]
-    candidates=available_listings().filter(kind=domain,intent__in=intents).exclude(owner_id=seed.owner_id).exclude(owner_id=actor)
+    candidates=available_listings(now).filter(kind=domain,intent__in=intents).exclude(owner_id=seed.owner_id).exclude(owner_id=actor)
     if seed.format!='unspecified':
         candidates=candidates.filter(format__in=['unspecified',seed.format])
     # Separate Count annotations with distinct=True prevent M2M fan-out.

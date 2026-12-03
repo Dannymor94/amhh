@@ -22,6 +22,7 @@ class ProfileForm(forms.Form):
     summary=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='О себе')
     skills=forms.CharField(max_length=600,required=False,label='Навыки через запятую')
     discoverable=forms.BooleanField(required=False,label='Показывать профиль в поиске')
+    recommendations_opt_in=forms.BooleanField(required=False,label='Подбирать мне публикации по моим навыкам')
     open_to_opportunities=forms.BooleanField(required=False,label='Открыт к возможностям на 30 дней')
     def clean_skills(self):
         return normalized_skills(self.cleaned_data['skills'])
@@ -59,15 +60,16 @@ def profile_initial(actor):
     lock_members(actor)
     p=Profile.objects.filter(member_id=actor).first()
     if not p: return {}
-    return {'headline':p.headline,'summary':p.summary,'discoverable':p.discoverable,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
+    return {'headline':p.headline,'summary':p.summary,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
             'skills':', '.join(p.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def save_profile(actor,data):
     lock_members(actor)
     p,_=Profile.objects.update_or_create(member_id=actor,defaults={k:data[k] for k in ('headline','summary','discoverable')})
+    p.recommendations_opt_in=bool(data.get('recommendations_opt_in',False))
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None
-    p.save(update_fields=['open_until'])
+    p.save(update_fields=['open_until','recommendations_opt_in'])
     p.skills.set([Skill.objects.get_or_create(name=s)[0] for s in sorted(data['skills'])])
     return p
 
@@ -96,7 +98,9 @@ def publish(actor,data):
 @transaction.atomic
 def workspace(actor):
     lock_members(actor)
-    own=list(Listing.objects.filter(owner_id=actor).order_by('-pk').values('id','title','kind','status','revision','expires_at')[:50])
+    own=list(Listing.objects.filter(owner_id=actor).order_by('-pk').values('id','title','kind','intent','status','revision','expires_at','recurrence__revision','recurrence__interval_days','recurrence__next_due')[:50])
+    for item in own:
+        item['is_demand']=INTENTS[item['intent']][1]=='demand'
     incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True).order_by('-pk')
                   .values('id','listing__title','accepted','status','body','member_id')[:50])
     outgoing=list(Application.objects.filter(member_id=actor).order_by('-pk')

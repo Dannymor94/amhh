@@ -116,6 +116,7 @@ class Profile(models.Model):
     headline = models.CharField(max_length=120)
     summary = models.TextField(blank=True, default='')
     discoverable = models.BooleanField(default=False)
+    recommendations_opt_in = models.BooleanField(default=False)
     open_until = models.DateTimeField(null=True, blank=True)
     skills = models.ManyToManyField(Skill, blank=True)
 
@@ -232,3 +233,21 @@ class InitiativeDecision(models.Model):
     reason = models.TextField()
     votes_snapshot = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MarketSubscription(models.Model):
+    member=models.ForeignKey(Member,on_delete=models.PROTECT)
+    skill=models.ForeignKey(Skill,on_delete=models.PROTECT)
+    intent=models.CharField(max_length=24)
+    format=models.CharField(max_length=16,default='unspecified')
+    next_scan_at=models.DateTimeField(default=timezone.now,db_index=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('member','skill','intent','format'),name='one_market_subscription')]
+
+class RecurringNeed(models.Model):
+    listing=models.OneToOneField(Listing,on_delete=models.PROTECT,related_name='recurrence')
+    interval_days=models.PositiveSmallIntegerField(default=0)
+    revision=models.PositiveIntegerField(default=1)
+    next_due=models.DateTimeField(null=True,blank=True,db_index=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(interval_days=0,next_due__isnull=True)|models.Q(interval_days__in=[7,30,90],next_due__isnull=False),name='valid_recurrence_schedule')]

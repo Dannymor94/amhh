@@ -14,6 +14,9 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     archived = archive_due(now, limit=limit)
     from .lifecycle import remind_due
     reminded = remind_due(now,limit=limit)
+    from .market_auto import scan_subscriptions,remind_repeats
+    matched=scan_subscriptions(now,limit=limit)
+    repeated=remind_repeats(now,limit=limit)
     exhausted = reap_exhausted(now, limit=limit)
     processed = 0
     errors = 0
@@ -35,7 +38,7 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     from .community import route_tickets
     routed = route_tickets(limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
-    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'reminded':reminded}
+    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated}
 
 def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()
