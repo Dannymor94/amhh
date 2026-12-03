@@ -1,9 +1,10 @@
 """Bounded opt-in discovery, Russian stemming and a tiny explicit synonym dictionary."""
 from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.db import transaction
-from django.db.models import Q, Case, When, Value, BooleanField
+from django.db.models import Q, Case, When, Value, BooleanField, Count, F
 from django.utils import timezone
 from .domains import DOMAINS
+from .market_contract import INTENTS,LABELS,contract
 from .models import Listing, Profile, Application
 from .services import lock_members, Rejected
 
@@ -27,12 +28,17 @@ def fts(terms):
 def listings():
     return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=timezone.now(),kind__in=DOMAINS)
 
+def available_listings():
+    return listings().annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
+
 @transaction.atomic
-def discover(actor,q='',kind='all'):
+def discover(actor,q='',kind='all',side='all'):
     lock_members(actor)
     if len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}:
         raise ValueError('invalid search')
-    qs = listings()
+    if side not in {'all','demand','offer'}: raise ValueError('invalid side')
+    qs = available_listings()
+    if side!='all': qs=qs.filter(intent__in=[key for key,v in INTENTS.items() if v[1]==side])
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
     profiles = Profile.objects.filter(member__active=True,discoverable=True)
@@ -50,18 +56,46 @@ def discover(actor,q='',kind='all'):
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
+    rows=[] if kind in {'people','open'} else list(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text')[:LIMIT])
+    for row in rows:
+        row['intent_label']=LABELS[row['intent']]
+        row['free']=row['capacity']-row['reserved']
     return {
-        'listings':[] if kind in {'people','open'} else list(qs.order_by('-id').values('id','kind','title','description','capacity')[:LIMIT]),
+        'listings':rows,
         'profiles':[] if kind in DOMAINS else list(profiles.order_by('-id').values('id','headline','summary','is_open')[:LIMIT]),
     }
 
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=listings().filter(pk=pk).values('id','kind','title','description','capacity','owner_id').first()
+    row=listings().filter(pk=pk).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text').first()
     if row is None:
         raise Rejected('not found')
     owner=row.pop('owner_id')
     row['own']=owner==actor
-    row['applied']=Application.objects.filter(listing_id=pk,member_id=actor).exists()
+    own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status').first()
+    row['applied']=own_reply is not None
+    row['reply_status']=own_reply['status'] if own_reply else ''
+    row['free']=max(0,row['capacity']-Application.objects.filter(listing_id=pk,accepted=True).count())
+    row['intent_label']=LABELS[row['intent']]
+    row['matches']=matches_for_listing(pk,actor) if row['free'] else []
     return row
+
+def matches_for_listing(pk,actor):
+    # Caller must be inside atomic transaction and hold the active actor lock.
+    # Limit candidates at DB level; rank by exact normalized skill intersections.
+    seed=available_listings().filter(pk=pk).first()
+    if seed is None: return []
+    skill_ids=list(seed.skills.values_list('pk',flat=True))
+    if not skill_ids: return []
+    domain,side,_,_=contract(seed.kind,seed.intent)
+    intents=[key for key,v in INTENTS.items() if v[0]==domain and v[1]!=side]
+    candidates=available_listings().filter(kind=domain,intent__in=intents).exclude(owner_id=seed.owner_id).exclude(owner_id=actor)
+    if seed.format!='unspecified':
+        candidates=candidates.filter(format__in=['unspecified',seed.format])
+    # Separate Count annotations with distinct=True prevent M2M fan-out.
+    candidates=candidates.annotate(overlap=Count('skills',filter=Q(skills__in=skill_ids),distinct=True)).filter(overlap__gt=0)
+    rows=list(candidates.order_by('-overlap','pk').values('id','title','intent','overlap')[:10])
+    for row in rows:
+        row['intent_label']=LABELS[row['intent']]
+    return rows

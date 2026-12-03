@@ -86,6 +86,11 @@ def decide_application(application_id,actor,action):
     if app.status!='pending': raise Rejected('reply is not pending')
     app.status=target
     app.save(update_fields=['status'])
+    from .notifications import notify
+    other=applicant if action=='reject' else owner
+    # Do not deliver a new event to an inactive counterpart; all access is scoped.
+    if Member.objects.filter(pk=other,active=True).exists():
+        notify(other,'application_'+target,app.pk,f'application:{app.pk}:{target}')
     return app
 
 def participant_ids(agreement_id):

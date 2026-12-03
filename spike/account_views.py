@@ -4,7 +4,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
 from .account import ProfileForm, ListingForm, profile_initial, save_profile, publish, workspace
-from .services import accept, Rejected
+from .services import accept, decide_application, Rejected
 from .models import Application
 
 @never_cache
@@ -66,4 +66,14 @@ def listing_transition(request,pk):
         if revision<0: raise ValueError()
         transition(actor,pk,revision,request.POST.get('action'))
     except (ValueError,Rejected): return denied()
+    return redirect('workspace')
+
+@never_cache
+@csrf_protect
+@require_POST
+def application_decision(request,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: decide_application(pk,actor,request.POST.get('action'))
+    except (Rejected,Application.DoesNotExist): return denied()
     return redirect('workspace')

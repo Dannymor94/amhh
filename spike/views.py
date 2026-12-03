@@ -61,13 +61,14 @@ def opportunities(request):
         return denied()
     q = request.GET.get('q','').strip()
     kind = request.GET.get('kind','all')
+    side = request.GET.get('side','all')
     try:
-        results = discover(actor,q,kind)
+        results = discover(actor,q,kind,side)
     except Rejected:
         return denied()
     except ValueError:
         return JsonResponse({'error':'invalid search'},status=400)
-    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,**results})
+    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,**results})
 
 @never_cache
 @require_GET
@@ -90,7 +91,7 @@ def listing_apply(request, pk):
     if actor is None:
         return denied()
     try:
-        apply(pk,actor)
+        apply(pk,actor,request.POST.get('body',''))
     except (Rejected,Listing.DoesNotExist):
         return denied()
     return redirect('listing_detail',pk=pk)
