@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Disposable synthetic demonstration; foreground supervisor, loopback only.
-set -euo pipefail
+set -Eeuo pipefail
+stage=preflight
+trap 'echo "DEMO_STAGE_FAIL stage=$stage line=$LINENO" >&2' ERR
 umask 077
 cd "$(dirname "$0")/../.."
 [[ "${AMHH_DEMO:-}" == synthetic-only ]] || { echo 'Explicit AMHH_DEMO=synthetic-only required'; exit 2; }
@@ -34,6 +36,8 @@ python - <<'PY'
 import socket
 for port in (15432,18081,18443):
     with socket.socket() as sock:
+        # Permit rebinding after closed connections, not an active listener.
+        sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         try: sock.bind(('127.0.0.1',port))
         except OSError: raise SystemExit(f'Local port {port} unavailable; no deployment attempted')
 PY
@@ -60,8 +64,10 @@ gate_password="$(rand)"
 export POSTGRES_PASSWORD="$(rand)"
 pg_image='postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9'
 proxy_image='caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
+stage=images
 docker pull "$pg_image" >/dev/null
 docker pull "$proxy_image" >/dev/null
+stage=database
 db_id="$(docker run -d --name "$prefix-db" -e POSTGRES_PASSWORD -e POSTGRES_USER=postgres -e POSTGRES_DB=postgres -p 127.0.0.1:15432:5432 "$pg_image")"
 for i in $(seq 1 40); do
   if docker exec "$db_id" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then break; fi
@@ -81,19 +87,23 @@ with psycopg.connect() as c:
     row=c.execute("SELECT current_user,current_database(),rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=current_user").fetchone()
     assert row==('amhh_demo_app','amhh_demo',False,False,False,False,False),row
 PY
+stage=migrate_and_seed
 python -m django check --deploy --fail-level WARNING
 python -m django migrate --noinput > "$work/migrate.log"
 python -m spike.demo_seed seed > "$work/accounts.json"
 # django.test.Client uses HTTP and testserver, intentionally not allowed by demo settings;
 # perimeter smoke below verifies actual HTTPS instead.
+stage=application
 python -m gunicorn spike.demo_wsgi:application --bind 127.0.0.1:18081 --workers 2 --timeout 30 --access-logfile /dev/null > "$work/app.log" 2>&1 &
 app_pid=$!
 python -m django automation_tick --watch --interval 5 > "$work/worker.log" 2>&1 &
 worker_pid=$!
+stage=proxy
 export DEMO_GATE_HASH="$(docker run --rm "$proxy_image" caddy hash-password --plaintext "$gate_password")"
 proxy_id="$(docker run -d --name "$prefix-proxy" --network host --env DEMO_HOST --env DEMO_PORT --env DEMO_BIND --env DEMO_GATE_USER --env DEMO_GATE_HASH --env AMHH_PROXY_TOKEN -v "$PWD/ops/demo/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$DEMO_CERT:/certs/cert.pem:ro" -v "$DEMO_KEY:/certs/key.pem:ro" "$proxy_image")"
 printf 'user = "%s:%s"\n' "$DEMO_GATE_USER" "$gate_password" > "$work/curl-auth.conf"
 printf '%s\n' "$DEMO_GATE_USER" "$gate_password" > "$work/gate.txt"
+stage=tls_probe
 base="$AMHH_DEMO_ORIGIN"
 tls=(--noproxy '*' --cacert "$DEMO_CA" --resolve "$DEMO_HOST:$DEMO_PORT:127.0.0.1" --connect-timeout 2 --max-time 5)
 for i in $(seq 1 30); do
@@ -105,9 +115,11 @@ done
 [[ "$code" == 401 ]]
 [[ "$(curl -s "${tls[@]}" --config "$work/curl-auth.conf" -o /dev/null -w '%{http_code}' "$base/login/")" == 200 ]]
 [[ "$(curl -s --noproxy '*' -H "Host: $DEMO_HOST" -H 'X-Forwarded-Proto: https' -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/login/)" == 403 ]]
+stage=health
 python ops/health_probe.py > "$work/health.json"
 echo "DEMO_READY state=$work url=$base/login/"
 echo 'Credentials in gate.txt and accounts.json. Local access only. Ctrl-C to stop and erase this demo.'
+stage=supervisor
 deadline=$((SECONDS+lifetime))
 while (( SECONDS < deadline )); do
   kill -0 "$app_pid" "$worker_pid" || { echo 'Demo process stopped'; exit 1; }
