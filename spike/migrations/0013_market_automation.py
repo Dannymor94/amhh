@@ -3,7 +3,7 @@ import django.db.models.deletion
 import django.utils.timezone
 
 class Migration(migrations.Migration):
-    dependencies=[('spike','0012_market_contract')]
+    dependencies=[('spike','0012_market_constraints')]
     operations=[
         migrations.AddField('profile','recommendations_opt_in',models.BooleanField(default=False)),
         migrations.CreateModel(name='MarketSubscription',fields=[
