@@ -12,6 +12,10 @@ class Member(models.Model):
 class Listing(models.Model):
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
     kind = models.CharField(max_length=16, default='freelance')
+    intent = models.CharField(max_length=24,default='')
+    format = models.CharField(max_length=16,default='unspecified')
+    price_text = models.CharField(max_length=120,blank=True,default='')
+    duration_text = models.CharField(max_length=120,blank=True,default='')
     status = models.CharField(max_length=16, default='active')
     title = models.CharField(max_length=120, blank=True, default='')
     description = models.TextField(blank=True, default='')
@@ -20,21 +24,36 @@ class Listing(models.Model):
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
     reminded_revision = models.PositiveIntegerField(null=True,blank=True)
+    def save(self,*args,**kwargs):
+        # Compatibility for synthetic legacy ORM fixtures; public authoring validates intent.
+        if not self.intent:
+            from .market_contract import LEGACY
+            self.intent=LEGACY.get(self.kind,'')
+        return super().save(*args,**kwargs)
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity')]
+        constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity'),
+            models.CheckConstraint(condition=models.Q(kind='work',intent__in=['seek_job','hire'])|models.Q(kind='freelance',intent__in=['seek_service','offer_service'])|models.Q(kind='learning',intent__in=['seek_learning','teach']),name='valid_market_intent')]
 
 class Application(models.Model):
     listing = models.ForeignKey(Listing, on_delete=models.PROTECT)
     member = models.ForeignKey(Member, on_delete=models.PROTECT)
     accepted = models.BooleanField(default=False)
+    status = models.CharField(max_length=16,default='pending')
+    body = models.TextField(blank=True,default='')
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['listing','member'], name='one_application_per_member')]
+        constraints = [models.UniqueConstraint(fields=['listing','member'], name='one_application_per_member'),
+            models.CheckConstraint(condition=models.Q(accepted=True,status='accepted')|models.Q(accepted=False,status__in=['pending','rejected','withdrawn']),name='consistent_application_state')]
 
 class Agreement(models.Model):
     application = models.OneToOneField(Application, on_delete=models.PROTECT)
     status = models.CharField(max_length=16, default='active')
     revision = models.PositiveIntegerField(default=1)
     terms = models.TextField(blank=True, default='')
+    owner_role = models.CharField(max_length=16)
+    applicant_role = models.CharField(max_length=16)
+    initial_terms = models.TextField(null=True,blank=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(owner_role='employer',applicant_role='jobseeker')|models.Q(owner_role='jobseeker',applicant_role='employer')|models.Q(owner_role='client',applicant_role='provider')|models.Q(owner_role='provider',applicant_role='client')|models.Q(owner_role='teacher',applicant_role='learner')|models.Q(owner_role='learner',applicant_role='teacher'),name='valid_agreement_roles')]
 
 class Confirmation(models.Model):
     agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)

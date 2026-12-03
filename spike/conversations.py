@@ -3,7 +3,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
 from .models import Agreement, Message, Review, Gratitude, Confirmation, TermsRevision, TermsApproval
-from .domains import evidence_for
+from .market_contract import evidence_for_agreement
 from .services import lock_members, Rejected
 
 def parties(row):
@@ -27,7 +27,7 @@ def thread(pk,actor):
     reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body'))
     reviewed=any(r['author_id']==actor for r in reviews)
     both=parties(row)<=set(r['author_id'] for r in reviews)
-    evidence=evidence_for(row.application.listing.kind,owner=actor==row.application.listing.owner_id)
+    evidence=evidence_for_agreement(row,actor)
     pending=TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').first()
     approved=bool(pending and TermsApproval.objects.filter(proposal=pending,member_id=actor).exists())
     return {'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),

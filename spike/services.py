@@ -3,7 +3,8 @@ from django.db.models import F, Q
 from django.utils import timezone
 from .models import Member, Listing, Application, Agreement, Confirmation, OutboxEvent, RecoveryAction, TermsRevision, TermsApproval
 from .policy import can_verify
-from .domains import DOMAINS, evidence_for
+from .domains import DOMAINS
+from .market_contract import contract,evidence_for_agreement
 
 class Rejected(Exception): pass
 
@@ -25,13 +26,22 @@ def revoke_member(actor, target):
     t.save(update_fields=['active'])
 
 @transaction.atomic
-def apply(listing_id, actor):
+def apply(listing_id, actor, body=''):
+    if not isinstance(body,str) or len(body)>2000 or (body and not body.strip()):
+        raise Rejected('invalid reply')
+    body=body.strip()
     owner = Listing.objects.values_list('owner_id', flat=True).get(pk=listing_id)
     lock_members(actor, owner)
     listing = Listing.objects.select_for_update().get(pk=listing_id)
     if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.status != 'active' or listing.expires_at <= timezone.now():
         raise Rejected('listing not eligible')
-    app,created=Application.objects.get_or_create(listing=listing, member_id=actor)
+    existing=Application.objects.filter(listing=listing,member_id=actor).first()
+    if existing:
+        if existing.body!=body: raise Rejected('reply already submitted')
+        return existing
+    if Application.objects.filter(listing=listing,accepted=True).count()>=listing.capacity:
+        raise Rejected('capacity exhausted')
+    app,created=Application.objects.get_or_create(listing=listing, member_id=actor,defaults={'body':body})
     if created:
         from .notifications import notify
         notify(owner,'application',app.pk,f'application:{app.pk}')
@@ -48,14 +58,35 @@ def accept(application_id, actor):
     if listing.owner_id != actor or app.listing_id != listing.pk or app.member_id != candidate['member_id'] or listing.kind not in DOMAINS:
         raise Rejected('not authorized')
     if app.accepted: return Agreement.objects.get(application=app)
+    if app.status!='pending': raise Rejected('reply is not pending')
     if listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
         raise Rejected('capacity or lifecycle')
+    _,_,owner_role,applicant_role=contract(listing.kind,listing.intent)
     app.accepted = True
-    app.save(update_fields=['accepted'])
-    agreement=Agreement.objects.create(application=app, terms=listing.description)
+    app.status='accepted'
+    app.save(update_fields=['accepted','status'])
+    agreement=Agreement.objects.create(application=app, terms=listing.description,initial_terms=listing.description,owner_role=owner_role,applicant_role=applicant_role)
     from .notifications import notify
     notify(app.member_id,'accepted',agreement.pk,f'accepted:{agreement.pk}')
     return agreement
+
+@transaction.atomic
+def decide_application(application_id,actor,action):
+    if action not in {'reject','withdraw'}: raise Rejected('invalid action')
+    seed=Application.objects.filter(pk=application_id).values('listing_id','member_id','listing__owner_id').first()
+    if seed is None: raise Rejected('not found')
+    owner=seed['listing__owner_id']; applicant=seed['member_id']
+    if actor!=(owner if action=='reject' else applicant): raise Rejected('not authorized')
+    lock_members(actor)
+    listing=Listing.objects.select_for_update().get(pk=seed['listing_id'])
+    app=Application.objects.select_for_update().get(pk=application_id)
+    if (listing.owner_id,app.member_id,app.listing_id)!=(owner,applicant,listing.pk): raise Rejected('stale reply')
+    target='rejected' if action=='reject' else 'withdrawn'
+    if app.status==target: return app
+    if app.status!='pending': raise Rejected('reply is not pending')
+    app.status=target
+    app.save(update_fields=['status'])
+    return app
 
 def participant_ids(agreement_id):
     row = Agreement.objects.values('application__member_id', 'application__listing__owner_id').get(pk=agreement_id)
@@ -82,7 +113,7 @@ def confirm(agreement_id, actor, expected_revision, evidence=None):
     if participants != {app.member_id, app.listing.owner_id} or agreement.revision != expected_revision or agreement.status not in {'active','completed'}:
         raise Rejected('invalid confirmation')
     kind = app.listing.kind
-    required_evidence = evidence_for(kind, owner=actor == app.listing.owner_id)
+    required_evidence = evidence_for_agreement(agreement,actor)
     if evidence is None and kind == 'freelance':
         evidence = 'accepted'
     if required_evidence is None or evidence != required_evidence:
@@ -90,7 +121,7 @@ def confirm(agreement_id, actor, expected_revision, evidence=None):
     if agreement.status == 'completed': return agreement
     Confirmation.objects.get_or_create(agreement=agreement, member_id=actor, revision=expected_revision, defaults={'evidence':evidence})
     confirmed = dict(Confirmation.objects.filter(agreement=agreement, revision=expected_revision).values_list('member_id','evidence'))
-    required = {app.listing.owner_id: evidence_for(kind, owner=True), app.member_id: evidence_for(kind, owner=False)}
+    required = {member: evidence_for_agreement(agreement,member) for member in participants}
     if all(confirmed.get(pk) == value for pk, value in required.items()):
         agreement.status = 'completed'
         agreement.save(update_fields=['status'])
