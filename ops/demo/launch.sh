@@ -20,6 +20,13 @@ export AMHH_DEMO_ORIGIN="https://$DEMO_HOST:$DEMO_PORT"
 lifetime="${DEMO_LIFETIME_SECONDS:-28800}"
 [[ "$lifetime" =~ ^[0-9]{1,5}$ ]] && (( lifetime >= 60 && lifetime <= 28800 ))
 for cmd in docker python curl openssl; do command -v "$cmd" >/dev/null; done
+[[ "$(uname -s)" == Linux ]] || { echo 'Dedicated Linux environment required'; exit 2; }
+# Host networking must refer to this host, not an SSH/TCP Docker context.
+endpoint="${DOCKER_HOST:-}"
+if [[ -z "$endpoint" || -n "${DOCKER_CONTEXT:-}" ]]; then
+  endpoint="$(docker context inspect "$(docker context show)" --format '{{.Endpoints.docker.Host}}')"
+fi
+[[ "$endpoint" == unix://* ]] || { echo 'Local Unix-socket Docker context required'; exit 2; }
 python -m pip check
 python -c 'import django,psycopg,gunicorn'
 # Fail on occupied local ports. Never attach to existing services.

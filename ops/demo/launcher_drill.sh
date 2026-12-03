@@ -13,6 +13,11 @@ trap cleanup EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$work/key.pem" -out "$work/cert.pem" > /dev/null 2>&1
 export AMHH_DEMO=synthetic-only DEMO_HOST=localhost DEMO_CERT="$work/cert.pem" DEMO_KEY="$work/key.pem" DEMO_CA="$work/cert.pem"
 export DEMO_LIFETIME_SECONDS=120
+# Refuse an explicit remote Docker target before any Docker mutation.
+if env -u DOCKER_CONTEXT DOCKER_HOST=tcp://127.0.0.1:1 bash ops/demo/launch.sh > "$work/refused.log" 2>&1; then
+  echo 'Remote Docker endpoint unexpectedly accepted'; exit 1
+fi
+grep -q 'Local Unix-socket Docker context required' "$work/refused.log"
 bash ops/demo/launch.sh > "$work/launcher.log" 2>&1 &
 pid=$!
 for i in $(seq 1 90); do
