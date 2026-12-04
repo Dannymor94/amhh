@@ -35,9 +35,12 @@ def main():
         st=folder.stat()
         if st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
             raise RuntimeError('backup directory must be owned by operator with mode 0700')
-        # Bounded staging retention: fail visibly rather than delete backups silently.
-        if sum(1 for p in folder.iterdir() if re.fullmatch(r'amhh-stage-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{16}\\.dump',p.name))>=14:
-            raise RuntimeError('backup retention limit reached; operator review required')
+        # Serialize cooperating backup commands before inventory/capacity checks.
+        with connection.cursor() as cur:
+            cur.execute('SELECT pg_try_advisory_lock(7412214)')
+            if not cur.fetchone()[0]:raise RuntimeError('another backup is running')
+        from .backup_inventory import require_capacity
+        require_capacity(folder)
         if shutil.disk_usage(folder).free<256*1024*1024:
             raise RuntimeError('insufficient free backup space')
         cfg=connection.settings_dict

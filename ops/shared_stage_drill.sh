@@ -129,6 +129,20 @@ mkdir -m 700 "$work/bin" "$work/backups"
 # Host runner clients must be compatible with PostgreSQL 17; use the service image binaries.
 # Copy client binaries is not portable, so use installed matching host clients via CI setup.
 python -m ops.shared_stage backup "$work/backups" > "$work/backup.json"
+mkdir -m 700 "$work/capacity"
+python - "$work/capacity" <<'PY'
+import sys
+from pathlib import Path
+from ops.backup_inventory import CAP,inventory
+folder=Path(sys.argv[1])
+for n in range(CAP):
+    p=folder/f'amhh-stage-20261204T0000{n:02d}Z-0123456789abcdef.dump'
+    p.write_bytes(b'synthetic cap fixture');p.chmod(0o600)
+assert not inventory(folder)['can_create']
+PY
+fail python -m ops.shared_stage backup "$work/capacity"
+[[ "$(find "$work/capacity" -type f | wc -l)" == 14 ]]
+echo 'PRIVACY_RETENTION_CAP_PASS cap=14 no_pruning=1'
 python - "$work" <<'PY'
 import sys,json,hashlib
 from pathlib import Path
