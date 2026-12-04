@@ -61,3 +61,30 @@ class LearningTests(TransactionTestCase):
         self.act(self.owner,'release_inactive',self.a.pk)
         self.assertEqual(self.state(self.c),'enrolled')
         self.act(self.owner,'start')
+
+
+    def test_catalog_history_cancel_and_collective_demand_prefill(self):
+        from .models import Listing,Skill
+        from .opportunity_map import refresh_market_snapshot,suppress_snapshot
+        self.act(self.a,'join')
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/learning/groups/?mode=mine'),'Synthetic course')
+        self.act(self.owner,'cancel')
+        self.assertNotContains(self.client.get('/learning/groups/'),'Synthetic course')
+        self.assertContains(self.client.get('/learning/groups/?mode=mine'),'Synthetic course')
+        self.assertEqual(Notification.objects.filter(member=self.a,kind='group_cancelled').count(),1)
+        self.client.force_login(self.d.user)
+        self.assertEqual(self.client.get(f'/learning/groups/{self.g.pk}/').status_code,404)
+        skill=Skill.objects.create(name='synthetic-learning-topic')
+        for person in (self.a,self.b,self.c,self.d,self.owner):
+            listing=Listing.objects.create(owner=person,kind='learning',intent='seek_learning',format='course',expires_at=timezone.now()+timedelta(days=2))
+            listing.skills.add(skill)
+        refresh_market_snapshot(timezone.now())
+        self.assertContains(self.client.get('/map/'),'synthetic-learning-topic')
+        form=self.client.get('/learning/groups/new/?topic=synthetic-learning-topic')
+        self.assertEqual(form.status_code,200)
+        self.assertEqual(form.context['form'].initial['topic'],'synthetic-learning-topic')
+        self.assertEqual(GroupInterest.objects.filter(group=self.g).count(),1)
+        self.assertEqual(self.client.get('/learning/groups/new/?topic=unknown').status_code,404)
+        suppress_snapshot(markets=True)
+        self.assertEqual(self.client.get('/learning/groups/new/?topic=synthetic-learning-topic').status_code,404)

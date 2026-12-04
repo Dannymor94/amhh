@@ -2,7 +2,7 @@
 from datetime import date,timedelta
 from django.db import transaction
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import Q,Count
 from .models import LearningGroup,GroupInterest,Member
 from .services import Rejected,lock_members
 from .community import text_value
@@ -80,12 +80,16 @@ def change(actor,pk,revision,action,participant=None):
         count=GroupInterest.objects.filter(group=group,state='enrolled',member__active=True).count()
         if not own or group.status!='forming' or not group.start_on<=today<=group.end_on or count<rules().group_min: raise Rejected('not ready')
         group.status='started'
+        for entry in GroupInterest.objects.filter(group=group,state__in=['enrolled','waitlisted'],member__active=True):
+            notify(entry.member_id,'group_started',group.pk,f'group:{group.pk}:started:{entry.pk}')
     elif action=='finish':
         if not own or group.status!='started' or today<group.end_on: raise Rejected('not ready')
         group.status='completed'
     elif action=='cancel':
         if not own or group.status!='forming': raise Rejected('not cancellable')
         group.status='cancelled'
+        for entry in GroupInterest.objects.filter(group=group,state__in=['enrolled','waitlisted'],member__active=True):
+            notify(entry.member_id,'group_cancelled',group.pk,f'group:{group.pk}:cancelled:{entry.pk}')
     elif action=='offer_attendance':
         if not own or group.status not in {'started','completed'} or today<group.end_on or participant not in members or not members[participant].active: raise Rejected('not eligible')
         target=GroupInterest.objects.filter(group=group,member_id=participant,state='enrolled').first()
@@ -116,3 +120,26 @@ def detail(actor,pk):
         'minimum':rules().group_min,'count':rows.filter(state__in=STATES,member__active=True).count(),
         'occupied':rows.filter(state__in=STATES).count(),'waiting':rows.filter(state='waitlisted',member__active=True).count(),
         'roster':list(rows.order_by('queued_at','pk').values('member_id','member__active','state')[:MAX_RECORDS]) if own else []}
+
+
+@transaction.atomic
+def catalog(actor,mode='open',q='',page=1):
+    from .paging import page_rows
+    lock_members(actor)
+    if mode not in {'open','mine'} or not isinstance(q,str) or len(q)>120: raise Rejected('invalid filter')
+    qs=LearningGroup.objects.filter(capacity__gt=0)
+    if mode=='mine':
+        qs=qs.filter(Q(organizer_id=actor)|Q(groupinterest__member_id=actor)).distinct()
+    else:
+        qs=qs.filter(organizer__active=True,status='forming',start_on__gte=timezone.localdate())
+    if q.strip(): qs=qs.filter(Q(topic__icontains=q.strip())|Q(title__icontains=q.strip()))
+    # Count with a separate bounded query to avoid join fan-out on "mine".
+    rows,pager=page_rows(qs.order_by('-pk'),30,page)
+    ids=[g.pk for g in rows]
+    counts={r['group_id']:r['n'] for r in GroupInterest.objects.filter(group_id__in=ids,state__in=STATES).values('group_id').annotate(n=Count('pk'))}
+    states=dict(GroupInterest.objects.filter(group_id__in=ids,member_id=actor).values_list('group_id','state'))
+    for g in rows:
+        g.occupied=counts.get(g.pk,0)
+        g.my_state=states.get(g.pk,'')
+        g.own=g.organizer_id==actor
+    return {'groups':rows,'pager':pager,'mode':mode,'q':q.strip()}

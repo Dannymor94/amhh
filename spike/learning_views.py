@@ -60,3 +60,14 @@ def action(request,pk):
         change(actor,pk,number(request.POST.get('revision')),request.POST.get('action'),participant)
     except (ValueError,Rejected): return denied()
     return redirect('learning_detail',pk=pk)
+
+
+@never_cache
+@require_GET
+def index(request):
+    from .learning import catalog
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: data=catalog(actor,request.GET.get('mode','open'),request.GET.get('q',''),request.GET.get('page',1))
+    except Rejected: return denied()
+    return render(request,'spike/learning_catalog.html',data)

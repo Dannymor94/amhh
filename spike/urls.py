@@ -33,6 +33,7 @@ urlpatterns = [
     path('membership/<int:pk>/revoke/',membership_views.revoke,name='membership_revoke'),
     path('membership/<int:pk>/decision/',membership_views.decision,name='membership_decision'),
     path('community/',community_views.center,name='community'),
+    path('learning/groups/',learning_views.index,name='learning_catalog'),
     path('learning/groups/new/',learning_views.new,name='learning_new'),
     path('learning/groups/<int:pk>/',learning_views.page,name='learning_detail'),
     path('learning/groups/<int:pk>/action/',learning_views.action,name='learning_action'),
