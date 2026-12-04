@@ -1,6 +1,8 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.utils.decorators import method_decorator
+from .auth_throttle import guarded_attempt
 from django.urls import reverse
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
@@ -59,6 +61,8 @@ def decision(request,pk):
 
 class MemberLoginView(LoginView):
     template_name='spike/login.html'
+    def post(self,request,*args,**kwargs):
+        return guarded_attempt(request.POST.get('username',''),lambda: super(MemberLoginView,self).post(request,*args,**kwargs))
     def get_form(self,form_class=None):
         from django.conf import settings
         form=super().get_form(form_class)
@@ -83,3 +87,15 @@ def membership_status(request):
     if not request.user.is_authenticated: return redirect('login')
     if actor_id(request) is not None: return redirect('opportunities')
     return render(request,'spike/pending.html',{'signed_in':True})
+
+
+@method_decorator(never_cache,name='dispatch')
+class MemberPasswordChangeView(PasswordChangeView):
+    def post(self,request,*args,**kwargs):
+        def change():
+            # A concurrent successful change must not leave an old password
+            # cached on the request user when the second request enters.
+            request.user.refresh_from_db(fields=['password','is_active'])
+            if not request.user.is_active: return denied()
+            return super(MemberPasswordChangeView,self).post(request,*args,**kwargs)
+        return guarded_attempt(request.user.get_username(),change)

@@ -78,14 +78,15 @@ class AccountTests(TransactionTestCase):
         other=Client()
         other.force_login(user)
         self.assertEqual(c.get(url).status_code,200)
-        data={'old_password':'Synthetic-original!48','new_password1':'Synthetic-new!827','new_password2':'Synthetic-new!827'}
+        data={'old_password':'Synthetic-original!48','new_password1':'Cobalt!River7-921','new_password2':'Cobalt!River7-921'}
         self.assertEqual(c.post(url,data).status_code,403)
         token=c.cookies['csrftoken'].value
         self.assertEqual(c.post(url,data|{'old_password':'wrong'},HTTP_X_CSRFTOKEN=token).status_code,200)
         user.refresh_from_db()
         self.assertTrue(user.check_password('Synthetic-original!48'))
-        self.assertEqual(c.post(url,data,HTTP_X_CSRFTOKEN=token).status_code,302)
+        response=c.post(url,data,HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(response.status_code,302,response.context['form'].errors.as_json() if response.context else '')
         user.refresh_from_db()
-        self.assertTrue(user.check_password('Synthetic-new!827'))
+        self.assertTrue(user.check_password('Cobalt!River7-921'))
         self.assertEqual(c.get('/me/').status_code,200)
         self.assertEqual(other.get('/me/').status_code,404)

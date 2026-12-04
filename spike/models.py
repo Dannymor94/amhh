@@ -262,3 +262,9 @@ class MarketSnapshot(models.Model):
     as_of=models.DateField()
     markets=models.JSONField(default=list)
     profiles=models.JSONField(default=list)
+
+
+class AuthAttemptBucket(models.Model):
+    bucket=models.PositiveSmallIntegerField(primary_key=True)
+    window_started=models.DateTimeField()
+    failures=models.PositiveSmallIntegerField(default=0)

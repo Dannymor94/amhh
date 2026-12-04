@@ -113,3 +113,18 @@ class ConcurrentInvariants(TransactionTestCase):
         self.assertCountEqual([status for status,_ in results],['ok','rejected'])
         self.assertEqual(Agreement.objects.count(),1)
         self.assertEqual(Application.objects.filter(status='pending').count(),1)
+
+    def test_simultaneous_profile_create_and_update(self):
+        from .account import save_profile
+        from .models import Profile
+        data={'revision':0,'headline':'First','summary':'','discoverable':False,'skills':['python']}
+        results=self.race(lambda:save_profile(self.owner.pk,data).pk,lambda:save_profile(self.owner.pk,data|{'headline':'Other'}).pk)
+        self.assertCountEqual([status for status,_ in results],['ok','rejected'])
+        p=Profile.objects.get(member=self.owner)
+        self.assertEqual(p.revision,1)
+        data=data|{'revision':1,'headline':'Updated','skills':['sql']}
+        results=self.race(lambda:save_profile(self.owner.pk,data).pk,lambda:save_profile(self.owner.pk,data|{'headline':'Other update'}).pk)
+        self.assertCountEqual([status for status,_ in results],['ok','rejected'])
+        p.refresh_from_db()
+        self.assertEqual(p.revision,2)
+        self.assertEqual(list(p.skills.values_list('name',flat=True)),['sql'])
