@@ -15,6 +15,7 @@ LABELS={
     'initiative_published':'Инициатива опубликована',
     'event_retry':'Повтор обработки события',
     'privacy_acknowledged':'Запрос на удаление принят к рассмотрению',
+    'finance_published':'Опубликована версия финансового отчёта',
 }
 RULE_KEYS={'group_min','ticket_capacity','initiative_daily','ticket_daily','listing_days','reminder_days'}
 

@@ -298,3 +298,20 @@ class AdminAction(models.Model):
     object_id=models.PositiveBigIntegerField()
     details=models.JSONField(default=dict)
     created_at=models.DateTimeField(auto_now_add=True)
+
+
+class FinanceReport(models.Model):
+    period=models.DateField()
+    revision=models.PositiveIntegerField()
+    publisher=models.ForeignKey(Member,on_delete=models.PROTECT)
+    opening_kopecks=models.PositiveBigIntegerField()
+    donations_kopecks=models.PositiveBigIntegerField()
+    expenses_kopecks=models.PositiveBigIntegerField()
+    monthly_cost_kopecks=models.PositiveBigIntegerField()
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=('period','revision'),name='one_finance_report_revision'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1),name='finance_positive_revision'),
+            models.CheckConstraint(condition=models.Q(expenses_kopecks__lte=models.F('opening_kopecks')+models.F('donations_kopecks')),name='finance_nonnegative_closing'),
+        ]
