@@ -109,7 +109,7 @@ def scan_subscriptions(now,limit=SCAN_BATCH):
 @transaction.atomic
 def set_repeat(actor,pk,expected_revision,days):
     lock_members(actor)
-    row=Listing.objects.select_for_update().filter(pk=pk,owner_id=actor).first()
+    row=Listing.objects.select_for_update().filter(pk=pk,owner_id=actor).exclude(status='draft').filter(moderation_hidden=False).first()
     if row is None or INTENTS[row.intent][1]!='demand' or type(days) is not int or days not in {0,7,30,90}:
         raise Rejected('invalid recurrence')
     item=RecurringNeed.objects.select_for_update().filter(listing=row).first()

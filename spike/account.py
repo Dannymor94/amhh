@@ -207,7 +207,7 @@ def listing_initial(actor,pk):
     lock_members(actor)
     item=Listing.objects.filter(pk=pk,owner_id=actor).first()
     if not item: raise Rejected('not found')
-    return {k:getattr(item,k) for k in ('revision','kind','intent','format','title','description','capacity','price_text','duration_text')}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
+    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text')}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def update_listing(actor,pk,data):

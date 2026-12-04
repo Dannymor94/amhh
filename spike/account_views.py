@@ -41,6 +41,7 @@ def listing_new(request):
         if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or int(raw)>9223372036854775807: return denied()
         try: initial=listing_initial(actor,int(raw))
         except Rejected: return denied()
+        if initial.pop('moderation_hidden',False): return denied()
         initial.pop('revision',None)
     form=ListingForm(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST' and form.is_valid():
