@@ -1,6 +1,6 @@
 """Synthetic self-service access and request intake, not an erasure engine."""
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q,Case,When,Value
 from django.utils import timezone
 from . import models as m
 from .services import Rejected,lock_members
@@ -85,7 +85,7 @@ def own_requests(user_id,page=1):
 def admin_requests(actor,page=1):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    return page_rows(m.PrivacyRequest.objects.exclude(member_id=actor).filter(status__in=['requested','acknowledged','minimized']).order_by('status','created_at','pk').values('id','member_id','status','created_at','acknowledged_at'),30,page)
+    return page_rows(m.PrivacyRequest.objects.exclude(member_id=actor).filter(status__in=['requested','acknowledged','minimized']).order_by(Case(When(status='minimized',then=Value(1)),default=Value(0)),'created_at','pk').values('id','member_id','status','created_at','acknowledged_at'),30,page)
 
 @transaction.atomic
 def acknowledge(actor,pk):

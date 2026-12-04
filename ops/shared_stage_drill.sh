@@ -84,6 +84,45 @@ for db,user,password in [('neighbor','amhh_stage_app','synthetic-stage-ci-only')
     else: raise AssertionError('cross database access permitted')
 PY
 python -m ops.shared_stage_restart_probe "$work/accounts.json"
+# One designated synthetic account, actual guarded offline CLI. No web/worker running.
+python - "$work" <<'PY'
+import sys,django
+from pathlib import Path
+django.setup()
+from django.contrib.auth import get_user_model
+from spike.models import Member,Profile
+from spike.privacy import change_request,acknowledge
+u=get_user_model().objects.create_user(username='synthetic_privacy_stage_fixture')
+m=Member.objects.create(active=True,unit=2,user=u)
+Profile.objects.create(member=m,headline='SYNTHETIC-ERASURE-MARKER')
+admin=Member.objects.get(user__username='demo_admin')
+row=change_request(u.pk,'request')
+acknowledge(admin.pk,row.pk)
+Path(sys.argv[1],'privacy-request').write_text(str(row.pk))
+PY
+request_id=$(cat "$work/privacy-request")
+fail python -m ops.privacy_stage plan "$request_id"
+export AMHH_PRIVACY_MAINTENANCE=synthetic-only
+fail env PGDATABASE=neighbor python -m ops.privacy_stage plan "$request_id"
+python -m ops.privacy_stage plan "$request_id" > "$work/privacy-plan.json"
+confirmation=$(python -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["status"]=="ready"; print(p["confirmation"])' "$work/privacy-plan.json")
+fail python -m ops.privacy_stage apply "$request_id" --confirm wrong
+python -m ops.privacy_stage apply "$request_id" --confirm "$confirmation" > "$work/privacy-result.json"
+fail python -m ops.privacy_stage apply "$request_id" --confirm "$confirmation"
+unset AMHH_PRIVACY_MAINTENANCE
+python - "$work" <<'PY'
+import sys,json,django
+from pathlib import Path
+django.setup()
+from django.contrib.auth import get_user_model
+from spike.models import Member,Profile,PrivacyRequest
+assert json.loads(Path(sys.argv[1],'privacy-result.json').read_text())['status']=='minimized'
+assert not get_user_model().objects.filter(username='synthetic_privacy_stage_fixture').exists()
+assert not Profile.objects.filter(headline='SYNTHETIC-ERASURE-MARKER').exists()
+assert Member.objects.filter(minimized_at__isnull=False,user__isnull=True,active=False).count()==1
+assert PrivacyRequest.objects.filter(status='minimized').count()==1
+PY
+echo 'PRIVACY_MINIMIZATION_PASS plan=1 explicit_opt_in=1 wrong_db_denied=1 bad_confirm_denied=1 replay_denied=1'
 # Dump with restricted app role using the actual staging backup command.
 # PostgreSQL clients from the same pinned service container via local wrappers.
 mkdir -m 700 "$work/bin" "$work/backups"
@@ -120,7 +159,9 @@ backup="$work/receiver/$backup_name"
 echo 'BACKUP_TRANSFER_VERIFY_PASS local_simulation=1 full_sha256=1 catalog=1'
 pg createdb -U amhh amhh_stage_restore
 pg pg_restore -U amhh --exit-on-error --single-transaction --no-owner --no-acl -d amhh_stage_restore < "$backup"
-[[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c 'SELECT count(*) FROM spike_member')" == 11 ]]
+[[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c 'SELECT count(*) FROM spike_member')" == 12 ]]
+[[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c "SELECT count(*) FROM auth_user WHERE username='synthetic_privacy_stage_fixture'")" == 0 ]]
+[[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c "SELECT count(*) FROM spike_profile WHERE headline='SYNTHETIC-ERASURE-MARKER'")" == 0 ]]
 [[ "$(pg psql -X -At -U amhh -d neighbor -c 'SELECT value FROM sentinel')" == neighbor-unchanged ]]
 # No DROP or restore into source/neighbor. Service container is disposed by CI.
 echo 'SHARED_DB_PASS restricted_role=1 wrong_target=1 cross_db_denied=2 timeouts=1 persistence=1 backup_restore=1 neighbor_unchanged=1'
