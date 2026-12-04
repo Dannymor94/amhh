@@ -5,7 +5,7 @@ from django.db.models import Q, Case, When, Value, BooleanField, Count, F
 from django.utils import timezone
 from .domains import DOMAINS
 from .market_contract import INTENTS,LABELS,contract
-from .models import Listing, Profile, Application
+from .models import Listing, Profile, Application, Skill
 from .services import lock_members, Rejected
 
 SYNONYM_GROUPS = (
@@ -14,6 +14,16 @@ SYNONYM_GROUPS = (
 )
 MAX_QUERY = 120
 LIMIT = 30
+FORMAT_LABELS={'unspecified':'','remote':'Удалённо','onsite':'Очно','hybrid':'Гибрид','course':'Курс','mentoring':'Наставничество'}
+
+def decorate(rows):
+    by_id={row['id']:row for row in rows}
+    for row in rows:
+        row['format_label']=FORMAT_LABELS.get(row['format'],'')
+        row['skills']=[]
+    for item in Listing.skills.through.objects.filter(listing_id__in=by_id).select_related('skill').order_by('skill__name','skill_id'):
+        if len(by_id[item.listing_id]['skills'])<20: by_id[item.listing_id]['skills'].append(item.skill.name)
+    return rows
 
 def expanded(q):
     normalized = ' '.join(q.casefold().split())
@@ -32,12 +42,14 @@ def available_listings(now=None):
     return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
 
 @transaction.atomic
-def discover(actor,q='',kind='all',side='all'):
+def discover(actor,q='',kind='all',side='all',fmt='all'):
     lock_members(actor)
     if len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}:
         raise ValueError('invalid search')
     if side not in {'all','demand','offer'}: raise ValueError('invalid side')
+    if fmt not in {'all','course','mentoring','unspecified'}: raise ValueError('invalid learning format')
     qs = available_listings()
+    if kind=='learning' and fmt!='all': qs=qs.filter(format=fmt)
     if side!='all': qs=qs.filter(intent__in=[key for key,v in INTENTS.items() if v[1]==side])
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
@@ -57,6 +69,7 @@ def discover(actor,q='',kind='all',side='all'):
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
     rows=[] if kind in {'people','open'} else list(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text')[:LIMIT])
+    decorate(rows)
     for row in rows:
         row['intent_label']=LABELS[row['intent']]
         row['free']=row['capacity']-row['reserved']
@@ -77,6 +90,7 @@ def visible_listing(actor,pk):
     row['applied']=own_reply is not None
     row['reply_status']=own_reply['status'] if own_reply else ''
     row['free']=max(0,row['capacity']-Application.objects.filter(listing_id=pk,accepted=True).count())
+    decorate([row])
     row['intent_label']=LABELS[row['intent']]
     row['matches']=matches_for_listing(pk,actor) if row['free'] else []
     return row

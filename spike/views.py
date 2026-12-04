@@ -62,13 +62,14 @@ def opportunities(request):
     q = request.GET.get('q','').strip()
     kind = request.GET.get('kind','all')
     side = request.GET.get('side','all')
+    fmt = request.GET.get('format','all')
     try:
-        results = discover(actor,q,kind,side)
+        results = discover(actor,q,kind,side,fmt)
     except Rejected:
         return denied()
     except ValueError:
         return JsonResponse({'error':'invalid search'},status=400)
-    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,**results})
+    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,**results})
 
 @never_cache
 @require_GET

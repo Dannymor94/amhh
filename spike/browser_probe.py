@@ -190,3 +190,67 @@ class DemoScreenProbe(LiveServerTestCase):
             finally: browser.close()
         self.assertEqual(checks,4*sum(len(paths) for _,paths in plan))
         print(f'DEMO_SCREEN_MATRIX_PASS screens={checks//4} checks={checks}',flush=True)
+
+
+class MarketThemeProbe(LiveServerTestCase):
+    def test_reverse_intent_and_theme_navigation(self):
+        U=get_user_model()
+        learner=Member.objects.create(active=True,unit=1,user=U.objects.create_user(username='synthetic_theme_learner',password='Synthetic-test-only!63'))
+        teacher=Member.objects.create(active=True,unit=2,user=U.objects.create_user(username='synthetic_theme_teacher',password='Synthetic-test-only!63'))
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            a=browser.new_context(viewport={'width':390,'height':844}); b=browser.new_context(viewport={'width':390,'height':844})
+            try:
+                owner=a.new_page(); responder=b.new_page()
+                for page,who in [(owner,learner),(responder,teacher)]:
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill(who.user.username)
+                    page.locator('#id_password').fill('Synthetic-test-only!63')
+                    page.get_by_role('button',name='Войти').click()
+                owner.locator('nav.bottom').get_by_role('link',name='Обучение').click()
+                expect(owner.get_by_role('heading',name='Рынок обучения')).to_be_visible()
+                owner.get_by_role('link',name='Хочу научиться').click()
+                expect(owner.locator('#id_intent')).to_have_value('seek_learning')
+                owner.get_by_label('Название').fill('Синтетический запрос Python')
+                owner.get_by_label('Описание и условия').fill('Учебный запрос')
+                owner.get_by_label('Формат',exact=True).select_option('course')
+                owner.get_by_label('Нужные навыки через запятую').fill('Python')
+                owner.get_by_role('button',name='Сохранить').click()
+                expect(owner.get_by_role('heading',name='Синтетический запрос Python')).to_be_visible()
+                responder.goto(owner.url)
+                responder.get_by_label('Сообщение к отклику (необязательно)').fill('Могу обучить')
+                responder.get_by_role('button',name='Откликнуться').click()
+                owner.goto(self.live_server_url+'/me/?domain=learning')
+                owner.get_by_role('button',name='Принять отклик').click()
+                owner.get_by_role('link',name='Открыть договорённость').click()
+                expect(owner.get_by_role('button',name='Подтвердить участие')).to_be_visible()
+                responder.goto(owner.url)
+                expect(responder.get_by_role('button',name='Подтвердить проведение обучения')).to_be_visible()
+                owner.get_by_role('button',name='Подтвердить участие').click()
+                responder.get_by_role('button',name='Подтвердить проведение обучения').click()
+                owner.goto(self.live_server_url+'/me/?domain=learning')
+                expect(owner.locator('#finished').get_by_role('link',name='Открыть договорённость')).to_be_visible()
+                owner.goto(self.live_server_url+'/me/?domain=work')
+                expect(owner.get_by_text('Синтетический запрос Python',exact=True)).to_have_count(0)
+                checks=0
+                for palette in ['forest','ocean','plum','sand']:
+                    for mode in ['light','dark']:
+                        owner.goto(self.live_server_url+'/?kind=learning')
+                        owner.locator('.theme-control summary').click()
+                        owner.locator('#appearance-palette').select_option(palette)
+                        owner.locator('#appearance-mode').select_option(mode)
+                        owner.locator('.theme-control summary').click()
+                        for path in ['/?kind=work','/?kind=learning','/me/?domain=learning','/for-you/']:
+                            owner.goto(self.live_server_url+path)
+                            self.assertEqual(owner.locator('html').get_attribute('data-palette'),palette)
+                            self.assertEqual(owner.locator('html').get_attribute('data-mode'),mode)
+                            for width in [360,390,768,1440]:
+                                owner.set_viewport_size({'width':width,'height':900})
+                                result=owner.evaluate("""() => {const nav=document.querySelector(innerWidth<=720?'nav.bottom':'nav.nav');const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);return {overflow:document.documentElement.scrollWidth>innerWidth,active:nav.querySelectorAll('[aria-current=page]').length,duplicates:ids.length!==new Set(ids).size};}""")
+                                self.assertEqual(result,{'overflow':False,'active':1,'duplicates':False},(path,width,palette,mode))
+                                checks+=1
+                        owner.set_viewport_size({'width':390,'height':844})
+                self.assertEqual(checks,128)
+                print(f'MARKET_THEME_MATRIX_PASS checks={checks} reverse_learning=1 domain_filter=1',flush=True)
+            finally: a.close();b.close();browser.close()
+        self.assertEqual(Agreement.objects.get().status,'completed')

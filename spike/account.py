@@ -117,23 +117,27 @@ def publish(actor,data):
     return item
 
 @transaction.atomic
-def workspace(actor):
+def workspace(actor,domain='all'):
+    if domain not in {'all','work','learning'}: raise Rejected('invalid workspace direction')
+    kinds=['work','freelance'] if domain=='work' else ['learning'] if domain=='learning' else list(DOMAINS)
     lock_members(actor)
     now=timezone.now()
     from .search import available_listings
     available=available_listings(now).filter(pk=OuterRef('listing_id'))
-    own=list(Listing.objects.filter(owner_id=actor).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).order_by('-pk').values('id','title','kind','intent','status','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due')[:50])
+    own=list(Listing.objects.filter(owner_id=actor,kind__in=kinds).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).order_by('-pk').values('id','title','kind','intent','status','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due')[:50])
     for item in own:
         item['is_demand']=INTENTS[item['intent']][1]=='demand'
         item['free']=max(0,item['capacity']-item['reserved'])
     reverse=Agreement.objects.filter(status__in=['active','amending','disputed'],
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
-    incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True)
+    incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
                   .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
-                  .values('id','listing__title','accepted','status','body','member_id','available','reverse_open')[:50])
-    outgoing=list(Application.objects.filter(member_id=actor).order_by('-pk')
-                  .values('id','listing__title','accepted','status','body')[:50])
-    agreements=list(Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor))
-                    .order_by('-pk').values('id','status','revision','application__listing__title')[:50])
-    return {'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':agreements}
+                  .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open')[:50])
+    outgoing=list(Application.objects.filter(member_id=actor,listing__kind__in=kinds).order_by('-pk')
+                  .values('id','listing__title','listing__kind','accepted','status','body')[:50])
+    agreements=list(Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),application__listing__kind__in=kinds)
+                    .order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')[:50])
+    return {'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':agreements,'domain':domain,
+            'ongoing':[x for x in agreements if x['status'] in {'active','amending','disputed'}],
+            'finished':[x for x in agreements if x['status'] in {'completed','cancelled'}]}

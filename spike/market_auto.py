@@ -54,7 +54,7 @@ def personal_feed(actor,now=None):
     hits={}
     def add(row,reason):
         pk=row['id']
-        if pk not in hits: hits[pk]={'id':pk,'title':row['title'],'intent_label':LABELS[row['intent']],'reasons':[]}
+        if pk not in hits: hits[pk]={'id':pk,'title':row['title'],'intent_label':LABELS[row['intent']],'kind':INTENTS[row['intent']][0],'reasons':[]}
         if reason not in hits[pk]['reasons']: hits[pk]['reasons'].append(reason)
     for seed in available_listings(now=now).filter(owner_id=actor).order_by('-pk')[:20]:
         for row in matches_for_listing(seed.pk,actor,now=now):

@@ -27,23 +27,25 @@ def profile_edit(request):
 def listing_new(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    from .market_contract import INTENTS
+    from .market_contract import INTENTS,FORMATS
     intent=request.GET.get('intent','')
     initial={'kind':INTENTS[intent][0],'intent':intent} if intent in INTENTS else {}
+    fmt=request.GET.get('format','')
+    if initial and fmt in FORMATS[initial['kind']]: initial['format']=fmt
     form=ListingForm(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST' and form.is_valid():
         try: listing=publish(actor,form.cleaned_data)
         except Rejected:
             form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
         else: return redirect('listing_detail',pk=listing.pk)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление','market_kind':form['kind'].value()})
+    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление','market_kind':form['kind'].value(),'listing_editor':True})
 
 @never_cache
 @require_GET
 def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: data=workspace(actor)
+    try: data=workspace(actor,request.GET.get('domain','all'))
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 
