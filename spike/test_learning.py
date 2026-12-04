@@ -1,0 +1,63 @@
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.test import TransactionTestCase,Client
+from django.utils import timezone
+from .models import Member,GroupInterest,Notification,AutomationRules
+from .learning import create,change
+from .community import interest,start_group,leave_group
+from .services import Rejected
+
+class LearningTests(TransactionTestCase):
+    def setUp(self):
+        U=get_user_model()
+        self.owner,self.a,self.b,self.c,self.d=[Member.objects.create(active=True,unit=1,user=U.objects.create_user(username='synthetic_group_'+n)) for n in ('owner','a','b','c','d')]
+        AutomationRules.objects.create(pk=1,group_min=2)
+        today=timezone.localdate()
+        self.g=create(self.owner.pk,'Synthetic course','Program',2,today,today,'18:00 UTC','Python')
+    def act(self,person,action,participant=None):
+        self.g.refresh_from_db()
+        return change(person.pk,self.g.pk,self.g.revision,action,participant)
+    def state(self,person): return GroupInterest.objects.get(group=self.g,member=person).state
+    def test_fifo_capacity_and_privacy(self):
+        for person in (self.a,self.b,self.c,self.d): self.act(person,'join')
+        self.assertEqual([self.state(x) for x in (self.a,self.b,self.c,self.d)],['enrolled','enrolled','waitlisted','waitlisted'])
+        with self.assertRaises(Rejected): interest(self.a.pk,self.g.pk)
+        with self.assertRaises(Rejected): leave_group(self.a.pk,self.g.pk)
+        with self.assertRaises(Rejected): start_group(self.owner.pk,self.g.pk)
+        self.act(self.a,'leave')
+        self.assertEqual(self.state(self.c),'enrolled')
+        self.assertEqual(self.state(self.d),'waitlisted')
+        self.assertEqual(Notification.objects.filter(member=self.c,kind='group_promoted').count(),1)
+        self.act(self.a,'join')
+        self.assertEqual(self.state(self.a),'waitlisted')
+        self.act(self.b,'leave')
+        self.assertEqual(self.state(self.d),'enrolled')
+        self.client.force_login(self.a.user)
+        self.assertNotContains(self.client.get(f'/learning/groups/{self.g.pk}/'),f'Участник №{self.c.pk}')
+        self.client.force_login(self.owner.user)
+        self.assertContains(self.client.get(f'/learning/groups/{self.g.pk}/'),f'Участник №{self.c.pk}')
+    def test_start_attendance_and_stale_actions(self):
+        self.act(self.a,'join');self.act(self.b,'join')
+        with self.assertRaises(Rejected): self.act(self.a,'start')
+        with self.assertRaises(Rejected): change(self.owner.pk,self.g.pk,1,'start')
+        self.act(self.owner,'start')
+        with self.assertRaises(Rejected): self.act(self.c,'join')
+        self.act(self.owner,'finish')
+        with self.assertRaises(Rejected): self.act(self.a,'offer_attendance',self.b.pk)
+        self.act(self.owner,'offer_attendance',self.a.pk)
+        self.assertEqual(self.state(self.a),'attendance_offered')
+        with self.assertRaises(Rejected): self.act(self.b,'confirm_attendance')
+        self.act(self.a,'confirm_attendance')
+        self.assertEqual(self.state(self.a),'completed')
+        with self.assertRaises(Rejected): self.act(self.a,'confirm_attendance')
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get(f'/learning/groups/{self.g.pk}/'),'Участие подтверждено обеими сторонами')
+        csrf=Client(enforce_csrf_checks=True);csrf.force_login(self.owner.user)
+        self.assertEqual(csrf.post(f'/learning/groups/{self.g.pk}/action/',{'action':'finish','revision':self.g.revision}).status_code,403)
+    def test_revoked_seat_released_explicitly(self):
+        self.act(self.a,'join');self.act(self.b,'join');self.act(self.c,'join')
+        self.a.active=False;self.a.save(update_fields=['active'])
+        with self.assertRaises(Rejected): self.act(self.owner,'start')
+        self.act(self.owner,'release_inactive',self.a.pk)
+        self.assertEqual(self.state(self.c),'enrolled')
+        self.act(self.owner,'start')

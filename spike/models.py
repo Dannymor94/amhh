@@ -178,16 +178,27 @@ class InitiativeVote(models.Model):
         constraints = [models.UniqueConstraint(fields=('initiative','member'), name='one_initiative_vote')]
 
 class LearningGroup(models.Model):
+    capacity=models.PositiveSmallIntegerField(default=0)
+    start_on=models.DateField(null=True,blank=True)
+    end_on=models.DateField(null=True,blank=True)
+    schedule=models.CharField(max_length=240,blank=True,default='')
+    topic=models.CharField(max_length=120,blank=True,default='')
+    revision=models.PositiveIntegerField(default=1)
     organizer = models.ForeignKey('member', on_delete=models.PROTECT)
     title = models.CharField(max_length=120)
     description = models.TextField()
     status = models.CharField(max_length=16, default='forming')
 
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(capacity=0,start_on__isnull=True,end_on__isnull=True)|models.Q(capacity__gte=2,capacity__lte=100,start_on__isnull=False,end_on__isnull=False,end_on__gte=models.F('start_on')),name='valid_group_schedule')]
+
 class GroupInterest(models.Model):
+    state=models.CharField(max_length=24,default='interested')
+    queued_at=models.DateTimeField(null=True,blank=True)
     group = models.ForeignKey('learninggroup', on_delete=models.PROTECT)
     member = models.ForeignKey('member', on_delete=models.PROTECT)
     class Meta:
-        constraints = [models.UniqueConstraint(fields=('group','member'), name='one_group_interest')]
+        constraints = [models.UniqueConstraint(fields=('group','member'), name='one_group_interest'),models.CheckConstraint(condition=models.Q(state__in=['interested','enrolled','waitlisted','withdrawn','attendance_offered','completed','attendance_declined']),name='valid_group_interest_state')]
 
 class Gratitude(models.Model):
     agreement = models.ForeignKey('agreement', on_delete=models.PROTECT)

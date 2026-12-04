@@ -64,7 +64,7 @@ def interest(actor,pk):
     owner=LearningGroup.objects.filter(pk=pk).values_list('organizer_id',flat=True).first()
     if owner is None or owner==actor: raise Rejected('not eligible')
     lock_members(actor,owner)
-    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status='forming',organizer_id=owner).first()
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status='forming',organizer_id=owner,capacity=0).first()
     if not group: raise Rejected('not eligible')
     return GroupInterest.objects.get_or_create(group=group,member_id=actor)[0]
 
@@ -76,7 +76,7 @@ def start_group(actor,pk):
     ids=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True))
     locked={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=ids|{actor}).order_by('pk')}
     if actor not in locked or not locked[actor].active: raise Rejected('not authorized')
-    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,organizer_id=actor).first()
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,organizer_id=actor,capacity=0).first()
     if not group: raise Rejected('not authorized')
     if group.status=='started': return group
     if ids!=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)):
@@ -101,8 +101,8 @@ def community_page(actor):
         votes=Count('initiativevote',filter=Q(initiativevote__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot','initiativeacceptance__decision')[:50])
     groups=list(LearningGroup.objects.filter(organizer__active=True).annotate(
-        count=Count('groupinterest',filter=Q(groupinterest__member__active=True),distinct=True)
-    ).order_by('-pk').values('id','title','description','status','organizer_id','count')[:50])
+        count=Count('groupinterest',filter=Q(groupinterest__member__active=True,groupinterest__state__in=['interested','enrolled','attendance_offered','completed','attendance_declined']),distinct=True)
+    ).order_by('-pk').values('id','title','description','status','organizer_id','count','capacity','start_on','end_on','topic')[:50])
     minimum=rules().group_min
     joined=set(GroupInterest.objects.filter(member_id=actor,group_id__in=[g['id'] for g in groups]).values_list('group_id',flat=True))
     voted=set(InitiativeVote.objects.filter(member_id=actor,initiative_id__in=[i['id'] for i in initiatives]).values_list('initiative_id',flat=True))
@@ -203,6 +203,6 @@ def withdraw_vote(actor,pk):
 @transaction.atomic
 def leave_group(actor,pk):
     lock_members(actor)
-    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status__in=['forming','started']).first()
+    group=LearningGroup.objects.select_for_update(of=('self',)).filter(pk=pk,status__in=['forming','started'],capacity=0).first()
     if not group: raise Rejected('not found')
     GroupInterest.objects.filter(group=group,member_id=actor).delete()
