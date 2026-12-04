@@ -13,9 +13,9 @@ def transition(actor,pk,expected_revision,action):
     row=Listing.objects.select_for_update().filter(pk=pk,owner_id=actor,revision=expected_revision).first()
     if row is None: raise Rejected('stale or forbidden')
     now=timezone.now()
-    if action=='archive' and row.status=='active':
+    if action=='archive' and row.status in {'active','draft'}:
         row.status='archived'
-    elif action=='renew' and row.status in {'active','archived'} and not row.moderation_hidden:
+    elif ((action=='renew' and row.status in {'active','archived'}) or (action=='publish' and row.status=='draft')) and not row.moderation_hidden:
         if Application.objects.filter(listing=row,accepted=True).count()>=row.capacity:
             raise Rejected('capacity exhausted')
         require_publication_room(actor,now,exclude_listing=row.pk)

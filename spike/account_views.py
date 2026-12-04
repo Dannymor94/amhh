@@ -35,9 +35,18 @@ def listing_new(request):
     initial={'kind':INTENTS[intent][0],'intent':intent} if intent in INTENTS else {}
     fmt=request.GET.get('format','')
     if initial and fmt in FORMATS[initial['kind']]: initial['format']=fmt
+    if request.method=='GET' and request.GET.get('copy'):
+        from .account import listing_initial
+        raw=request.GET['copy']
+        if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or int(raw)>9223372036854775807: return denied()
+        try: initial=listing_initial(actor,int(raw))
+        except Rejected: return denied()
+        initial.pop('revision',None)
     form=ListingForm(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST' and form.is_valid():
-        try: listing=publish(actor,form.cleaned_data)
+        action=request.POST.get('action','publish')
+        if action not in {'publish','draft'}: return denied()
+        try: listing=publish(actor,form.cleaned_data,draft=action=='draft')
         except Rejected:
             form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
         else: return redirect('listing_detail',pk=listing.pk)

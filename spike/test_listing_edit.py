@@ -41,3 +41,27 @@ class ListingEditTests(TransactionTestCase):
         self.client.force_login(self.other.user)
         self.assertEqual(self.client.get(url).status_code,404)
         self.assertEqual(self.client.get(f'/listings/{self.listing.pk}/').status_code,404)
+
+    def test_draft_private_until_explicit_publish_and_copy_has_new_nonce(self):
+        from uuid import uuid4
+        from .account import publish
+        from .lifecycle import transition
+        data=self.data|{'kind':'freelance','intent':'offer_service','publish_nonce':uuid4()}
+        item=publish(self.owner.pk,data,draft=True)
+        self.assertEqual(publish(self.owner.pk,data,draft=True).pk,item.pk)
+        with self.assertRaises(Rejected): publish(self.owner.pk,data)
+        with self.assertRaises(Rejected): apply(item.pk,self.other.pk)
+        self.client.force_login(self.other.user)
+        self.assertEqual(self.client.get(f'/listings/{item.pk}/').status_code,404)
+        self.assertNotContains(self.client.get('/'),'New terms')
+        self.assertEqual(self.client.get(f'/listings/new/?copy={item.pk}').status_code,404)
+        self.client.force_login(self.owner.user)
+        self.assertContains(self.client.get(f'/listings/{item.pk}/'),'Предпросмотр черновика')
+        copy=self.client.get(f'/listings/new/?copy={item.pk}')
+        self.assertEqual(copy.context['form'].initial['title'],'New')
+        self.assertNotEqual(copy.context['form']['publish_nonce'].value(),data['publish_nonce'])
+        update_listing(self.owner.pk,item.pk,self.data|{'description':'Revised draft'})
+        item.refresh_from_db()
+        transition(self.owner.pk,item.pk,item.revision,'publish')
+        self.client.force_login(self.other.user)
+        self.assertContains(self.client.get(f'/listings/{item.pk}/'),'Revised draft')

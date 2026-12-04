@@ -132,12 +132,15 @@ def publication_payload(data):
     return payload,skills
 
 @transaction.atomic
-def publish(actor,data):
+def publish(actor,data,draft=False):
     lock_members(actor)
     payload,skills=publication_payload(data)
     nonce=data.get('publish_nonce')
     if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
-    digest=hashlib.sha256(json.dumps({**payload,'skills':skills},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    if type(draft) is not bool: raise Rejected('invalid draft flag')
+    digest_payload={**payload,'skills':skills}
+    if draft: digest_payload['draft']=True
+    digest=hashlib.sha256(json.dumps(digest_payload,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     if nonce is not None:
         existing=Listing.objects.filter(owner_id=actor,publish_nonce=nonce).first()
         if existing:
@@ -145,8 +148,10 @@ def publish(actor,data):
             return existing
     # Guard accidental or abusive mass publication; existing records are not deleted.
     now=timezone.now()
-    require_publication_room(actor,now)
-    item=Listing.objects.create(owner_id=actor,**payload,publish_nonce=nonce,publish_digest=digest if nonce else '',
+    if draft:
+        if Listing.objects.filter(owner_id=actor,status='draft').count()>=50: raise Rejected('draft limit')
+    else: require_publication_room(actor,now)
+    item=Listing.objects.create(owner_id=actor,**payload,status='draft' if draft else 'active',publish_nonce=nonce,publish_digest=digest if nonce else '',
         expires_at=now+timedelta(days=rules().listing_days))
     item.skills.set([Skill.objects.get_or_create(name=x)[0] for x in skills])
     return item
@@ -171,7 +176,7 @@ def workspace(actor,domain='all',pages=None):
         return list(page.object_list)
     own=lane('publications',Listing.objects.filter(owner_id=actor,kind__in=kinds).annotate(
         reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).order_by('-pk').values(
-        'id','title','kind','intent','status','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due'))
+        'id','title','kind','intent','status','moderation_hidden','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due'))
     for item in own:
         item['is_demand']=INTENTS[item['intent']][1]=='demand'
         item['free']=max(0,item['capacity']-item['reserved'])
@@ -210,7 +215,7 @@ def update_listing(actor,pk,data):
     item=Listing.objects.select_for_update().filter(pk=pk,owner_id=actor).first()
     if not item or type(data.get('revision')) is not int or data['revision']!=item.revision:
         raise Rejected('stale or forbidden')
-    if item.status not in {'active','archived'}:
+    if item.status not in {'active','archived','draft'}:
         raise Rejected('invalid lifecycle')
     # An initiative's listing must continue to represent its approved task.
     from .models import Initiative
@@ -230,5 +235,5 @@ def update_listing(actor,pk,data):
     item.save(update_fields=[*payload,'revision','content_revision'])
     item.skills.set([Skill.objects.get_or_create(name=s)[0] for s in skills])
     from .opportunity_map import suppress_snapshot
-    suppress_snapshot(markets=True)
+    if item.status=='active': suppress_snapshot(markets=True)
     return item
