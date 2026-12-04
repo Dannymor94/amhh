@@ -31,7 +31,9 @@ jobs:
         run: |
           bash -n ops/demo/launch.sh
           bash -n ops/demo/launcher_drill.sh
-      - run: python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
+      - name: Install frozen release wheels
+        run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
       - run: python -m pip check
       - run: python -m pip freeze
       - run: python -m unittest -v test_policy
@@ -111,7 +113,9 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
-      - run: python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
+      - name: Install frozen release wheels
+        run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
       - name: Shared PostgreSQL restricted role and isolated backup drill
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
