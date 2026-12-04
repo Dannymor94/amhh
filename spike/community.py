@@ -50,6 +50,8 @@ def publish_task(actor,pk,reason=None):
     item.status='published'
     item.save(update_fields=['listing','status'])
     InitiativeDecision.objects.create(initiative=item,reviewer_id=actor,reason=reason,votes_snapshot=votes)
+    from .admin_actions import append
+    append(actor,'initiative_published',item.pk)
     return listing
 
 @transaction.atomic
@@ -174,6 +176,8 @@ def close_ticket(actor,pk):
     if member.role!='central_admin': raise Rejected('not authorized')
     n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category='dispute').update(status='closed')
     if not n: raise Rejected('not authorized or closed')
+    from .admin_actions import append
+    append(actor,'ticket_closed',pk)
 
 @transaction.atomic
 def withdraw_vote(actor,pk):

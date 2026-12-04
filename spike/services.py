@@ -37,6 +37,8 @@ def revoke_member(actor, target):
     RecoveryCode.objects.filter(member=t).delete()
     from .opportunity_map import suppress_snapshot
     suppress_snapshot(markets=True,profiles=True)
+    from .admin_actions import append
+    append(actor,'membership_revoked',target)
 
 @transaction.atomic
 def apply(listing_id, actor, body=''):
@@ -186,6 +188,8 @@ def retry_failed(event_id, actor, expected_token):
     event.lease_until = None
     event.error_code = ''
     event.save(update_fields=['status','attempts','available_at','lease_until','error_code'])
+    from .admin_actions import append
+    append(actor,'event_retry',event.pk)
     # Never reset the fencing token.
 
 

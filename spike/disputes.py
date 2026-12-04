@@ -58,4 +58,6 @@ def resolve(actor,ticket_id,decision,reason):
     for member in sorted(participants):
         if members[member].active:
             notify(member,'dispute_resolved',row.pk,f'dispute:{dispute.pk}:resolved')
+    from .admin_actions import append
+    append(actor,'dispute_resume' if decision=='resume' else 'dispute_cancel',dispute.pk)
     return row

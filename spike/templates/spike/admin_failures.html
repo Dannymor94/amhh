@@ -1,0 +1,5 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Ошибки и восстановление</h1><p class="muted">Повтор разрешён только для безопасных внутренних событий с временной ошибкой или истёкшим захватом. Остальные требуют отдельного разбора. Содержимое событий скрыто.</p>
+{% for item in rows %}<article class="card"><h2>Событие №{{ item.id }}</h2><p>{{ item.kind_label }} · {{ item.error_label }} · Попыток: {{ item.attempts }}</p>{% if item.retryable %}<form method="post" action="{% url 'admin_retry' item.id %}">{% csrf_token %}<input type="hidden" name="token" value="{{ item.token }}"><button>Поставить в очередь повторно</button></form>{% else %}<p>Автоматический повтор недоступен.</p>{% endif %}</article>{% empty %}<p>Необработанных ошибок нет.</p>{% endfor %}
+{% if pager.total > 1 %}<nav class="tabs">{% if pager.previous %}<a href="?page={{ pager.previous }}">Назад</a>{% endif %}<span>Страница {{ pager.number }} из {{ pager.total }}</span>{% if pager.next %}<a href="?page={{ pager.next }}">Далее</a>{% endif %}</nav>{% endif %}
+{% endblock %}

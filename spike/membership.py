@@ -61,6 +61,8 @@ def decide(actor,target,approved):
     if approved:
         t.active=True
         t.save(update_fields=['active'])
+    from .admin_actions import append
+    append(actor,'membership_approved' if approved else 'membership_rejected',t.pk)
     return t
 
 @transaction.atomic

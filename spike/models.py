@@ -290,3 +290,11 @@ class PrivacyRequest(models.Model):
             models.CheckConstraint(condition=models.Q(status__in=['requested','acknowledged','cancelled']),name='valid_privacy_request_status'),
             models.UniqueConstraint(fields=('member',),condition=models.Q(status__in=['requested','acknowledged']),name='one_open_privacy_request'),
         ]
+
+
+class AdminAction(models.Model):
+    actor=models.ForeignKey(Member,on_delete=models.PROTECT)
+    action=models.CharField(max_length=32)
+    object_id=models.PositiveBigIntegerField()
+    details=models.JSONField(default=dict)
+    created_at=models.DateTimeField(auto_now_add=True)

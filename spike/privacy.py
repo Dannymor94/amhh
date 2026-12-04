@@ -93,4 +93,6 @@ def acknowledge(actor,pk):
     row.acknowledged_by=member
     row.acknowledged_at=timezone.now()
     row.save(update_fields=['status','acknowledged_by','acknowledged_at','updated_at'])
+    from .admin_actions import append
+    append(actor,'privacy_acknowledged',row.pk)
     return row

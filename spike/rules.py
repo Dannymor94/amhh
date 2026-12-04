@@ -24,9 +24,12 @@ def update_rules(actor,revision,data):
     row,_=AutomationRules.objects.get_or_create(pk=1)
     row=AutomationRules.objects.select_for_update().get(pk=1)
     if row.revision!=revision: raise Rejected('stale settings')
+    before={key:getattr(row,key) for key in BOUNDS}
     for key,value in data.items(): setattr(row,key,value)
     row.revision+=1
     row.save(update_fields=[*BOUNDS,'revision'])
+    from .admin_actions import append
+    append(actor,'rules_changed',row.pk,{'revision':row.revision,'before':before,'after':dict(data)})
     return row
 
 @transaction.atomic
