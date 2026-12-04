@@ -19,6 +19,9 @@ from .conversations import send,review
 from .community import propose,vote,publish_task,report,thank,create_group,interest
 from .membership import issue,register
 from .worker import run_tick
+from .market_auto import subscribe,set_repeat,personal_feed
+from .market_contract import INTENTS
+from .opportunity_map import skill_map
 
 def guard():
     cfg=connection.settings_dict
@@ -49,12 +52,20 @@ def seed():
     for m in [specialist,teacher,*[accounts[f'demo_learner_{i+1}'] for i in range(5)]]:
         save_profile(m.pk,{'headline':'Демонстрационный специалист','summary':'Синтетический профиль для знакомства с AM HH.',
                           'discoverable':True,'open_to_opportunities':True,'skills':['python','обучение']})
-    def listing(owner,kind,title,skills,capacity=2):
+    def listing(owner,kind,title,skills,capacity=2,**extra):
         return publish(owner.pk,{'kind':kind,'title':title,'description':'Демонстрационное предложение. Не является реальной вакансией или услугой.',
-                                 'capacity':capacity,'skills':skills})
-    vacancy=listing(employer,'work','Разработчик Python (демо)',['python'])
+                                 'capacity':capacity,'skills':skills}|extra)
+    vacancy=listing(employer,'work','Разработчик Python (демо)',['python'],format='remote',price_text='120–160 тыс. ₽ / месяц')
     listing(employer,'freelance','Создание макета (демо)',['дизайн'])
-    listing(teacher,'learning','Практикум Python (демо)',['python','обучение'],8)
+    listing(teacher,'learning','Практикум Python (демо)',['python','обучение'],8,format='course',price_text='Бесплатно',duration_text='4 занятия')
+    demand=listing(specialist,'work','Ищу работу Python-разработчиком (демо)',['python'],1,intent='seek_job',format='remote')
+    listing(specialist,'freelance','Предлагаю дизайн интерфейсов (демо)',['дизайн'],2,intent='offer_service',price_text='По договорённости')
+    listing(teacher,'learning','Наставничество Python (демо)',['python'],2,format='mentoring')
+    for i in range(5):
+        listing(accounts[f'demo_learner_{i+1}'],'learning',f'Хочу освоить Python (демо {i+1})',['python'],1,intent='seek_learning',format='course')
+    subscribe(specialist.pk,'hire','python','remote')
+    subscribe(specialist.pk,'teach','python','course')
+    set_repeat(specialist.pk,demand.pk,0,30)
     for i in range(4): listing(employer,'work',f'Учебная вакансия {i+1}',['python'])
     apply(vacancy.pk,specialist.pk)
     finished=listing(employer,'freelance','Завершённый проект (демо)',['python'],1)
@@ -94,6 +105,10 @@ def verify(path):
         c.logout()
     assert c.get('/').status_code==404
     assert Profile.objects.count()==7
+    assert set(Listing.objects.values_list('intent',flat=True))==set(INTENTS)
+    specialist=Member.objects.get(user__username='demo_specialist')
+    assert len(personal_feed(specialist.pk)['watches'])==2
+    assert any(row['group_candidate'] for row in skill_map(specialist.pk)['rows'])
     assert Agreement.objects.filter(status='completed').count()==1
     assert InitiativeDecision.objects.count()==1
     assert SupportTicket.objects.filter(assignee__isnull=False).count()==1

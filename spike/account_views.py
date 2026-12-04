@@ -45,7 +45,8 @@ def listing_new(request):
 def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: data=workspace(actor,request.GET.get('domain','all'))
+    pages={name:request.GET.get(name,1) for name in ('publications','incoming','outgoing','agreements','finished')}
+    try: data=workspace(actor,request.GET.get('domain','all'),pages)
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 

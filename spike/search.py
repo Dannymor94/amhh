@@ -5,7 +5,7 @@ from django.db.models import Q, Case, When, Value, BooleanField, Count, F
 from django.utils import timezone
 from .domains import DOMAINS
 from .market_contract import INTENTS,LABELS,contract
-from .models import Listing, Profile, Application, Skill
+from .models import Listing, Profile, Application, Skill, Agreement
 from .services import lock_members, Rejected
 
 SYNONYM_GROUPS = (
@@ -89,6 +89,7 @@ def visible_listing(actor,pk):
     own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status').first()
     row['applied']=own_reply is not None
     row['reply_status']=own_reply['status'] if own_reply else ''
+    row['agreement_id']=Agreement.objects.filter(application__listing_id=pk,application__member_id=actor).values_list('pk',flat=True).first() if row['reply_status']=='accepted' else None
     row['free']=max(0,row['capacity']-Application.objects.filter(listing_id=pk,accepted=True).count())
     decorate([row])
     row['intent_label']=LABELS[row['intent']]

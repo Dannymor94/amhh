@@ -30,3 +30,37 @@ class UIIntegrationTests(TransactionTestCase):
         self.assertContains(self.client.get('/?kind=learning&format=mentoring'),'Synthetic mentoring')
         self.assertNotContains(self.client.get('/?kind=learning&format=mentoring'),'Synthetic remote')
         self.assertEqual(self.client.get('/me/?domain=invalid').status_code,404)
+
+    def test_workspace_pages_do_not_bury_ongoing_agreement(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Listing,Application,Agreement
+        active=self.listing('work','hire','remote')
+        g=accept(apply(active.pk,self.b.pk).pk,self.a.pk)
+        # Fill completed history with synthetic rows without 51 separate outcome events.
+        for n in range(51):
+            row=Listing.objects.create(owner=self.a,kind='work',intent='hire',title=f'History {n}',expires_at=timezone.now()+timedelta(days=1))
+            app=Application.objects.create(listing=row,member=self.b,accepted=True,status='accepted')
+            Agreement.objects.create(application=app,status='completed',owner_role='employer',applicant_role='jobseeker')
+        data=workspace(self.a.pk,'work')
+        self.assertEqual([x['id'] for x in data['ongoing']],[g.pk])
+        self.assertEqual(len(data['finished']),50)
+        self.assertEqual(data['navigation']['finished']['next'],2)
+        second=workspace(self.a.pk,'work',{'finished':2})
+        self.assertEqual(len(second['finished']),1)
+        self.assertEqual([x['id'] for x in second['ongoing']],[g.pk])
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/me/?domain=work&finished=2'),'History 0')
+        self.assertContains(self.client.get('/me/?domain=work&finished=2'),'Synthetic remote')
+    def test_accepted_listing_links_only_own_agreement(self):
+        course=self.listing('learning','seek_learning','course')
+        b=self.b
+        b.user=get_user_model().objects.create_user(username='synthetic_ui_b');b.save(update_fields=['user'])
+        g=accept(apply(course.pk,b.pk).pk,self.a.pk)
+        self.client.force_login(b.user)
+        self.assertContains(self.client.get(f'/listings/{course.pk}/'),'Отклик принят.')
+        self.assertContains(self.client.get(f'/listings/{course.pk}/'),f'/agreements/{g.pk}/thread/')
+        outsider=Member.objects.create(active=True,unit=3,user=get_user_model().objects.create_user(username='synthetic_ui_other'))
+        self.client.force_login(outsider.user)
+        self.assertNotContains(self.client.get(f'/listings/{course.pk}/'),f'/agreements/{g.pk}/thread/')
+        self.assertEqual(self.client.get(f'/agreements/{g.pk}/thread/').status_code,404)
