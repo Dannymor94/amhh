@@ -3,6 +3,7 @@ from django.contrib.auth.views import LogoutView
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views
 
 urlpatterns = [
+    path('more/',views.more,name='more'),
     path('for-you/',market_views.feed,name='personal_feed'),
     path('subscriptions/<int:pk>/delete/',market_views.delete_watch,name='delete_watch'),
     path('listings/<int:pk>/repeat/',market_views.repeat,name='repeat_need'),

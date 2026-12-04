@@ -109,3 +109,9 @@ def operations_dashboard(request):
     except Rejected:
         return denied()
     return render(request,'spike/operations.html',summary)
+
+@never_cache
+@require_GET
+def more(request):
+    if actor_id(request) is None: return denied()
+    return render(request,'spike/more.html')

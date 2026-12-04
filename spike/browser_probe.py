@@ -105,7 +105,7 @@ class BrowserProbe(LiveServerTestCase):
                 rep.locator('#id_username').fill('synthetic_browser_rep')
                 rep.locator('#id_password').fill('Synthetic-test-only!63')
                 rep.get_by_role('button',name='Войти').click()
-                rep.get_by_text('Ещё',exact=True).click()
+                rep.locator('nav.bottom').get_by_role('link',name='Ещё').click()
                 rep.get_by_role('link',name='Приглашения').click()
                 rep.get_by_label('Номер юнита').fill('3')
                 rep.get_by_role('button',name='Создать приглашение').click()
@@ -129,6 +129,7 @@ class BrowserProbe(LiveServerTestCase):
                 rep.get_by_role('button',name='Подтвердить',exact=True).click()
                 candidate.get_by_role('link',name='Проверить статус').click()
                 expect(candidate.get_by_role('heading',name='Найдите свою возможность')).to_be_visible()
+                candidate.goto(self.live_server_url+'/more/')
                 expect(candidate.get_by_role('link',name='Приглашения')).to_have_count(0)
                 candidate.get_by_role('button',name='Выйти').click()
                 expect(candidate.get_by_role('heading',name='Вход в AM HH')).to_be_visible()
@@ -148,7 +149,7 @@ class DemoScreenProbe(LiveServerTestCase):
         agreement=Agreement.objects.get().pk
         plan=[
             (None,['/login/','/signup/']),
-            ('demo_specialist',['/','/?kind=people','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
+            ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
                 f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/']),
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/']),
             ('demo_rep',['/membership/']),

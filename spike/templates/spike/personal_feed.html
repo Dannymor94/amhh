@@ -1,6 +1,6 @@
 {% extends "spike/base.html" %}{% block title %}Для вас — AM HH{% endblock %}{% block content %}
 <h1>Для вас</h1><p class="muted">Подбор по вашим объявлениям, подпискам и, если вы разрешили, навыкам профиля.</p>
 {% for item in matches %}<article class="card"><span class="tag">{{ item.intent_label }}</span><h3><a href="{% url 'listing_detail' item.id %}">{{ item.title }}</a></h3>{% for reason in item.reasons %}<p>{{ reason }}</p>{% endfor %}</article>{% empty %}<p>Подходящих публикаций пока нет. Создайте объявление или подпишитесь на тему.</p>{% endfor %}
-<h2>Подписки</h2>{% for item in watches %}<article class="card"><h3>{{ item.skill }}</h3><p>{{ item.intent_label }}</p><form method="post" action="{% url 'delete_watch' item.id %}">{% csrf_token %}<button>Отключить подписку</button></form></article>{% empty %}<p>Подписок пока нет.</p>{% endfor %}
+<h2 id="subscriptions">Подписки</h2>{% for item in watches %}<article class="card"><h3>{{ item.skill }}</h3><p>{{ item.intent_label }}</p><form method="post" action="{% url 'delete_watch' item.id %}">{% csrf_token %}<button>Отключить подписку</button></form></article>{% empty %}<p>Подписок пока нет.</p>{% endfor %}
 <article class="card"><h2>Добавить подписку</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button>Подписаться</button></form></article>
 <p><a href="{% url 'profile_edit' %}">Настройки подбора по профилю</a></p>{% endblock %}

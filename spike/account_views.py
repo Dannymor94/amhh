@@ -27,13 +27,16 @@ def profile_edit(request):
 def listing_new(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    form=ListingForm(request.POST if request.method=='POST' else None)
+    from .market_contract import INTENTS
+    intent=request.GET.get('intent','')
+    initial={'kind':INTENTS[intent][0],'intent':intent} if intent in INTENTS else {}
+    form=ListingForm(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST' and form.is_valid():
         try: listing=publish(actor,form.cleaned_data)
         except Rejected:
             form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
         else: return redirect('listing_detail',pk=listing.pk)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление'})
+    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление','market_kind':form['kind'].value()})
 
 @never_cache
 @require_GET
