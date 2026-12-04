@@ -202,6 +202,7 @@ class MarketThemeProbe(LiveServerTestCase):
             a=browser.new_context(viewport={'width':390,'height':844}); b=browser.new_context(viewport={'width':390,'height':844})
             try:
                 owner=a.new_page(); responder=b.new_page()
+                owner.set_default_timeout(10000); responder.set_default_timeout(10000)
                 for page,who in [(owner,learner),(responder,teacher)]:
                     page.goto(self.live_server_url+'/login/')
                     page.locator('#id_username').fill(who.user.username)
@@ -213,7 +214,7 @@ class MarketThemeProbe(LiveServerTestCase):
                 expect(owner.locator('#id_intent')).to_have_value('seek_learning')
                 owner.get_by_label('Название').fill('Синтетический запрос Python')
                 owner.get_by_label('Описание и условия').fill('Учебный запрос')
-                owner.get_by_label('Формат',exact=True).select_option('course')
+                owner.locator('#id_format').select_option('course')
                 owner.get_by_label('Нужные навыки через запятую').fill('Python')
                 owner.get_by_role('button',name='Сохранить').click()
                 expect(owner.get_by_role('heading',name='Синтетический запрос Python')).to_be_visible()
