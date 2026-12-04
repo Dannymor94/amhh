@@ -28,6 +28,9 @@ SECTIONS={
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),
     'recurrences':(m.RecurringNeed,'listing__owner_id',('id','listing_id','interval_days','revision','next_due')),
     'requests':(m.PrivacyRequest,'member_id',('id','status','created_at','updated_at','acknowledged_at')),
+    'review_grants':(m.InitiativeReviewGrant,'reviewer_id',('id','initiative_id','expires_at','revoked_at','created_at')),
+    'initiative_reviews':(m.InitiativeAcceptance,'reviewer_id',('id','initiative_id','decision','reason','created_at')),
+    'appeals':(m.TicketAppeal,'ticket__author_id',('id','source_id','ticket_id','decision','reason','resolved_at')),
 }
 
 def own_member(user_id,*,lock=False):

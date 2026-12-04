@@ -147,13 +147,29 @@ class DemoScreenProbe(LiveServerTestCase):
         creds=seed()
         listing=Listing.objects.filter(kind='work').first().pk
         agreement=Agreement.objects.get().pk
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Initiative,SupportTicket
+        from .services import apply,accept,confirm
+        from .initiative_review import grant_review
+        from .appeals import escalate_due
+        initiative=Initiative.objects.get()
+        admin=Member.objects.get(user__username='demo_admin')
+        teacher=Member.objects.get(user__username='demo_teacher')
+        employer=Member.objects.get(user__username='demo_employer')
+        task=accept(apply(initiative.listing_id,teacher.pk).pk,admin.pk)
+        confirm(task.pk,admin.pk,1);confirm(task.pk,teacher.pk,1)
+        grant_review(admin.pk,initiative.pk,employer.pk,7)
+        SupportTicket.objects.update(created_at=timezone.now()-timedelta(hours=25))
+        escalate_due(timezone.now())
+        review_url=f'/community/initiative/{initiative.pk}/review/'
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
-                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/']),
-            ('demo_employer',['/me/',f'/agreements/{agreement}/thread/']),
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url]),
+            ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url]),
             ('demo_rep',['/membership/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url]),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0

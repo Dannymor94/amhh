@@ -12,7 +12,7 @@ from .auth_throttle import guarded_attempt
 from .services import Rejected
 from .views import actor_id,denied
 
-SECTION_LABELS={'profile':'Профиль','listings':'Объявления','applications':'Отклики','messages':'Отправленные сообщения','reviews':'Отзывы','confirmations':'Подтверждения','terms':'Предложения условий','approvals':'Согласования','initiatives':'Инициативы','votes':'Голоса','groups':'Мои учебные группы','interests':'Участие в группах','gratitude':'Благодарности','support':'Мои обращения','notifications':'Уведомления','subscriptions':'Подписки','recurrences':'Повторные потребности','requests':'Запросы на удаление'}
+SECTION_LABELS={'profile':'Профиль','listings':'Объявления','applications':'Отклики','messages':'Отправленные сообщения','reviews':'Отзывы','confirmations':'Подтверждения','terms':'Предложения условий','approvals':'Согласования','initiatives':'Инициативы','votes':'Голоса','groups':'Мои учебные группы','interests':'Участие в группах','gratitude':'Благодарности','support':'Мои обращения','notifications':'Уведомления','subscriptions':'Подписки','recurrences':'Повторные потребности','requests':'Запросы на удаление','review_grants':'Полномочия на приёмку','initiative_reviews':'Мои решения о приёмке','appeals':'Мои апелляции'}
 
 class ExportForm(forms.Form):
     def __init__(self,*args,**kwargs):

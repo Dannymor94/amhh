@@ -118,7 +118,7 @@ def observe():
 
 def main():
     try:
-        if os.getenv('AMHH_ALERT_ENABLED')!='synthetic-only' or os.getenv('AMHH_SHARED_STAGE')!='synthetic-only':
+        if os.getenv('AMHH_ALERT_ENABLED')!='synthetic-only' or os.getenv('AMHH_SHARED_STAGE')!='synthetic-only' or os.getenv('DJANGO_SETTINGS_MODULE')!='spike.shared_stage_settings':
             raise ValueError('explicit synthetic staging opt-in required')
         url=endpoint(os.environ['AMHH_ALERT_WEBHOOK'])
         path=os.environ['AMHH_ALERT_STATE_DIR']

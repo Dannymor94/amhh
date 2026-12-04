@@ -32,6 +32,8 @@ def grant_review(actor,pk,reviewer,days):
     grant=InitiativeReviewGrant.objects.create(initiative=item,grantor_id=actor,reviewer_id=reviewer,expires_at=timezone.now()+timedelta(days=days))
     from .admin_actions import append
     append(actor,'initiative_review_granted',grant.pk)
+    from .notifications import notify
+    notify(reviewer,'initiative_review',item.pk,f'initiative-review:{grant.pk}')
     return grant
 
 @transaction.atomic
