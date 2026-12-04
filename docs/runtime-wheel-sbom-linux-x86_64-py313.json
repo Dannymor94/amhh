@@ -1,0 +1,241 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "asgiref",
+      "version": "3.13.0",
+      "bom-ref": "pkg:pypi/asgiref@3.13.0",
+      "purl": "pkg:pypi/asgiref@3.13.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "asgiref-3.13.0-py3-none-any.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[\"packaging; extra == \\\"tests\\\"\", \"pytest; extra == \\\"tests\\\"\", \"pytest-asyncio; extra == \\\"tests\\\"\", \"mypy>=1.14.0; extra == \\\"mypy\\\"\"]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": "BSD-3-Clause"
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"asgiref-3.13.0.dist-info/licenses/LICENSE\", \"sha256\": \"b846415d1b514e9c1dff14a22deb906d794bc546ca6129f950a18cd091e2a669\"}]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "django",
+      "version": "5.2.20",
+      "bom-ref": "pkg:pypi/django@5.2.20",
+      "purl": "pkg:pypi/django@5.2.20",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "django-5.2.20-py3-none-any.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[\"asgiref>=3.8.1\", \"sqlparse>=0.3.1\", \"tzdata; sys_platform == \\\"win32\\\"\", \"argon2-cffi>=19.1.0; extra == \\\"argon2\\\"\", \"bcrypt; extra == \\\"bcrypt\\\"\"]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": "BSD-3-Clause"
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"django-5.2.20.dist-info/licenses/AUTHORS\", \"sha256\": \"32769bcf330ea05f48578d28e005ee69b8d2ddb1bf76457fd579726d6f5d4546\"}, {\"path\": \"django-5.2.20.dist-info/licenses/LICENSE\", \"sha256\": \"b846415d1b514e9c1dff14a22deb906d794bc546ca6129f950a18cd091e2a669\"}, {\"path\": \"django-5.2.20.dist-info/licenses/LICENSE.python\", \"sha256\": \"765e2b1e339fef8d3e9f12892e7e072a8be309996a0be43ffc5796398ec4e7d4\"}]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "gunicorn",
+      "version": "27.0.1",
+      "bom-ref": "pkg:pypi/gunicorn@27.0.1",
+      "purl": "pkg:pypi/gunicorn@27.0.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "gunicorn-27.0.1-py3-none-any.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[\"gevent>=24.10.1; extra == \\\"gevent\\\"\", \"packaging; extra == \\\"gevent\\\"\", \"tornado>=6.5.7; extra == \\\"tornado\\\"\", \"setproctitle; extra == \\\"setproctitle\\\"\", \"h2>=4.4.1; extra == \\\"http2\\\"\", \"gunicorn_h1c>=0.6.14; extra == \\\"fast\\\"\", \"gevent>=24.10.1; extra == \\\"testing\\\"\", \"h2>=4.4.1; extra == \\\"testing\\\"\", \"coverage; extra == \\\"testing\\\"\", \"packaging; extra == \\\"testing\\\"\", \"pytest>=9.0.3; extra == \\\"testing\\\"\", \"pytest-cov; extra == \\\"testing\\\"\", \"pytest-asyncio; extra == \\\"testing\\\"\", \"uvloop>=0.19.0; platform_python_implementation != \\\"PyPy\\\" and extra == \\\"testing\\\"\", \"httpx[http2]>=0.23.0; extra == \\\"testing\\\"\", \"inotify>=0.2.10; sys_platform == \\\"linux\\\" and extra == \\\"testing\\\"\"]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": "MIT"
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"gunicorn-27.0.1.dist-info/licenses/LICENSE\", \"sha256\": \"1457e30a8f71334f34f241b9f267e7f5556544937bc2c1751bc58b52250c0543\"}]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "psycopg",
+      "version": "3.3.9",
+      "bom-ref": "pkg:pypi/psycopg@3.3.9",
+      "purl": "pkg:pypi/psycopg@3.3.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "psycopg-3.3.9-py3-none-any.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[\"typing-extensions>=4.6; python_version < \\\"3.13\\\"\", \"tzdata; sys_platform == \\\"win32\\\"\", \"psycopg-c==3.3.9; implementation_name != \\\"pypy\\\" and extra == \\\"c\\\"\", \"psycopg-binary==3.3.9; implementation_name != \\\"pypy\\\" and extra == \\\"binary\\\"\", \"psycopg-pool; extra == \\\"pool\\\"\", \"anyio>=4.0; extra == \\\"test\\\"\", \"mypy>=2.1.0; implementation_name != \\\"pypy\\\" and extra == \\\"test\\\"\", \"pproxy>=2.7; extra == \\\"test\\\"\", \"pytest>=6.2.5; extra == \\\"test\\\"\", \"pytest-cov>=3.0; extra == \\\"test\\\"\", \"pytest-randomly>=3.5; extra == \\\"test\\\"\", \"ast-comments>=1.1.2; extra == \\\"dev\\\"\", \"black>=26.1.0; extra == \\\"dev\\\"\", \"codespell>=2.2; extra == \\\"dev\\\"\", \"cython-lint>=0.21; extra == \\\"dev\\\"\", \"dnspython>=2.1; extra == \\\"dev\\\"\", \"flake8>=4.0; extra == \\\"dev\\\"\", \"isort[colors]>=6.0; extra == \\\"dev\\\"\", \"isort-psycopg>=0.0.3; extra == \\\"dev\\\"\", \"mypy>=2.1.0; extra == \\\"dev\\\"\", \"pre-commit>=4.0.1; extra == \\\"dev\\\"\", \"types-setuptools>=57.4; extra == \\\"dev\\\"\", \"types-shapely>=2.0; extra == \\\"dev\\\"\", \"wheel>=0.37; extra == \\\"dev\\\"\", \"Sphinx>=9.1; extra == \\\"docs\\\"\", \"furo==2025.12.19; extra == \\\"docs\\\"\", \"sphinx-autobuild>=2025.8.25; extra == \\\"docs\\\"\", \"sphinx-autodoc-typehints>=3.10.2; extra == \\\"docs\\\"\"]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": "LGPL-3.0-only"
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"psycopg-3.3.9.dist-info/licenses/LICENSE.txt\", \"sha256\": \"e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118\"}]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "psycopg-binary",
+      "version": "3.3.9",
+      "bom-ref": "pkg:pypi/psycopg-binary@3.3.9",
+      "purl": "pkg:pypi/psycopg-binary@3.3.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "180e4a99904d7a77f826fbb6dd16834bb3313675d8a6f055e39742fda00c33dc"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "psycopg_binary-3.3.9-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": "LGPL-3.0-only"
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"psycopg_binary-3.3.9.dist-info/licenses/LICENSE.txt\", \"sha256\": \"e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118\"}]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "sqlparse",
+      "version": "0.6.1",
+      "bom-ref": "pkg:pypi/sqlparse@0.6.1",
+      "purl": "pkg:pypi/sqlparse@0.6.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f"
+        }
+      ],
+      "properties": [
+        {
+          "name": "amhh:wheel",
+          "value": "sqlparse-0.6.1-py3-none-any.whl"
+        },
+        {
+          "name": "amhh:requires-dist",
+          "value": "[\"build; extra == 'dev'\", \"furo; extra == 'doc'\", \"sphinx; extra == 'doc'\"]"
+        },
+        {
+          "name": "amhh:license-expression",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-metadata",
+          "value": ""
+        },
+        {
+          "name": "amhh:license-classifiers",
+          "value": "[\"License :: OSI Approved :: BSD License\"]"
+        },
+        {
+          "name": "amhh:license-files",
+          "value": "[{\"path\": \"sqlparse-0.6.1.dist-info/licenses/AUTHORS\", \"sha256\": \"fee330a5b516ad49a8453b0ea6813c89cb8ec4e0f34007946f6efabd0271e399\"}, {\"path\": \"sqlparse-0.6.1.dist-info/licenses/LICENSE\", \"sha256\": \"c1938235b80d39e93138eae89edc3af67e18ecbc40d266529fa57b2dce426310\"}]"
+        }
+      ]
+    }
+  ]
+}
