@@ -66,12 +66,14 @@ def opportunities(request):
     try:
         from .search import search_filters
         q,kind,side,fmt=search_filters(q,kind,side,fmt)
-        results = discover(actor,q,kind,side,fmt,request.GET.get('listing_page',1),request.GET.get('profile_page',1))
+        from .market_metadata import metadata,MODES,UNITS
+        extra=metadata(request.GET,search=True)
+        results = discover(actor,q,kind,side,fmt,request.GET.get('listing_page',1),request.GET.get('profile_page',1),extra)
     except Rejected:
         return denied()
     except ValueError:
         return JsonResponse({'error':'invalid search'},status=400)
-    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,**results})
+    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,'extra':extra,'pay_modes':MODES,'pay_units':UNITS,**results})
 
 @never_cache
 @require_GET

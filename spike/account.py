@@ -11,6 +11,7 @@ from .services import lock_members, Rejected,require_publication_room
 from .domains import DOMAINS
 from .market_contract import LEGACY,INTENTS,FORMATS,LABELS as INTENT_LABELS,contract
 from .rules import rules
+from .market_metadata import MODES,UNITS,KEYS,DEFAULTS,metadata,MAX_AMOUNT
 
 LABELS={'work':'Работа','freelance':'Фриланс','learning':'Обучение'}
 def normalized_skills(value):
@@ -49,7 +50,12 @@ class ListingForm(forms.Form):
     kind=forms.ChoiceField(choices=list(LABELS.items()),label='Направление')
     intent=forms.ChoiceField(choices=[('', 'По умолчанию для направления'),*INTENT_LABELS.items()],required=False,label='Тип объявления')
     format=forms.ChoiceField(choices=[('unspecified','Не указан'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид'),('course','Курс'),('mentoring','Наставничество')],required=False,label='Формат')
-    price_text=forms.CharField(max_length=120,required=False,label='Оплата или бюджет')
+    region=forms.CharField(max_length=120,required=False,label='Город или регион (необязательно, без адреса)')
+    pay_mode=forms.ChoiceField(choices=list(MODES.items()),required=False,label='Условия оплаты')
+    pay_unit=forms.ChoiceField(choices=list(UNITS.items()),required=False,label='Единица оплаты')
+    pay_min=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма от, ₽')
+    pay_max=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма до, ₽ (для фиксированной суммы повторите значение)')
+    price_text=forms.CharField(max_length=120,required=False,label='Дополнительные условия оплаты или бюджета')
     duration_text=forms.CharField(max_length=120,required=False,label='Сроки')
     title=forms.CharField(max_length=120,label='Название')
     description=forms.CharField(max_length=4000,widget=forms.Textarea(attrs={'rows':5}),label='Описание и условия')
@@ -66,6 +72,8 @@ class ListingForm(forms.Form):
             except ValueError: self.add_error('intent','Тип не соответствует направлению.')
             if (data.get('format') or 'unspecified') not in FORMATS[kind]:
                 self.add_error('format','Формат не соответствует направлению.')
+        try: metadata(data)
+        except ValueError: self.add_error('pay_mode','Для суммы укажите единицу и корректный диапазон; для других условий оставьте суммы пустыми.')
         return data
 
 @transaction.atomic
@@ -129,6 +137,8 @@ def publication_payload(data):
     payload={'kind':kind,'intent':intent,'format':fmt,'title':data['title'].strip(),
         'description':data['description'].strip(),'capacity':data['capacity'],'price_text':data.get('price_text','').strip(),
         'duration_text':data.get('duration_text','').strip()}
+    try: payload.update(metadata(data))
+    except ValueError as exc: raise Rejected('invalid compensation or region') from exc
     return payload,skills
 
 @transaction.atomic
@@ -139,6 +149,9 @@ def publish(actor,data,draft=False):
     if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
     if type(draft) is not bool: raise Rejected('invalid draft flag')
     digest_payload={**payload,'skills':skills}
+    # Preserve pre-migration nonce digest for default metadata.
+    if all(payload[key]==value for key,value in DEFAULTS.items()):
+        for key in KEYS: digest_payload.pop(key)
     if draft: digest_payload['draft']=True
     digest=hashlib.sha256(json.dumps(digest_payload,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     if nonce is not None:
@@ -207,7 +220,7 @@ def listing_initial(actor,pk):
     lock_members(actor)
     item=Listing.objects.filter(pk=pk,owner_id=actor).first()
     if not item: raise Rejected('not found')
-    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text')}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
+    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text',*KEYS)}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def update_listing(actor,pk,data):

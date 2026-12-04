@@ -8,6 +8,7 @@ from .market_contract import INTENTS,LABELS,contract
 from .models import Listing, Profile, Application, Skill, Agreement, FavoriteListing
 from .services import lock_members, Rejected
 from .paging import page_rows
+from .market_metadata import KEYS,metadata,filter_listings,label
 
 SYNONYM_GROUPS = (
     ('программист','разработчик'),
@@ -21,6 +22,7 @@ def decorate(rows):
     by_id={row['id']:row for row in rows}
     for row in rows:
         row['format_label']=FORMAT_LABELS.get(row['format'],'')
+        row['pay_label']=label(row)
         row['skills']=[]
     for item in Listing.skills.through.objects.filter(listing_id__in=by_id).select_related('skill').order_by('skill__name','skill_id'):
         if len(by_id[item.listing_id]['skills'])<20: by_id[item.listing_id]['skills'].append(item.skill.name)
@@ -52,15 +54,17 @@ def search_filters(q,kind,side,fmt):
     return q.strip(),kind,side,fmt
 
 @transaction.atomic
-def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_page=1):
+def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_page=1,filters=None):
     lock_members(actor)
     q,kind,side,fmt=search_filters(q,kind,side,fmt)
-    qs = available_listings()
+    extra=metadata(filters or {},search=True)
+    qs = filter_listings(available_listings(),extra)
     if fmt!='all': qs=qs.filter(format=fmt)
     if side!='all': qs=qs.filter(intent__in=[key for key,v in INTENTS.items() if v[1]==side])
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
     profiles = Profile.objects.filter(member__active=True,discoverable=True,moderation_hidden=False)
+    if extra['region']: profiles=profiles.filter(region__iexact=extra['region'])
     now=timezone.now()
     if kind=='open': profiles=profiles.filter(open_until__gt=now)
     profiles=profiles.annotate(is_open=Case(When(open_until__gt=now,then=Value(True)),default=Value(False),output_field=BooleanField()))
@@ -75,8 +79,8 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
-    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text'),LIMIT,listing_page)
-    people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open'),LIMIT,profile_page)
+    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text',*KEYS),LIMIT,listing_page)
+    people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region'),LIMIT,profile_page)
     decorate(rows)
     saved=set(FavoriteListing.objects.filter(member_id=actor,listing_id__in=[r['id'] for r in rows]).values_list('listing_id',flat=True))
     for row in rows:
@@ -91,7 +95,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden').first()
+    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden',*KEYS).first()
     if row is None:
         raise Rejected('not found')
     owner=row.pop('owner_id')
@@ -121,6 +125,14 @@ def matches_for_listing(pk,actor,now=None):
     if seed.format!='unspecified':
         candidates=candidates.filter(format__in=['unspecified',seed.format])
     # Separate Count annotations with distinct=True prevent M2M fan-out.
+    # Known incompatible regions for local work and known comparable budgets
+    # must not be suggested; unknown metadata does not imply a match.
+    if seed.format in {'onsite','hybrid'} and seed.region:
+        candidates=candidates.filter(Q(region='')|Q(region__iexact=seed.region))
+    if seed.pay_mode=='range':
+        candidates=candidates.exclude(Q(pay_mode='range',pay_unit=seed.pay_unit)&(Q(pay_max__lt=seed.pay_min)|Q(pay_min__gt=seed.pay_max)))
+    if seed.pay_mode=='free': candidates=candidates.exclude(pay_mode='range')
+    if seed.pay_mode=='range': candidates=candidates.exclude(pay_mode='free')
     candidates=candidates.annotate(overlap=Count('skills',filter=Q(skills__in=skill_ids),distinct=True)).filter(overlap__gt=0)
     rows=list(candidates.order_by('-overlap','pk').values('id','title','intent','overlap')[:10])
     for row in rows:

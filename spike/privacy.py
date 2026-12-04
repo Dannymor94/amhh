@@ -11,7 +11,7 @@ PAGE_SIZE=100
 # payloads, other people's messages/reviews, admin notes or session data.
 SECTIONS={
     'profile':(m.Profile,'member_id',('id','headline','summary','experience','interests','region','contact_opt_in','moderation_hidden','discoverable','recommendations_opt_in','open_until','revision')),
-    'listings':(m.Listing,'owner_id',('id','kind','intent','format','title','description','price_text','duration_text','moderation_hidden','status','capacity','expires_at','revision')),
+    'listings':(m.Listing,'owner_id',('id','kind','intent','format','title','description','price_text','duration_text','region','pay_mode','pay_unit','pay_min','pay_max','moderation_hidden','status','capacity','expires_at','revision')),
     'applications':(m.Application,'member_id',('id','listing_id','body','status')),
     'messages':(m.Message,'sender_id',('id','agreement_id','body','created_at')),
     'reviews':(m.Review,'author_id',('id','agreement_id','score','body','created_at')),
@@ -28,7 +28,7 @@ SECTIONS={
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),
     'recurrences':(m.RecurringNeed,'listing__owner_id',('id','listing_id','interval_days','revision','next_due')),
     'favorites':(m.FavoriteListing,'member_id',('id','listing_id','created_at')),
-    'saved_searches':(m.SavedSearch,'member_id',('id','query','kind','side','format','created_at')),
+    'saved_searches':(m.SavedSearch,'member_id',('id','query','kind','side','format','region','pay_mode','pay_unit','pay_min','pay_max','created_at')),
     'handover_sent':(m.AdminHandover,'source_id',('id','status','created_at','expires_at','decided_at')),
     'handover_received':(m.AdminHandover,'target_id',('id','status','created_at','expires_at','decided_at')),
     'contact_blocks':(m.ContactBlock,'owner_id',('id','target_id','created_at')),

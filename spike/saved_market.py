@@ -7,6 +7,7 @@ from .services import lock_members,Rejected
 from .search import listings,search_filters
 from .market_contract import LABELS
 from .paging import page_rows
+from .market_metadata import KEYS,metadata
 
 @transaction.atomic
 def favorite(actor,pk,action):
@@ -21,11 +22,13 @@ def favorite(actor,pk,action):
     FavoriteListing.objects.create(member_id=actor,listing_id=pk)
 
 @transaction.atomic
-def save_search(actor,q,kind,side,fmt):
+def save_search(actor,q,kind,side,fmt,filters=None):
     lock_members(actor)
-    try: q,kind,side,fmt=search_filters(q,kind,side,fmt)
+    try:
+        q,kind,side,fmt=search_filters(q,kind,side,fmt)
+        extra=metadata(filters or {},search=True)
     except ValueError as exc: raise Rejected('invalid filters') from exc
-    params={'query':q,'kind':kind,'side':side,'format':fmt}
+    params={'query':q,'kind':kind,'side':side,'format':fmt,**extra}
     prior=SavedSearch.objects.filter(member_id=actor,**params).first()
     if prior: return prior
     if SavedSearch.objects.filter(member_id=actor).count()>=30: raise Rejected('saved search limit')
@@ -46,5 +49,5 @@ def page(actor,favorite_page=1,search_page=1):
         row.visible=visible.get(row.listing_id)
         if row.visible: row.visible['intent_label']=LABELS[row.visible['intent']]
     searches,sp=page_rows(SavedSearch.objects.filter(member_id=actor).order_by('-pk'),15,search_page)
-    for row in searches: row.query_string=urlencode({'q':row.query,'kind':row.kind,'side':row.side,'format':row.format})
+    for row in searches: row.query_string=urlencode({'q':row.query,'kind':row.kind,'side':row.side,'format':row.format,**{k:getattr(row,k) for k in KEYS}})
     return {'favorites':favorites,'favorite_pager':fp,'searches':searches,'search_pager':sp}

@@ -31,7 +31,7 @@ def listing(request,pk):
 def save(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: save_search(actor,request.POST.get('q',''),request.POST.get('kind','all'),request.POST.get('side','all'),request.POST.get('format','all'))
+    try: save_search(actor,request.POST.get('q',''),request.POST.get('kind','all'),request.POST.get('side','all'),request.POST.get('format','all'),request.POST)
     except Rejected: return denied()
     return redirect('saved_market')
 

@@ -18,6 +18,11 @@ class Listing(models.Model):
     kind = models.CharField(max_length=16, default='freelance')
     intent = models.CharField(max_length=24,default='')
     format = models.CharField(max_length=16,default='unspecified')
+    region=models.CharField(max_length=120,blank=True,default='')
+    pay_mode=models.CharField(max_length=16,default='unspecified')
+    pay_unit=models.CharField(max_length=16,default='unspecified')
+    pay_min=models.PositiveIntegerField(default=0)
+    pay_max=models.PositiveIntegerField(default=0)
     price_text = models.CharField(max_length=120,blank=True,default='')
     duration_text = models.CharField(max_length=120,blank=True,default='')
     status = models.CharField(max_length=16, default='active')
@@ -41,6 +46,7 @@ class Listing(models.Model):
         constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity'),
             models.CheckConstraint(condition=models.Q(kind='work',intent__in=['seek_job','hire'])|models.Q(kind='freelance',intent__in=['seek_service','offer_service'])|models.Q(kind='learning',intent__in=['seek_learning','teach']),name='valid_market_intent'),
             models.CheckConstraint(condition=models.Q(kind__in=['work','freelance'],format__in=['unspecified','remote','onsite','hybrid'])|models.Q(kind='learning',format__in=['unspecified','course','mentoring']),name='valid_market_format'),
+            models.CheckConstraint(condition=models.Q(pay_mode__in=['unspecified','negotiable','free'],pay_unit='unspecified',pay_min=0,pay_max=0)|models.Q(pay_mode='range',pay_unit__in=['hour','month','project','session','course'],pay_min__gte=1,pay_max__gte=models.F('pay_min'),pay_max__lte=100000000),name='valid_listing_pay'),
             models.UniqueConstraint(fields=('owner','publish_nonce'),name='one_publication_per_nonce')]
 
 class Application(models.Model):
@@ -442,5 +448,10 @@ class SavedSearch(models.Model):
     side=models.CharField(max_length=16,default='all')
     format=models.CharField(max_length=16,default='all')
     created_at=models.DateTimeField(auto_now_add=True)
+    region=models.CharField(max_length=120,blank=True,default='')
+    pay_mode=models.CharField(max_length=16,default='unspecified')
+    pay_unit=models.CharField(max_length=16,default='unspecified')
+    pay_min=models.PositiveIntegerField(default=0)
+    pay_max=models.PositiveIntegerField(default=0)
     class Meta:
-        constraints=[models.UniqueConstraint(fields=('member','query','kind','side','format'),name='one_saved_search')]
+        constraints=[models.UniqueConstraint(fields=('member','query','kind','side','format','region','pay_mode','pay_unit','pay_min','pay_max'),name='one_saved_search')]
