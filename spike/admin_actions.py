@@ -36,7 +36,11 @@ def append(actor,action,object_id,details=None):
 def history(actor,page=1):
     if lock_members(actor)[actor].role!='central_admin': raise Rejected('not authorized')
     rows,pager=page_rows(AdminAction.objects.order_by('-pk').values('id','actor_id','action','object_id','details','created_at'),50,page)
-    for row in rows: row['label']=LABELS[row['action']]
+    from .rules_views import LABELS as RULE_LABELS
+    for row in rows:
+        row['label']=LABELS[row['action']]
+        if row['action']=='rules_changed':
+            row['changes']=[{'label':RULE_LABELS[k],'before':v,'after':row['details']['after'][k]} for k,v in sorted(row['details']['before'].items()) if v!=row['details']['after'][k]]
     return rows,pager
 
 @transaction.atomic

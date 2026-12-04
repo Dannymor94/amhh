@@ -12,14 +12,19 @@ from .auth_throttle import guarded_attempt
 from .services import Rejected
 from .views import actor_id,denied
 
+SECTION_LABELS={'profile':'Профиль','listings':'Объявления','applications':'Отклики','messages':'Отправленные сообщения','reviews':'Отзывы','confirmations':'Подтверждения','terms':'Предложения условий','approvals':'Согласования','initiatives':'Инициативы','votes':'Голоса','groups':'Мои учебные группы','interests':'Участие в группах','gratitude':'Благодарности','support':'Мои обращения','notifications':'Уведомления','subscriptions':'Подписки','recurrences':'Повторные потребности','requests':'Запросы на удаление'}
+
 class ExportForm(forms.Form):
-    section=forms.ChoiceField(choices=[('account','Аккаунт'),*((key,key) for key in p.SECTIONS)],label='Раздел')
+    def __init__(self,*args,**kwargs):
+        kwargs.setdefault('auto_id','id_export_%s')
+        super().__init__(*args,**kwargs)
+    section=forms.ChoiceField(choices=[('account','Аккаунт'),*((key,SECTION_LABELS[key]) for key in p.SECTIONS)],label='Раздел')
     after=forms.IntegerField(min_value=0,max_value=9223372036854775807,initial=0,label='Курсор продолжения (0 для начала)')
     password=forms.CharField(strip=False,widget=forms.PasswordInput,label='Текущий пароль')
 
 class RequestForm(forms.Form):
-    action=forms.ChoiceField(choices=[('request','Подать запрос'),('cancel','Отменить запрос')])
-    request_id=forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
+    action=forms.ChoiceField(choices=[('request','Подать запрос'),('cancel','Отменить запрос')],label='Действие')
+    request_id=forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807,label='Номер запроса (только для отмены)')
     password=forms.CharField(strip=False,widget=forms.PasswordInput,label='Текущий пароль')
 
 def user_id(request):

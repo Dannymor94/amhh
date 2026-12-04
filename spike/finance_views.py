@@ -13,7 +13,7 @@ from .views import actor_id,denied
 
 LABELS={'opening_kopecks':'Резерв на начало месяца, ₽','donations_kopecks':'Пожертвования за месяц, ₽','expenses_kopecks':'Расходы за месяц, ₽','monthly_cost_kopecks':'Ожидаемые расходы за один месяц, ₽ (0 — неизвестно)'}
 class FinanceForm(forms.Form):
-    period=forms.DateField(widget=forms.DateInput(attrs={'type':'date'}),label='Первый день отчётного месяца')
+    period=forms.DateField(widget=forms.DateInput(format='%Y-%m-%d',attrs={'type':'date'}),label='Первый день отчётного месяца')
     revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)

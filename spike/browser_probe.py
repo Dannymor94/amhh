@@ -148,13 +148,13 @@ class DemoScreenProbe(LiveServerTestCase):
         listing=Listing.objects.filter(kind='work').first().pk
         agreement=Agreement.objects.get().pk
         plan=[
-            (None,['/login/','/signup/']),
+            (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
-                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/']),
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/']),
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/']),
             ('demo_rep',['/membership/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/']),
-            ('demo_pending',['/membership/status/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/']),
+            ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0
         with sync_playwright() as pw:

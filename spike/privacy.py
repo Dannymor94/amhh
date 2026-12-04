@@ -52,9 +52,10 @@ def export_section(user_id,section,after):
     rows=list(model.objects.filter(**{owner:member.pk},pk__gt=after).order_by('pk').values(*fields)[:PAGE_SIZE+1])
     more=len(rows)>PAGE_SIZE
     rows=rows[:PAGE_SIZE]
-    if section=='profile':
+    if section in {'profile','listings'}:
+        relation='profile__pk' if section=='profile' else 'listing__pk'
         for row in rows:
-            row['skills']=list(m.Skill.objects.filter(profile__pk=row['id']).order_by('name').values_list('name',flat=True)[:20])
+            row['skills']=list(m.Skill.objects.filter(**{relation:row['id']}).order_by('name').values_list('name',flat=True)[:20])
     return {'section':section,'rows':rows,'next_after':rows[-1]['id'] if more else None}
 
 @transaction.atomic
