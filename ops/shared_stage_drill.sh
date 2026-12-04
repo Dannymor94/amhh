@@ -99,6 +99,25 @@ assert p.stat().st_mode & 0o777==0o600
 with p.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==info['sha256']
 PY
 backup=$(find "$work/backups" -name '*.dump' -type f)
+# Simulate a transfer into a separately owned/private destination directory.
+# No external destination, remote credentials or network transfer in CI.
+mkdir -m 700 "$work/receiver"
+backup_name=$(basename "$backup")
+backup_sha=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$work/backup.json")
+cp "$backup" "$work/receiver/$backup_name"
+chmod 600 "$work/receiver/$backup_name"
+python -m ops.backup_verify "$work/receiver/$backup_name" "$backup_sha" > "$work/receipt.json"
+python - "$work" <<'PY'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+a=json.loads((p/'backup.json').read_text())
+b=json.loads((p/'receipt.json').read_text())
+assert b==dict(a,catalog_verified=True)
+PY
+# Restore from the verified destination copy, never from the source database.
+backup="$work/receiver/$backup_name"
+echo 'BACKUP_TRANSFER_VERIFY_PASS local_simulation=1 full_sha256=1 catalog=1'
 pg createdb -U amhh amhh_stage_restore
 pg pg_restore -U amhh --exit-on-error --single-transaction --no-owner --no-acl -d amhh_stage_restore < "$backup"
 [[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c 'SELECT count(*) FROM spike_member')" == 11 ]]
