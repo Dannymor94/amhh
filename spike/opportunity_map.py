@@ -27,7 +27,7 @@ def band_floor(n):
 
 def free_listings(now):
     taken=Application.objects.filter(listing_id=OuterRef('pk'),accepted=True).order_by().values('listing_id').annotate(n=Count('pk')).values('n')
-    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now,intent__in=INTENTS).annotate(
+    return Listing.objects.filter(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=now,intent__in=INTENTS).annotate(
         free=F('capacity')-Coalesce(Subquery(taken,output_field=IntegerField()),Value(0))
     ).filter(free__gt=0)
 
@@ -56,7 +56,7 @@ def refresh_market_snapshot(now):
         row[side]={'participants':band(cell['owners']),'publications':band(cell['publications']),'slots':band(cell['slots'])}
         if key[0]=='learning' and key[2]=='course' and side=='demand' and band_floor(cell['owners'])>=threshold:
             row['group_candidate']=True
-    profiles=Profile.objects.filter(member__active=True,discoverable=True,open_until__gt=now,skills__isnull=False).values('skills__name').annotate(
+    profiles=Profile.objects.filter(member__active=True,discoverable=True,moderation_hidden=False,open_until__gt=now,skills__isnull=False).values('skills__name').annotate(
         owners=Count('member_id',distinct=True)
     ).filter(owners__gte=MIN_CELL).order_by('skills__name')[:MAX_ROWS]
     MarketSnapshot.objects.update_or_create(pk=1,defaults={'as_of':day,'markets':list(cells.values())[:MAX_ROWS],

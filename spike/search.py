@@ -37,7 +37,7 @@ def fts(terms):
     return query
 
 def listings(now=None):
-    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now or timezone.now(),kind__in=DOMAINS)
+    return Listing.objects.filter(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=now or timezone.now(),kind__in=DOMAINS)
 
 def available_listings(now=None):
     return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
@@ -54,7 +54,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
     if side!='all': qs=qs.filter(intent__in=[key for key,v in INTENTS.items() if v[1]==side])
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
-    profiles = Profile.objects.filter(member__active=True,discoverable=True)
+    profiles = Profile.objects.filter(member__active=True,discoverable=True,moderation_hidden=False)
     now=timezone.now()
     if kind=='open': profiles=profiles.filter(open_until__gt=now)
     profiles=profiles.annotate(is_open=Case(When(open_until__gt=now,then=Value(True)),default=Value(False),output_field=BooleanField()))
@@ -83,7 +83,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status').first()
+    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden').first()
     if row is None:
         raise Rejected('not found')
     owner=row.pop('owner_id')

@@ -48,7 +48,7 @@ def apply(listing_id, actor, body='',expected_content_revision=None):
     owner = Listing.objects.values_list('owner_id', flat=True).get(pk=listing_id)
     lock_members(actor, owner)
     listing = Listing.objects.select_for_update().get(pk=listing_id)
-    if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.status != 'active' or listing.expires_at <= timezone.now():
+    if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.moderation_hidden or listing.status != 'active' or listing.expires_at <= timezone.now():
         raise Rejected('listing not eligible')
     if expected_content_revision is not None and (type(expected_content_revision) is not int or expected_content_revision!=listing.content_revision):
         raise Rejected('stale listing content')
@@ -76,7 +76,7 @@ def accept(application_id, actor):
         raise Rejected('not authorized')
     if app.accepted: return Agreement.objects.get(application=app)
     if app.status!='pending' or app.listing_content_revision!=listing.content_revision: raise Rejected('reply is not pending or needs reconfirmation')
-    if listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
+    if listing.moderation_hidden or listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
         raise Rejected('capacity or lifecycle')
     _,_,owner_role,applicant_role=contract(listing.kind,listing.intent)
     # Both members are locked in ascending order, serializing opposite acceptances.
@@ -255,7 +255,7 @@ def reconfirm_application(listing_id,actor,expected_content_revision):
     seed=Listing.objects.filter(pk=listing_id).values_list('owner_id',flat=True).first()
     if seed is None: raise Rejected('not found')
     lock_members(actor,seed)
-    listing=Listing.objects.select_for_update().filter(pk=listing_id,owner_id=seed,status='active',expires_at__gt=timezone.now()).first()
+    listing=Listing.objects.select_for_update().filter(pk=listing_id,owner_id=seed,moderation_hidden=False,status='active',expires_at__gt=timezone.now()).first()
     if listing is None or type(expected_content_revision) is not int or listing.content_revision!=expected_content_revision:
         raise Rejected('stale or unavailable')
     app=Application.objects.select_for_update().filter(listing=listing,member_id=actor,status='pending').first()

@@ -172,7 +172,7 @@ def tickets_page(actor,page=1):
     member=lock_members(actor)[actor]
     q=Q(author_id=actor)
     if member.role=='central_admin': q|=Q(assignee_id=actor)
-    qs=SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason')
+    qs=SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason','contentreport__id','contentreport__decision')
     rows,pager=page_rows(qs,50,page)
     for r in rows:
         assignee=r.pop('assignee_id')
@@ -188,7 +188,7 @@ def tickets_for(actor):
 def close_ticket(actor,pk):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category__in=['dispute','appeal']).update(status='closed')
+    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category__in=['dispute','appeal','content_report']).update(status='closed')
     if not n: raise Rejected('not authorized or closed')
     from .admin_actions import append
     append(actor,'ticket_closed',pk)

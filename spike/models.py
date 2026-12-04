@@ -13,6 +13,7 @@ class Member(models.Model):
         constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
 class Listing(models.Model):
+    moderation_hidden=models.BooleanField(default=False)
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
     kind = models.CharField(max_length=16, default='freelance')
     intent = models.CharField(max_length=24,default='')
@@ -121,6 +122,7 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    moderation_hidden=models.BooleanField(default=False)
     revision = models.PositiveBigIntegerField(default=1)
     member = models.OneToOneField(Member, on_delete=models.PROTECT)
     headline = models.CharField(max_length=120)
@@ -381,4 +383,20 @@ class ContactRequest(models.Model):
             models.CheckConstraint(condition=~models.Q(sender=models.F('recipient')),name='contact_not_self'),
             models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','declined','withdrawn']),name='contact_valid_state'),
             models.UniqueConstraint(fields=('sender','recipient'),name='one_contact_per_direction'),
+        ]
+
+
+class ContentReport(models.Model):
+    ticket=models.OneToOneField(SupportTicket,on_delete=models.PROTECT)
+    listing=models.ForeignKey(Listing,on_delete=models.PROTECT,null=True,blank=True)
+    profile=models.ForeignKey(Profile,on_delete=models.PROTECT,null=True,blank=True)
+    decision=models.CharField(max_length=16,blank=True,default='')
+    reason=models.TextField(blank=True,default='')
+    decided_at=models.DateTimeField(null=True,blank=True)
+    restored_at=models.DateTimeField(null=True,blank=True)
+    restore_reason=models.TextField(blank=True,default='')
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=models.Q(listing__isnull=False,profile__isnull=True)|models.Q(listing__isnull=True,profile__isnull=False),name='content_report_one_target'),
+            models.CheckConstraint(condition=models.Q(decision__in=['','hide','keep']),name='content_report_valid_decision'),
         ]

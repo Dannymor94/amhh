@@ -15,7 +15,7 @@ def clean(value,required=True):
 @transaction.atomic
 def profile_detail(actor,pk):
     lock_members(actor)
-    p=Profile.objects.filter(pk=pk,member__active=True).filter(Q(member_id=actor)|Q(discoverable=True)).first()
+    p=Profile.objects.filter(pk=pk,member__active=True).filter(Q(member_id=actor)|Q(discoverable=True,moderation_hidden=False)).first()
     if not p: raise Rejected('not found')
     can_request=p.member_id!=actor and p.contact_opt_in and not ContactRequest.objects.filter(sender_id=actor,recipient_id=p.member_id).exists()
     return {'person':p,'skills':list(p.skills.order_by('name').values_list('name',flat=True)[:20]),'can_request':can_request,'own':p.member_id==actor}
@@ -25,7 +25,7 @@ def send_request(actor,pk,body):
     target=Profile.objects.filter(pk=pk).values_list('member_id',flat=True).first()
     if target is None or target==actor: raise Rejected('not found')
     lock_members(actor,target)
-    p=Profile.objects.filter(pk=pk,member_id=target,discoverable=True,contact_opt_in=True).first()
+    p=Profile.objects.filter(pk=pk,member_id=target,discoverable=True,moderation_hidden=False,contact_opt_in=True).first()
     if not p: raise Rejected('not available')
     body=clean(body)
     prior=ContactRequest.objects.filter(sender_id=actor,recipient_id=target).first()
@@ -49,7 +49,7 @@ def decide(actor,pk,action,reply=''):
     reply=clean(reply,required=False) if action=='accept' else ''
     if item.status==status and item.reply==reply: return item
     if item.status!='pending': raise Rejected('already decided')
-    if action=='accept' and (not all(m.active for m in members.values()) or not Profile.objects.filter(member_id=actor,discoverable=True,contact_opt_in=True).exists()): raise Rejected('contact disabled')
+    if action=='accept' and (not all(m.active for m in members.values()) or not Profile.objects.filter(member_id=actor,discoverable=True,moderation_hidden=False,contact_opt_in=True).exists()): raise Rejected('contact disabled')
     item.status=status
     item.reply=reply
     item.save(update_fields=['status','reply','updated_at'])

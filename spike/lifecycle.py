@@ -15,7 +15,7 @@ def transition(actor,pk,expected_revision,action):
     now=timezone.now()
     if action=='archive' and row.status=='active':
         row.status='archived'
-    elif action=='renew' and row.status in {'active','archived'}:
+    elif action=='renew' and row.status in {'active','archived'} and not row.moderation_hidden:
         if Application.objects.filter(listing=row,accepted=True).count()>=row.capacity:
             raise Rejected('capacity exhausted')
         require_publication_room(actor,now,exclude_listing=row.pk)
@@ -31,7 +31,7 @@ def transition(actor,pk,expected_revision,action):
     return row
 
 def due(now,days):
-    return Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now,
+    return Listing.objects.filter(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=now,
         expires_at__lte=now+timedelta(days=days)).filter(
         Q(reminded_revision__isnull=True)|~Q(reminded_revision=F('revision')))
 

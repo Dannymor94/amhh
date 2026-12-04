@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -44,6 +44,8 @@ urlpatterns = [
     path('profiles/<int:pk>/',contact_views.profile,name='profile_detail'),
     path('contacts/',contact_views.contacts,name='contacts'),
     path('contacts/<int:pk>/action/',contact_views.action,name='contact_action'),
+    path('reports/<str:kind>/<int:pk>/',moderation_views.submit,name='content_report'),
+    path('operations/content/<int:pk>/',moderation_views.review,name='content_review'),
     path('listings/new/',account_views.listing_new,name='listing_new'),
     path('listings/<int:pk>/edit/',account_views.listing_edit,name='listing_edit'),
     path('applications/<int:pk>/decision/',account_views.application_decision,name='application_decision'),
