@@ -37,10 +37,12 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
             # A DB outage may also prevent recording failure; let the command fail.
             fail(pk, token, clock(), clock=clock)
             errors += 1
+    from .appeals import escalate_due
+    escalated=escalate_due(now,limit=limit)
     from .community import route_tickets
     routed = route_tickets(limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
-    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
+    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
 
 def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()

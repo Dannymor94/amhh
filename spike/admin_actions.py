@@ -19,6 +19,7 @@ LABELS={
     'initiative_review_granted':'Делегирована приёмка инициативы',
     'initiative_review_revoked':'Отозвано полномочие приёмки',
     'initiative_result_reviewed':'Зафиксирована независимая приёмка',
+    'appeal_reviewed':'Апелляция рассмотрена',
 }
 RULE_KEYS={'group_min','ticket_capacity','initiative_daily','ticket_daily','listing_days','reminder_days'}
 

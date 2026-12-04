@@ -180,6 +180,7 @@ class Gratitude(models.Model):
         constraints = [models.UniqueConstraint(fields=('agreement','member'), name='one_gratitude')]
 
 class SupportTicket(models.Model):
+    escalated_at = models.DateTimeField(null=True,blank=True)
     author = models.ForeignKey('member', on_delete=models.PROTECT)
     assignee = models.ForeignKey('member', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
     conflict_member = models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
@@ -338,3 +339,14 @@ class InitiativeAcceptance(models.Model):
     created_at=models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(decision__in=['accepted','changes_requested']),name='valid_initiative_acceptance')]
+
+
+class TicketAppeal(models.Model):
+    source=models.OneToOneField(SupportTicket,on_delete=models.PROTECT,related_name='submitted_appeal')
+    ticket=models.OneToOneField(SupportTicket,on_delete=models.PROTECT,related_name='appeal_case')
+    decision=models.CharField(max_length=20,blank=True,default='')
+    reason=models.TextField(blank=True,default='')
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True)
+    resolved_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(decision__in=['','upheld','review_needed']),name='valid_appeal_decision')]

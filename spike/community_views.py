@@ -46,6 +46,13 @@ def action(request,kind,pk):
     actor=actor_id(request)
     if actor is None: return denied()
     functions={'vote':c.vote,'unvote':c.withdraw_vote,'leave':c.leave_group,'publish':c.publish_task,'interest':c.interest,'start':c.start_group,'thank':c.thank,'close':c.close_ticket}
+    if kind in {'appeal','review_appeal'}:
+        from .appeals import submit,resolve as resolve_appeal
+        try:
+            if kind=='appeal': submit(actor,pk,request.POST.get('reason'))
+            else: resolve_appeal(actor,pk,request.POST.get('decision'),request.POST.get('reason'))
+        except Rejected: return denied()
+        return redirect('support')
     if kind=='resolve':
         from .disputes import resolve
         try: resolve(actor,pk,request.POST.get('decision'),request.POST.get('reason'))
@@ -71,6 +78,6 @@ def support(request):
             try: c.report(actor,**form.cleaned_data)
             except c.RateLimited: form.add_error(None,'Дневной лимит обращений исчерпан. Новое обращение не создано.')
             else: return redirect('support')
-        rows=c.tickets_for(actor)
+        rows,pager=c.tickets_page(actor,request.GET.get('page',1))
     except Rejected: return denied()
-    return render(request,'spike/support.html',{'form':form,'rows':rows,'can_route':request.user.member.role=='central_admin'})
+    return render(request,'spike/support.html',{'form':form,'rows':rows,'pager':pager,'can_route':request.user.member.role=='central_admin'})
