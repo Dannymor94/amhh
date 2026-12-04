@@ -65,7 +65,7 @@ def apply(listing_id, actor, body='',expected_content_revision=None):
     return app
 
 @transaction.atomic
-def accept(application_id, actor):
+def accept(application_id, actor, expected_content_revision=None):
     candidate = Application.objects.values('listing_id','member_id','listing__owner_id').get(pk=application_id)
     if candidate['listing__owner_id'] != actor:
         raise Rejected('not authorized')
@@ -74,6 +74,8 @@ def accept(application_id, actor):
     app = Application.objects.select_for_update().get(pk=application_id)
     if listing.owner_id != actor or app.listing_id != listing.pk or app.member_id != candidate['member_id'] or listing.kind not in DOMAINS:
         raise Rejected('not authorized')
+    if expected_content_revision is not None and (type(expected_content_revision) is not int or expected_content_revision!=listing.content_revision):
+        raise Rejected('stale acceptance form')
     if app.accepted: return Agreement.objects.get(application=app)
     if app.status!='pending' or app.listing_content_revision!=listing.content_revision: raise Rejected('reply is not pending or needs reconfirmation')
     if listing.moderation_hidden or listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:

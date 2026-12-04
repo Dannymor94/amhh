@@ -48,8 +48,11 @@ def target(row,locked=False):
 
 @transaction.atomic
 def inspect(actor,pk):
-    member=lock_members(actor)[actor]
     row=seed(pk)
+    ids={actor,row['ticket__author_id'],row['ticket__conflict_member_id']}
+    members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
+    if set(members)!=ids or not members[actor].active: raise Rejected('not authorized')
+    member=members[actor]
     ticket=SupportTicket.objects.filter(pk=row['ticket_id']).first()
     if member.role!='central_admin' or ticket.assignee_id!=actor or actor in {ticket.author_id,ticket.conflict_member_id}: raise Rejected('not authorized')
     item=ContentReport.objects.get(pk=pk)
@@ -91,6 +94,8 @@ def decide(actor,pk,action,expected_revision,reason):
         obj.revision+=1
         obj.save(update_fields=['moderation_hidden','revision'])
         suppress_snapshot(markets=kind=='listing',profiles=kind=='profile')
+        if members[ticket.conflict_member_id].active:
+            notify(ticket.conflict_member_id,kind+'_moderation',obj.pk,f'content:{item.pk}:{action}')
     from .admin_actions import append
     append(actor,{'hide':'content_hidden','keep':'content_kept','restore':'content_restored'}[action],item.pk)
     return item

@@ -59,7 +59,10 @@ def workspace_page(request):
 def application_accept(request,pk):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: accept(pk,actor)
+    try:
+        raw=request.POST.get('content_revision','0')
+        if not raw.isascii() or not raw.isdecimal() or len(raw)>19: return denied()
+        accept(pk,actor,int(raw))
     except (Rejected,Application.DoesNotExist): return denied()
     return redirect('workspace')
 

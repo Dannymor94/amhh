@@ -16,7 +16,7 @@ def operations_summary(actor):
     available=free_listings(now)
     return {
         'active_members':Member.objects.filter(active=True).count(),
-        'active_listings':Listing.objects.filter(owner__active=True,status='active',expires_at__gt=now).count(),
+        'active_listings':Listing.objects.filter(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=now).count(),
         'active_agreements':Agreement.objects.filter(status__in=['active','amending']).count(),
         'completed_agreements':Agreement.objects.filter(status='completed').count(),
         'disputed_agreements':Agreement.objects.filter(status='disputed').count(),

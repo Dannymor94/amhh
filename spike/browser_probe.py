@@ -163,13 +163,28 @@ class DemoScreenProbe(LiveServerTestCase):
         SupportTicket.objects.update(created_at=timezone.now()-timedelta(hours=25))
         escalate_due(timezone.now())
         review_url=f'/community/initiative/{initiative.pk}/review/'
+        from .models import Profile
+        from .moderation import report
+        from .contacts import send_request
+        from .community import route_tickets
+        specialist=Member.objects.get(user__username='demo_specialist')
+        person=Profile.objects.get(member=teacher)
+        person.contact_opt_in=True;person.save(update_fields=['contact_opt_in'])
+        send_request(specialist.pk,person.pk,'Synthetic introduction')
+        case=report(specialist.pk,'listing',listing,'Synthetic content review')
+        admin.support_until=timezone.now()+timedelta(hours=1);admin.save(update_fields=['support_until'])
+        route_tickets()
+        case.ticket.refresh_from_db()
+        self.assertEqual(case.ticket.assignee_id,admin.pk)
+        review_content_url=f'/operations/content/{case.pk}/'
+        profile_url=f'/profiles/{person.pk}/'
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
-                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url]),
-            ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url]),
-            ('demo_rep',['/membership/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url]),
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url,profile_url,'/contacts/']),
+            ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url,f'/listings/{listing}/edit/']),
+            ('demo_rep',['/membership/','/membership/managed/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/']),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0
