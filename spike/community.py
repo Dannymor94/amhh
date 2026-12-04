@@ -100,7 +100,7 @@ def community_page(actor):
     initiatives=list(Initiative.objects.filter(author__active=True).annotate(
         votes=Count('initiativevote',filter=Q(initiativevote__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot','initiativeacceptance__decision')[:50])
-    groups=list(LearningGroup.objects.filter(organizer__active=True).annotate(
+    groups=list(LearningGroup.objects.filter(organizer__active=True).exclude(status='cancelled',capacity__gt=0).annotate(
         count=Count('groupinterest',filter=Q(groupinterest__member__active=True,groupinterest__state__in=['interested','enrolled','attendance_offered','completed','attendance_declined']),distinct=True)
     ).order_by('-pk').values('id','title','description','status','organizer_id','count','capacity','start_on','end_on','topic')[:50])
     minimum=rules().group_min

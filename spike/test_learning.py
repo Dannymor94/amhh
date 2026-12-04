@@ -71,6 +71,7 @@ class LearningTests(TransactionTestCase):
         self.assertContains(self.client.get('/learning/groups/?mode=mine'),'Synthetic course')
         self.act(self.owner,'cancel')
         self.assertNotContains(self.client.get('/learning/groups/'),'Synthetic course')
+        self.assertNotContains(self.client.get('/community/'),'Synthetic course')
         self.assertContains(self.client.get('/learning/groups/?mode=mine'),'Synthetic course')
         self.assertEqual(Notification.objects.filter(member=self.a,kind='group_cancelled').count(),1)
         self.client.force_login(self.d.user)
@@ -88,3 +89,32 @@ class LearningTests(TransactionTestCase):
         self.assertEqual(self.client.get('/learning/groups/new/?topic=unknown').status_code,404)
         suppress_snapshot(markets=True)
         self.assertEqual(self.client.get('/learning/groups/new/?topic=synthetic-learning-topic').status_code,404)
+
+    def test_concurrent_last_seat_has_one_winner_and_fifo_retry(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import close_old_connections,connections
+        self.act(self.a,'join')
+        self.g.refresh_from_db()
+        revision=self.g.revision
+        group_id=self.g.pk
+        gate=Barrier(2)
+        def join(member_id):
+            close_old_connections()
+            try:
+                gate.wait(timeout=10)
+                try:
+                    change(member_id,group_id,revision,'join')
+                    return True
+                except Rejected:
+                    return False
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(join,[self.b.pk,self.c.pk]))
+        self.assertEqual(outcomes.count(True),1)
+        self.assertEqual(GroupInterest.objects.filter(group=self.g,state='enrolled').count(),2)
+        loser=self.c if outcomes[0] else self.b
+        self.act(loser,'join')
+        self.assertEqual(self.state(loser),'waitlisted')
+        self.assertEqual(GroupInterest.objects.filter(group=self.g,state='enrolled').count(),2)
