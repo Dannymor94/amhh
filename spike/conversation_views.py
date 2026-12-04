@@ -22,7 +22,7 @@ class ReviewForm(forms.Form):
     body=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Отзыв')
 
 def page(request,pk,actor,message_form=None,review_form=None):
-    try: data=thread(pk,actor)
+    try: data=thread(pk,actor,request.GET.get('page',1) if request.method=='GET' else 1)
     except Rejected: return denied()
     return render(request,'spike/thread.html',{**data,
         'message_form':message_form if message_form is not None else MessageForm(initial={'nonce':uuid.uuid4()}),

@@ -7,6 +7,7 @@ from .domains import DOMAINS
 from .market_contract import INTENTS,LABELS,contract
 from .models import Listing, Profile, Application, Skill, Agreement
 from .services import lock_members, Rejected
+from .paging import page_rows
 
 SYNONYM_GROUPS = (
     ('программист','разработчик'),
@@ -42,7 +43,7 @@ def available_listings(now=None):
     return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
 
 @transaction.atomic
-def discover(actor,q='',kind='all',side='all',fmt='all'):
+def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_page=1):
     lock_members(actor)
     if len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}:
         raise ValueError('invalid search')
@@ -68,14 +69,15 @@ def discover(actor,q='',kind='all',side='all',fmt='all'):
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
-    rows=[] if kind in {'people','open'} else list(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text')[:LIMIT])
+    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text'),LIMIT,listing_page)
+    people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open'),LIMIT,profile_page)
     decorate(rows)
     for row in rows:
         row['intent_label']=LABELS[row['intent']]
         row['free']=row['capacity']-row['reserved']
     return {
         'listings':rows,
-        'profiles':[] if kind in DOMAINS else list(profiles.order_by('-id').values('id','headline','summary','is_open')[:LIMIT]),
+        'profiles':people,'listing_pager':listing_pager,'profile_pager':profile_pager,
     }
 
 @transaction.atomic

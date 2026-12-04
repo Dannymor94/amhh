@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 from .models import Notification
 from .services import lock_members, Rejected
+from .paging import page_rows
 
 LABELS={'market_match':'Новое совпадение по подписке','market_repeat':'Проверьте повторяющуюся потребность','application_rejected':'Отклик отклонён','application_withdrawn':'Отклик отозван','application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено','listing_due':'Подтвердите актуальность объявления','dispute_open':'Открыт спор','dispute_resolved':'Модератор рассмотрел спор'}
 
@@ -11,11 +12,14 @@ def notify(member,kind,object_id,key):
     return Notification.objects.get_or_create(member_id=member,key=key,defaults={'kind':kind,'object_id':object_id})[0]
 
 @transaction.atomic
-def inbox(actor):
+def inbox_page(actor,page=1):
     lock_members(actor)
-    rows=list(Notification.objects.filter(member_id=actor).order_by('-pk').values('id','kind','object_id','read_at')[:50])
+    rows,pager=page_rows(Notification.objects.filter(member_id=actor).order_by('-pk').values('id','kind','object_id','read_at'),50,page)
     for item in rows: item['label']=LABELS[item['kind']]
-    return rows
+    return {'rows':rows,'pager':pager}
+
+def inbox(actor):
+    return inbox_page(actor)['rows']
 
 @transaction.atomic
 def mark_read(actor,pk):

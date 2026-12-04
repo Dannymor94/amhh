@@ -5,6 +5,7 @@ from django.db.models import Q
 from .models import Agreement, Message, Review, Gratitude, Confirmation, TermsRevision, TermsApproval
 from .market_contract import evidence_for_agreement
 from .services import lock_members, Rejected
+from .paging import page_rows
 
 def parties(row):
     return {row.application.member_id,row.application.listing.owner_id}
@@ -21,9 +22,9 @@ def scope(pk,actor,write=False):
     return row
 
 @transaction.atomic
-def thread(pk,actor):
+def thread(pk,actor,page=1):
     row=scope(pk,actor)
-    messages=list(Message.objects.filter(agreement=row).order_by('-pk').values('sender_id','body','created_at')[:100])
+    messages,pager=page_rows(Message.objects.filter(agreement=row).order_by('-pk').values('sender_id','body','created_at'),100,page)
     reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body'))
     reviewed=any(r['author_id']==actor for r in reviews)
     both=parties(row)<=set(r['author_id'] for r in reviews)
@@ -32,7 +33,7 @@ def thread(pk,actor):
     approved=bool(pending and TermsApproval.objects.filter(proposal=pending,member_id=actor).exists())
     return {'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
             'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
-            'messages':list(reversed(messages)),'actor':actor,'reviewed':reviewed,
+            'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
             'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}
 
