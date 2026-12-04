@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q,Exists,OuterRef,Count,F
 from django.utils import timezone
 from .models import Profile, Skill, Listing, Application, Agreement
-from .services import lock_members, Rejected
+from .services import lock_members, Rejected,require_publication_room
 from .domains import DOMAINS
 from .market_contract import LEGACY,INTENTS,FORMATS,LABELS as INTENT_LABELS,contract
 from .rules import rules
@@ -109,10 +109,10 @@ def publish(actor,data):
             if existing.publish_digest!=digest: raise Rejected('publication nonce conflict')
             return existing
     # Guard accidental or abusive mass publication; existing records are not deleted.
-    if Listing.objects.filter(owner_id=actor,status='active',expires_at__gt=timezone.now()).count()>=100:
-        raise Rejected('active publication limit')
+    now=timezone.now()
+    require_publication_room(actor,now)
     item=Listing.objects.create(owner_id=actor,**payload,publish_nonce=nonce,publish_digest=digest if nonce else '',
-        expires_at=timezone.now()+timedelta(days=rules().listing_days))
+        expires_at=now+timedelta(days=rules().listing_days))
     item.skills.set([Skill.objects.get_or_create(name=x)[0] for x in skills])
     return item
 

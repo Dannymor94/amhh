@@ -4,7 +4,7 @@ from django.db import transaction, connection
 from django.db.models import Count, Q
 from django.utils import timezone
 from .models import Initiative, InitiativeVote, LearningGroup, GroupInterest, Gratitude, SupportTicket, Member, Listing, Agreement, InitiativeDecision
-from .services import lock_members, Rejected
+from .services import lock_members, Rejected,require_publication_room
 from .conversations import scope
 
 from .rules import rules
@@ -42,8 +42,10 @@ def publish_task(actor,pk,reason=None):
     reason=text_value(reason,2000)
     votes=InitiativeVote.objects.filter(initiative=item,member__active=True).count()
     # Explicit human decision; votes never execute code or automatically publish tasks.
+    now=timezone.now()
+    require_publication_room(actor,now)
     listing=Listing.objects.create(owner_id=actor,kind='freelance',title=item.title,
-        description=item.description,capacity=1,expires_at=timezone.now()+timedelta(days=rules().listing_days))
+        description=item.description,capacity=1,expires_at=now+timedelta(days=rules().listing_days))
     item.listing=listing
     item.status='published'
     item.save(update_fields=['listing','status'])

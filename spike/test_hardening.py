@@ -74,3 +74,21 @@ class MarketHardeningTests(TransactionTestCase):
         self.assertEqual(skill_map(self.a.pk)['rows'],[])
         run_tick(clock=lambda:now)
         self.assertFalse(health(now)['attention'])
+
+    def test_publication_limit_cannot_be_bypassed_by_renew_or_initiative(self):
+        from unittest.mock import patch
+        from .lifecycle import transition
+        from .community import propose,publish_task
+        self.a.role='central_admin';self.a.save(update_fields=['role'])
+        old=publish(self.a.pk,self.data())
+        transition(self.a.pk,old.pk,0,'archive')
+        active=publish(self.a.pk,self.data(title='Current'))
+        initiative=propose(self.b.pk,'Synthetic development task','Details')
+        with patch('spike.services.MAX_ACTIVE_LISTINGS',1):
+            with self.assertRaises(Rejected): publish(self.a.pk,self.data(title='Third'))
+            with self.assertRaises(Rejected): transition(self.a.pk,old.pk,1,'renew')
+            with self.assertRaises(Rejected): publish_task(self.a.pk,initiative.pk,'Reason')
+            self.assertEqual(transition(self.a.pk,active.pk,0,'renew').status,'active')
+            transition(self.a.pk,active.pk,1,'archive')
+            self.assertEqual(publish_task(self.a.pk,initiative.pk,'Reason').owner_id,self.a.pk)
+        self.assertEqual(Listing.objects.filter(owner=self.a,status='active').count(),1)

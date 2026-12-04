@@ -8,6 +8,15 @@ from .market_contract import contract,evidence_for_agreement
 
 class Rejected(Exception): pass
 
+MAX_ACTIVE_LISTINGS=100
+
+def require_publication_room(actor,now,exclude_listing=None):
+    # Call only while holding the actor's membership lock. Count all active
+    # unexpired publications, even if filled, to bound the market footprint.
+    rows=Listing.objects.filter(owner_id=actor,status='active',expires_at__gt=now)
+    if exclude_listing is not None: rows=rows.exclude(pk=exclude_listing)
+    if rows.count()>=MAX_ACTIVE_LISTINGS: raise Rejected('active publication limit')
+
 def lock_members(*ids):
     # All guarded operations acquire membership locks in ascending order,
     # before listing/agreement locks. IDs come from trusted actor context.

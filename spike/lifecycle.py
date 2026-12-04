@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from .models import Listing,Application
-from .services import lock_members,Rejected
+from .services import lock_members,Rejected,require_publication_room
 from .rules import rules
 from django.db.models import F,Q
 
@@ -18,6 +18,7 @@ def transition(actor,pk,expected_revision,action):
     elif action=='renew' and row.status in {'active','archived'}:
         if Application.objects.filter(listing=row,accepted=True).count()>=row.capacity:
             raise Rejected('capacity exhausted')
+        require_publication_room(actor,now,exclude_listing=row.pk)
         row.status='active'
         row.expires_at=now+timedelta(days=rules().listing_days)
     else:
