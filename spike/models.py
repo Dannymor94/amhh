@@ -471,3 +471,20 @@ class CancellationProposal(models.Model):
             models.UniqueConstraint(fields=('agreement',),condition=models.Q(status='pending'),name='one_pending_cancellation'),
             models.UniqueConstraint(fields=('agreement','revision'),name='one_cancellation_revision'),
         ]
+
+
+class AgreementMilestone(models.Model):
+    agreement=models.ForeignKey(Agreement,on_delete=models.PROTECT)
+    proposed_by=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    responsible=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    title=models.CharField(max_length=160)
+    due_date=models.DateField(null=True,blank=True)
+    status=models.CharField(max_length=16,default='proposed')
+    revision=models.PositiveIntegerField(default=1)
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=models.Q(status__in=['proposed','planned','submitted','done','declined','withdrawn']),name='valid_milestone_status'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1),name='positive_milestone_revision'),
+        ]
