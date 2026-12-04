@@ -65,3 +65,34 @@ class MarketAutoTests(TransactionTestCase):
         tick=run_tick()
         self.assertEqual(tick['market_matches'],1)
         self.assertEqual(Notification.objects.get(kind='market_match').object_id,ok.pk)
+
+    def test_long_outage_match_budget_across_watches_and_eventual_delivery(self):
+        from unittest.mock import patch
+        from .models import Skill
+        from .market_auto import MATCH_MEMBER_LIMIT
+        # Many currently eligible distinct offers after an extended scheduler outage.
+        start=timezone.now()
+        watches=[subscribe(self.a.pk,'hire','python'),subscribe(self.a.pk,'hire','sql'),subscribe(self.c.pk,'hire','python')]
+        python=Skill.objects.get(name='python')
+        sql=Skill.objects.get(name='sql')
+        for n in range(35):
+            item=Listing.objects.create(owner=self.b,kind='work',intent='hire',title=f'Synthetic {n}',capacity=1,expires_at=start+timedelta(days=120))
+            item.skills.add(python,sql)
+        now=start+timedelta(days=60)
+        def advance(at):
+            with patch('django.utils.timezone.now',return_value=at):
+                for _ in range(4): scan_subscriptions(at)
+        advance(now)
+        def count(member): return Notification.objects.filter(member=member,kind='market_match').count()
+        self.assertEqual(count(self.a),MATCH_MEMBER_LIMIT)
+        self.assertEqual(count(self.c),MATCH_MEMBER_LIMIT)
+        advance(now+timedelta(minutes=1))
+        self.assertEqual(count(self.a),MATCH_MEMBER_LIMIT)
+        self.assertEqual(count(self.c),MATCH_MEMBER_LIMIT)
+        for minutes in (11,22,33,44): advance(now+timedelta(minutes=minutes))
+        self.assertEqual(count(self.a),35)
+        self.assertEqual(count(self.c),35)
+        self.assertEqual(Notification.objects.filter(kind='market_match').count(),70)
+        for member in (self.a,self.c):
+            keys=Notification.objects.filter(member=member,kind='market_match').values_list('object_id',flat=True)
+            self.assertEqual(len(set(keys)),35)

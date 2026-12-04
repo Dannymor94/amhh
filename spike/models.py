@@ -211,6 +211,7 @@ class Notification(models.Model):
     read_at = models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=('member','key'),name='one_notification_key')]
+        indexes = [models.Index(fields=('member','kind','created_at'),name='notif_member_kind_time')]
 
 class AutomationRules(models.Model):
     revision = models.PositiveIntegerField(default=0)

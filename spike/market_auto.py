@@ -12,6 +12,8 @@ from .notifications import notify
 MAX_WATCHES=20
 SCAN_BATCH=10
 MATCH_BATCH=10
+MATCH_WINDOW=timedelta(minutes=10)
+MATCH_MEMBER_LIMIT=10
 
 def clean_skill(value):
     if not isinstance(value,str): raise Rejected('invalid skill')
@@ -78,12 +80,21 @@ def scan_one(pk,actor,now):
     lock_members(actor)
     watch=MarketSubscription.objects.select_for_update(skip_locked=True).filter(pk=pk,member_id=actor,next_scan_at__lte=now).first()
     if watch is None: return 0
+    # Member lock serializes all this member's subscriptions, including other workers.
+    # A rolling window bounds new match notifications without dropping unseen matches.
+    recent=Notification.objects.filter(member_id=actor,kind='market_match',created_at__gt=now-MATCH_WINDOW)
+    timestamps=list(recent.order_by('-created_at').values_list('created_at',flat=True)[:MATCH_MEMBER_LIMIT])
+    remaining=MATCH_MEMBER_LIMIT-len(timestamps)
+    if not remaining:
+        watch.next_scan_at=max(now+timedelta(seconds=1),timestamps[-1]+MATCH_WINDOW)
+        watch.save(update_fields=['next_scan_at'])
+        return 0
     notified=Notification.objects.filter(member_id=actor,kind='market_match',object_id=OuterRef('pk'))
-    rows=list(watch_candidates(watch,now).annotate(already=Exists(notified)).filter(already=False).order_by('pk').values_list('pk',flat=True)[:MATCH_BATCH])
+    rows=list(watch_candidates(watch,now).annotate(already=Exists(notified)).filter(already=False).order_by('pk').values_list('pk',flat=True)[:min(MATCH_BATCH,remaining)])
     # Generic notifications contain no title/profile; the linked detail is reauthorized.
     for listing in rows:
         notify(actor,'market_match',listing,f'market:listing:{listing}')
-    watch.next_scan_at=now+timedelta(minutes=1 if len(rows)==MATCH_BATCH else 10)
+    watch.next_scan_at=now+timedelta(minutes=1 if len(rows)==min(MATCH_BATCH,remaining) else 10)
     watch.save(update_fields=['next_scan_at'])
     return len(rows)
 
