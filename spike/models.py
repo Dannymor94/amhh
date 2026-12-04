@@ -350,3 +350,9 @@ class TicketAppeal(models.Model):
     resolved_at=models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(decision__in=['','upheld','review_needed']),name='valid_appeal_decision')]
+
+
+class RequestBudgetBucket(models.Model):
+    bucket=models.PositiveIntegerField(primary_key=True)
+    window_started=models.DateTimeField()
+    used=models.PositiveSmallIntegerField(default=0)

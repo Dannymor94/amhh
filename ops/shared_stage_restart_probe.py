@@ -26,16 +26,18 @@ def main():
             return r.status,data
         finally:conn.close()
     procs=[]
-    def start(args):
-        p=subprocess.Popen([sys.executable,*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    def start(args,env=None):
+        p=subprocess.Popen([sys.executable,*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=env)
         procs.append(p);return p
     def stop(p):
         if p.poll() is None:
             p.terminate()
             try:p.wait(timeout=15)
             except subprocess.TimeoutExpired:p.kill();p.wait()
-    def web():
-        p=start(['-m','gunicorn','spike.shared_stage_wsgi:application','--bind','127.0.0.1:18081','--workers','2','--timeout','30'])
+    def web(release=False):
+        module='spike.release_candidate_wsgi' if release else 'spike.shared_stage_wsgi'
+        env=dict(os.environ,DJANGO_SETTINGS_MODULE='spike.release_candidate_settings',AMHH_RELEASE_CANDIDATE='synthetic-only') if release else None
+        p=start(['-m','gunicorn',module+':application','--bind','127.0.0.1:18081','--workers','2','--timeout','30'],env=env)
         for _ in range(50):
             if p.poll() is not None:raise AssertionError('web exited')
             try:
@@ -76,6 +78,19 @@ def main():
         a=worker();wait_tick(a,before)
         subprocess.run([sys.executable,'ops/health_probe.py'],check=True,capture_output=True,timeout=15)
         print('SHARED_RESTART_PASS web=1 worker=1 session=1 persisted_listing=1 health=1 direct_denial=1')
+        stop(a);stop(w)
+        env=dict(os.environ,DJANGO_SETTINGS_MODULE='spike.release_candidate_settings',AMHH_RELEASE_CANDIDATE='')
+        denied=subprocess.run([sys.executable,'-c','import spike.release_candidate_wsgi'],env=env,capture_output=True,timeout=10)
+        assert denied.returncode!=0
+        cookie.clear()
+        w=web(release=True)
+        assert request('/login/',authorized=False)[0]==403
+        status,body=request('/login/?role=demo_admin')
+        assert status==200 and b'demo_admin' not in body
+        assert request('/login/', 'x'*65537)[0]==413
+        assert request('/login/',urlencode({'csrfmiddlewaretoken':cookie['csrftoken'],'username':'demo_specialist','password':password}))[0]==302
+        assert request('/me/')[0]==200 and request('/operations/')[0]==404
+        print('RELEASE_BOUNDARY_PASS opt_in=1 demo_chooser_disabled=1 body_limit=1 real_data_disabled=1 scoped_session=1')
     finally:
         for p in reversed(procs):stop(p)
 
