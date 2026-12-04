@@ -103,3 +103,13 @@ class ConcurrentInvariants(TransactionTestCase):
         agreement.refresh_from_db()
         self.assertEqual(agreement.status, "completed")
         self.assertEqual(OutboxEvent.objects.count(), 1)
+
+    def test_reciprocal_acceptance_only_one_open_agreement(self):
+        other=Listing.objects.create(owner=self.worker,kind='freelance',intent='offer_service',
+            expires_at=timezone.now()+timedelta(days=1))
+        left=apply(self.listing.pk,self.worker.pk)
+        right=apply(other.pk,self.owner.pk)
+        results=self.race(lambda:accept(left.pk,self.owner.pk).pk,lambda:accept(right.pk,self.worker.pk).pk)
+        self.assertCountEqual([status for status,_ in results],['ok','rejected'])
+        self.assertEqual(Agreement.objects.count(),1)
+        self.assertEqual(Application.objects.filter(status='pending').count(),1)

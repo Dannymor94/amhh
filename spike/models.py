@@ -24,6 +24,8 @@ class Listing(models.Model):
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
     reminded_revision = models.PositiveIntegerField(null=True,blank=True)
+    publish_nonce = models.UUIDField(null=True,blank=True)
+    publish_digest = models.CharField(max_length=64,blank=True,default='')
     def save(self,*args,**kwargs):
         # Compatibility for synthetic legacy ORM fixtures; public authoring validates intent.
         if not self.intent:
@@ -32,7 +34,9 @@ class Listing(models.Model):
         return super().save(*args,**kwargs)
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(capacity__gte=1), name='positive_capacity'),
-            models.CheckConstraint(condition=models.Q(kind='work',intent__in=['seek_job','hire'])|models.Q(kind='freelance',intent__in=['seek_service','offer_service'])|models.Q(kind='learning',intent__in=['seek_learning','teach']),name='valid_market_intent')]
+            models.CheckConstraint(condition=models.Q(kind='work',intent__in=['seek_job','hire'])|models.Q(kind='freelance',intent__in=['seek_service','offer_service'])|models.Q(kind='learning',intent__in=['seek_learning','teach']),name='valid_market_intent'),
+            models.CheckConstraint(condition=models.Q(kind__in=['work','freelance'],format__in=['unspecified','remote','onsite','hybrid'])|models.Q(kind='learning',format__in=['unspecified','course','mentoring']),name='valid_market_format'),
+            models.UniqueConstraint(fields=('owner','publish_nonce'),name='one_publication_per_nonce')]
 
 class Application(models.Model):
     listing = models.ForeignKey(Listing, on_delete=models.PROTECT)

@@ -1,9 +1,9 @@
 {% extends "spike/base.html" %}{% block content %}
-<h1>Карта потребностей и компетенций</h1>
+<h1>Карта потребностей и компетенций</h1>{% if stale %}<p class="notice">Сводка устарела. Данные скрыты до следующего расчёта.</p>{% endif %}
 <p class="muted">Сводка рынка на {{ as_of|date:'d.m.Y'|default:'момент расчёта' }}. Обновляется не чаще раза в сутки (UTC). Количества показаны диапазонами; менее пяти разных участников в категории не отображаются. Скрытое значение не означает ноль.</p>
 {% for row in rows %}<article class="card"><span class="tag">{{ row.domain }}{% if row.format %} · {{ row.format }}{% endif %}</span><h3>{{ row.name }}</h3>
 <h4>Спрос</h4>{% if row.demand %}<p>Участники: {{ row.demand.participants }} · Публикации: {{ row.demand.publications }} · Свободные места: {{ row.demand.slots }}</p>{% else %}<p>Недостаточно данных</p>{% endif %}
 <h4>Предложения</h4>{% if row.offer %}<p>Участники: {{ row.offer.participants }} · Публикации: {{ row.offer.publications }} · Свободные места: {{ row.offer.slots }}</p>{% else %}<p>Недостаточно данных</p>{% endif %}
-{% if row.group_candidate %}<p class="notice">Есть общий запрос на обучение. Можно предложить учебную группу; участие добровольное.</p><a class="button" href="{% url 'community_new' 'group' %}">Предложить группу</a>{% endif %}</article>{% empty %}<p>Пока недостаточно данных или сводка ещё не рассчитана.</p>{% endfor %}
+{% if row.group_candidate %}<p class="notice">Есть общий запрос на обучение. Можно предложить учебную группу; участие добровольное. Сигнал основан на нижней границе диапазона, а не точном числе.</p><a class="button" href="{% url 'community_new' 'group' %}">Предложить группу</a>{% endif %}</article>{% empty %}<p>Пока недостаточно данных или сводка ещё не рассчитана.</p>{% endfor %}
 <h2>Открытые компетенции</h2>{% for row in profiles %}<article class="card"><h3>{{ row.name }}</h3><p>Участники: {{ row.participants }}</p></article>{% empty %}<p>Недостаточно данных.</p>{% endfor %}
 {% endblock %}

@@ -1,8 +1,10 @@
 """Member-scoped authoring and workspace; synthetic architecture spike."""
 from datetime import timedelta
+from uuid import UUID,uuid4
+import hashlib,json
 from django import forms
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q,Exists,OuterRef,Count,F
 from django.utils import timezone
 from .models import Profile, Skill, Listing, Application, Agreement
 from .services import lock_members, Rejected
@@ -33,6 +35,7 @@ class ProfileForm(forms.Form):
         return data
 
 class ListingForm(forms.Form):
+    publish_nonce=forms.UUIDField(widget=forms.HiddenInput,initial=uuid4)
     kind=forms.ChoiceField(choices=list(LABELS.items()),label='Направление')
     intent=forms.ChoiceField(choices=[('', 'По умолчанию для направления'),*INTENT_LABELS.items()],required=False,label='Тип объявления')
     format=forms.ChoiceField(choices=[('unspecified','Не указан'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид'),('course','Курс'),('mentoring','Наставничество')],required=False,label='Формат')
@@ -40,7 +43,7 @@ class ListingForm(forms.Form):
     duration_text=forms.CharField(max_length=120,required=False,label='Сроки')
     title=forms.CharField(max_length=120,label='Название')
     description=forms.CharField(max_length=4000,widget=forms.Textarea(attrs={'rows':5}),label='Описание и условия')
-    capacity=forms.IntegerField(min_value=1,max_value=100,label='Количество мест',initial=1)
+    capacity=forms.IntegerField(min_value=1,max_value=100,label='Количество мест или договорённостей',initial=1)
     skills=forms.CharField(max_length=600,required=False,label='Нужные навыки через запятую')
     def clean_skills(self):
         return normalized_skills(self.cleaned_data['skills'])
@@ -89,20 +92,46 @@ def publish(actor,data):
     if type(data.get('capacity')) is not int or not 1<=data['capacity']<=100: raise Rejected('invalid capacity')
     for key in ('price_text','duration_text'):
         if not isinstance(data.get(key,''),str) or len(data.get(key,''))>120: raise Rejected('invalid metadata')
-    item=Listing.objects.create(owner_id=actor,kind=kind,intent=intent,format=fmt,title=data['title'].strip(),
-        description=data['description'].strip(),capacity=data['capacity'],price_text=data.get('price_text','').strip(),
-        duration_text=data.get('duration_text','').strip(),expires_at=timezone.now()+timedelta(days=rules().listing_days))
-    item.skills.set([Skill.objects.get_or_create(name=s)[0] for s in sorted(data.get('skills',[]))])
+    raw_skills=data.get('skills',[])
+    if not isinstance(raw_skills,(list,tuple)) or len(raw_skills)>20 or any(not isinstance(x,str) or not x.strip() or len(x)>120 for x in raw_skills):
+        raise Rejected('invalid skills')
+    skills=sorted(set(' '.join(x.casefold().split()) for x in raw_skills))
+    if any(len(x)>120 for x in skills): raise Rejected('invalid skills')
+    nonce=data.get('publish_nonce')
+    if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
+    payload={'kind':kind,'intent':intent,'format':fmt,'title':data['title'].strip(),
+        'description':data['description'].strip(),'capacity':data['capacity'],'price_text':data.get('price_text','').strip(),
+        'duration_text':data.get('duration_text','').strip()}
+    digest=hashlib.sha256(json.dumps({**payload,'skills':skills},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    if nonce is not None:
+        existing=Listing.objects.filter(owner_id=actor,publish_nonce=nonce).first()
+        if existing:
+            if existing.publish_digest!=digest: raise Rejected('publication nonce conflict')
+            return existing
+    # Guard accidental or abusive mass publication; existing records are not deleted.
+    if Listing.objects.filter(owner_id=actor,status='active',expires_at__gt=timezone.now()).count()>=100:
+        raise Rejected('active publication limit')
+    item=Listing.objects.create(owner_id=actor,**payload,publish_nonce=nonce,publish_digest=digest if nonce else '',
+        expires_at=timezone.now()+timedelta(days=rules().listing_days))
+    item.skills.set([Skill.objects.get_or_create(name=x)[0] for x in skills])
     return item
 
 @transaction.atomic
 def workspace(actor):
     lock_members(actor)
-    own=list(Listing.objects.filter(owner_id=actor).order_by('-pk').values('id','title','kind','intent','status','revision','expires_at','recurrence__revision','recurrence__interval_days','recurrence__next_due')[:50])
+    now=timezone.now()
+    from .search import available_listings
+    available=available_listings(now).filter(pk=OuterRef('listing_id'))
+    own=list(Listing.objects.filter(owner_id=actor).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).order_by('-pk').values('id','title','kind','intent','status','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due')[:50])
     for item in own:
         item['is_demand']=INTENTS[item['intent']][1]=='demand'
-    incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True).order_by('-pk')
-                  .values('id','listing__title','accepted','status','body','member_id')[:50])
+        item['free']=max(0,item['capacity']-item['reserved'])
+    reverse=Agreement.objects.filter(status__in=['active','amending','disputed'],
+        application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
+        application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
+    incoming=list(Application.objects.filter(listing__owner_id=actor,member__active=True)
+                  .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
+                  .values('id','listing__title','accepted','status','body','member_id','available','reverse_open')[:50])
     outgoing=list(Application.objects.filter(member_id=actor).order_by('-pk')
                   .values('id','listing__title','accepted','status','body')[:50])
     agreements=list(Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor))

@@ -30,8 +30,9 @@ def listing_new(request):
     form=ListingForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         try: listing=publish(actor,form.cleaned_data)
-        except Rejected: return denied()
-        return redirect('listing_detail',pk=listing.pk)
+        except Rejected:
+            form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
+        else: return redirect('listing_detail',pk=listing.pk)
     return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление'})
 
 @never_cache

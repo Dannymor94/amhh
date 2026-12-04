@@ -1,3 +1,4 @@
+from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.test import TransactionTestCase, Client
 from .models import Member, Profile, Listing, Application, Agreement
@@ -24,7 +25,7 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(self.client.post('/me/profile/',{'headline':'Other'}).status_code,404)
     def test_publish_apply_accept_and_scoped_workspace(self):
         self.client.force_login(self.owner.user)
-        self.assertEqual(self.client.post('/listings/new/',{'kind':'work','title':'Synthetic vacancy','description':'Conditions','capacity':1,'owner':self.other.pk}).status_code,302)
+        self.assertEqual(self.client.post('/listings/new/',{'kind':'work','title':'Synthetic vacancy','description':'Conditions','capacity':1,'owner':self.other.pk,'publish_nonce':uuid4()}).status_code,302)
         l=Listing.objects.get()
         self.assertEqual(l.owner_id,self.owner.pk)
         self.client.force_login(self.worker.user)
@@ -43,7 +44,7 @@ class AccountTests(TransactionTestCase):
     def test_authoring_csrf_and_validation(self):
         c=Client(enforce_csrf_checks=True)
         c.force_login(self.owner.user)
-        data={'kind':'work','title':'Synthetic','description':'Terms','capacity':1}
+        data={'kind':'work','title':'Synthetic','description':'Terms','capacity':1,'publish_nonce':uuid4()}
         self.assertEqual(c.post('/listings/new/',data).status_code,403)
         self.assertEqual(c.get('/listings/new/').status_code,200)
         token=c.cookies['csrftoken'].value

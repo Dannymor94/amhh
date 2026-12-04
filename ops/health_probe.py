@@ -3,8 +3,8 @@ import json
 import subprocess
 import sys
 
-COUNTS={'pending','failed','expired','overdue','unrouted','support_overdue'}
-FLAGS={'stale','attention'}
+COUNTS={'pending','failed','expired','overdue','unrouted','support_overdue','watch_overdue','repeat_overdue'}
+FLAGS={'stale','attention','snapshot_stale'}
 
 def probe():
     try:

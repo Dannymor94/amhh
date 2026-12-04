@@ -62,6 +62,12 @@ def accept(application_id, actor):
     if listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
         raise Rejected('capacity or lifecycle')
     _,_,owner_role,applicant_role=contract(listing.kind,listing.intent)
+    # Both members are locked in ascending order, serializing opposite acceptances.
+    # Do not infer identity of independent same-direction projects from skill overlap.
+    if Agreement.objects.filter(status__in=['active','amending','disputed'],
+        application__listing__owner_id=app.member_id,application__member_id=actor,
+        application__listing__kind=listing.kind,owner_role=applicant_role,applicant_role=owner_role).exists():
+        raise Rejected('reciprocal agreement already open')
     app.accepted = True
     app.status='accepted'
     app.save(update_fields=['accepted','status'])
@@ -77,7 +83,10 @@ def decide_application(application_id,actor,action):
     if seed is None: raise Rejected('not found')
     owner=seed['listing__owner_id']; applicant=seed['member_id']
     if actor!=(owner if action=='reject' else applicant): raise Rejected('not authorized')
-    lock_members(actor)
+    # A member can withdraw/reject even if the counterpart was revoked. Lock
+    # both in canonical order before notification FK writes, but require only actor active.
+    members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in={owner,applicant}).order_by('pk')}
+    if actor not in members or not members[actor].active: raise Rejected('inactive actor')
     listing=Listing.objects.select_for_update().get(pk=seed['listing_id'])
     app=Application.objects.select_for_update().get(pk=application_id)
     if (listing.owner_id,app.member_id,app.listing_id)!=(owner,applicant,listing.pk): raise Rejected('stale reply')
@@ -89,7 +98,7 @@ def decide_application(application_id,actor,action):
     from .notifications import notify
     other=applicant if action=='reject' else owner
     # Do not deliver a new event to an inactive counterpart; all access is scoped.
-    if Member.objects.filter(pk=other,active=True).exists():
+    if other in members and members[other].active:
         notify(other,'application_'+target,app.pk,f'application:{app.pk}:{target}')
     return app
 
