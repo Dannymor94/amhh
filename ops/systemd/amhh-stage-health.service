@@ -1,0 +1,15 @@
+[Unit]
+Description=AM HH synthetic staging automation health
+[Service]
+User=amhh-stage
+Group=amhh-stage
+WorkingDirectory=/opt/amhh-stage/current
+EnvironmentFile=/etc/amhh-stage/stage.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+Type=oneshot
+TimeoutStartSec=20
+ExecStart=/opt/amhh-stage/current/.venv/bin/python ops/health_probe.py

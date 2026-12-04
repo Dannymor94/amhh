@@ -39,6 +39,8 @@ fail env PGUSER=amhh python -m ops.shared_stage check
 fail env PGHOST=example.invalid python -m ops.shared_stage check
 fail env AMHH_SHARED_STAGE= python -m ops.shared_stage check
 fail env PGPASSWORD= python -m ops.shared_stage check
+fail env PGHOSTADDR=127.0.0.1 python -m ops.shared_stage check
+fail env PGSERVICE=foreign python -m ops.shared_stage check
 python -m ops.shared_stage check
 pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'GRANT CONNECT ON DATABASE neighbor TO amhh_stage_app'
 fail python -m ops.shared_stage check
@@ -46,8 +48,19 @@ pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'REVOKE CONNECT ON DATABASE
 pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'ALTER ROLE amhh_stage_app CONNECTION LIMIT -1'
 fail python -m ops.shared_stage check
 pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'ALTER ROLE amhh_stage_app CONNECTION LIMIT 6'
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'GRANT CONNECT ON DATABASE amhh_stage TO neighbor_app'
+fail python -m ops.shared_stage check
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'REVOKE CONNECT ON DATABASE amhh_stage FROM neighbor_app'
 python -m ops.shared_stage migrate
 python -m spike.demo_seed seed > "$work/accounts.json"
+# Prove cooperative migration exclusion with a separate session lock.
+python - <<'PY'
+import os,sys,subprocess,psycopg
+with psycopg.connect() as c:
+    c.execute('SELECT pg_advisory_lock(7412211)')
+    p=subprocess.run([sys.executable,'-m','ops.shared_stage','migrate'],capture_output=True,timeout=15)
+    assert p.returncode!=0
+PY
 # Re-run migration and verify persistent data across independent processes.
 python -m ops.shared_stage migrate
 python - <<'PY'
@@ -70,6 +83,7 @@ for db,user,password in [('neighbor','amhh_stage_app','synthetic-stage-ci-only')
     except psycopg.OperationalError: pass
     else: raise AssertionError('cross database access permitted')
 PY
+python -m ops.shared_stage_restart_probe "$work/accounts.json"
 # Dump with restricted app role using the actual staging backup command.
 # PostgreSQL clients from the same pinned service container via local wrappers.
 mkdir -m 700 "$work/bin" "$work/backups"

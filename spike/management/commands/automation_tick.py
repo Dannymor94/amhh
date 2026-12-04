@@ -2,6 +2,7 @@ import json
 from time import sleep
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
+from django.db import close_old_connections
 from spike.worker import run_tick, health
 
 class Command(BaseCommand):
@@ -23,7 +24,11 @@ class Command(BaseCommand):
                 raise CommandError('automation attention required')
             return
         while True:
-            result = run_tick(limit=opts['limit'])
+            close_old_connections()
+            try:
+                result = run_tick(limit=opts['limit'])
+            finally:
+                close_old_connections()
             self.stdout.write(json.dumps(result))
             if not opts['watch']:
                 return

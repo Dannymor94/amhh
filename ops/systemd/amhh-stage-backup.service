@@ -1,0 +1,19 @@
+[Unit]
+Description=AM HH synthetic staging database backup
+After=network-online.target
+[Service]
+User=amhh-stage
+Group=amhh-stage
+WorkingDirectory=/opt/amhh-stage/current
+EnvironmentFile=/etc/amhh-stage/stage.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+Type=oneshot
+StateDirectory=amhh-stage
+StateDirectoryMode=0700
+LimitFSIZE=268435456
+TimeoutStartSec=660
+ExecStart=/opt/amhh-stage/current/.venv/bin/python -m ops.shared_stage backup /var/lib/amhh-stage

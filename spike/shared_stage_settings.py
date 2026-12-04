@@ -22,6 +22,11 @@ if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.pa
 # Validate port eagerly; no implicit defaults for DB credentials.
 if parsed.port is not None and not 1<=parsed.port<=65535:
     raise ImproperlyConfigured('invalid origin port')
+# libpq reads environment variables not supplied explicitly by Django.
+# Reject alternate address/service/options sources, even when a host is present.
+allowed_pg={'PGHOST','PGPORT','PGDATABASE','PGUSER','PGPASSWORD','PGSSLMODE','PGSSLROOTCERT'}
+if any(k.startswith('PG') and k not in allowed_pg for k in os.environ):
+    raise ImproperlyConfigured('unexpected libpq environment setting')
 host=required('PGHOST')
 port=required('PGPORT')
 name=required('PGDATABASE')
@@ -32,8 +37,8 @@ if name!='amhh_stage' or user!='amhh_stage_app':
 if not re.fullmatch(r'[a-zA-Z0-9.-]+',host) or not port.isdecimal() or not 1<=int(port)<=65535:
     raise ImproperlyConfigured('invalid DB endpoint')
 sslmode=required('PGSSLMODE')
-opts={'connect_timeout':5,'sslmode':sslmode,
-      'options':'-c statement_timeout=15000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=30000',
+opts={'connect_timeout':5,'sslmode':sslmode,'gssencmode':'disable',
+      'options':'-c statement_timeout=15000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=30000 -c search_path=public',
       'application_name':'amhh-stage'}
 if sslmode=='verify-full':
     ca=Path(required('PGSSLROOTCERT'))

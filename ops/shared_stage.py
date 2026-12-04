@@ -1,5 +1,5 @@
 """Explicit staging maintenance; never creates, drops or restores a database."""
-import os,sys,json,subprocess,tempfile,hashlib,stat
+import os,sys,json,subprocess,tempfile,hashlib,stat,re,shutil
 from pathlib import Path
 from datetime import datetime,UTC
 
@@ -35,12 +35,17 @@ def main():
         st=folder.stat()
         if st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
             raise RuntimeError('backup directory must be owned by operator with mode 0700')
+        # Bounded staging retention: fail visibly rather than delete backups silently.
+        if sum(1 for p in folder.iterdir() if re.fullmatch(r'amhh-stage-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{16}\\.dump',p.name))>=14:
+            raise RuntimeError('backup retention limit reached; operator review required')
+        if shutil.disk_usage(folder).free<256*1024*1024:
+            raise RuntimeError('insufficient free backup space')
         cfg=connection.settings_dict
         # Explicit environment: ignore inherited service files and PGOPTIONS.
         env={k:v for k,v in os.environ.items() if not k.startswith('PG')}
         env.update(PGHOST=cfg['HOST'],PGPORT=str(cfg['PORT']),PGDATABASE=cfg['NAME'],
                    PGUSER=cfg['USER'],PGPASSWORD=cfg['PASSWORD'],PGSSLMODE=cfg['OPTIONS']['sslmode'],
-                   PGCONNECT_TIMEOUT='5',PGOPTIONS=cfg['OPTIONS']['options'])
+                   PGCONNECT_TIMEOUT='5',PGGSSENCMODE='disable',PGOPTIONS=cfg['OPTIONS']['options'])
         if 'sslrootcert' in cfg['OPTIONS']:env['PGSSLROOTCERT']=cfg['OPTIONS']['sslrootcert']
         # PostgreSQL role quota also covers the extra pg_dump connection.
         fd,tmp=tempfile.mkstemp(prefix='.amhh-stage-',suffix='.partial',dir=folder)
@@ -56,6 +61,9 @@ def main():
             with path.open('rb') as src:digest=hashlib.file_digest(src,'sha256').hexdigest()
             final=folder/('amhh-stage-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')+'-'+digest[:16]+'.dump')
             os.link(path,final) # no overwrite
+            dfd=os.open(folder,os.O_RDONLY|os.O_DIRECTORY)
+            try:os.fsync(dfd)
+            finally:os.close(dfd)
             print(json.dumps({'file':final.name,'sha256':digest,'bytes':path.stat().st_size}))
         finally:path.unlink(missing_ok=True)
     connection.close()
