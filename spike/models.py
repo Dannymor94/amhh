@@ -276,3 +276,17 @@ class RecoveryCode(models.Model):
     member=models.OneToOneField(Member,on_delete=models.CASCADE)
     digest=models.CharField(max_length=64)
     created_at=models.DateTimeField(auto_now_add=True)
+
+
+class PrivacyRequest(models.Model):
+    member=models.ForeignKey(Member,on_delete=models.PROTECT)
+    status=models.CharField(max_length=16,default='requested')
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+    acknowledged_by=models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+    acknowledged_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=models.Q(status__in=['requested','acknowledged','cancelled']),name='valid_privacy_request_status'),
+            models.UniqueConstraint(fields=('member',),condition=models.Q(status__in=['requested','acknowledged']),name='one_open_privacy_request'),
+        ]
