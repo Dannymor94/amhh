@@ -411,3 +411,18 @@ class ContactBlock(models.Model):
             models.CheckConstraint(condition=~models.Q(owner=models.F('target')),name='contact_block_not_self'),
             models.UniqueConstraint(fields=('owner','target'),name='one_contact_block_pair'),
         ]
+
+
+class AdminHandover(models.Model):
+    source=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    target=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    status=models.CharField(max_length=16,default='pending')
+    created_at=models.DateTimeField(auto_now_add=True)
+    expires_at=models.DateTimeField()
+    decided_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=~models.Q(source=models.F('target')),name='handover_not_self'),
+            models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','cancelled','declined','expired']),name='handover_valid_state'),
+            models.UniqueConstraint(fields=('source',),condition=models.Q(status='pending'),name='one_pending_admin_handover'),
+        ]
