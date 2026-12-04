@@ -53,7 +53,7 @@ def decide(actor,target,approved):
     if actor==target or set(rows)!={actor,target} or type(approved) is not bool:
         raise Rejected('not authorized')
     a,t=rows[actor],rows[target]
-    if t.active or t.role!='member' or not can_verify(a.active,a.role,a.unit,t.unit):
+    if t.active or t.minimized_at is not None or t.role!='member' or not can_verify(a.active,a.role,a.unit,t.unit):
         raise Rejected('not authorized')
     if not Invitation.objects.filter(used_by=t).exists() or MembershipDecision.objects.filter(member=t).exists():
         raise Rejected('not pending')
@@ -69,6 +69,6 @@ def decide(actor,target,approved):
 def pending(actor):
     member=lock_members(actor)[actor]
     if member.role not in {'central_admin','unit_representative'}: raise Rejected('not authorized')
-    qs=Member.objects.filter(active=False,role='member',id__in=Invitation.objects.exclude(used_by=None).values('used_by_id')).exclude(id__in=MembershipDecision.objects.values('member_id'))
+    qs=Member.objects.filter(active=False,minimized_at__isnull=True,role='member',id__in=Invitation.objects.exclude(used_by=None).values('used_by_id')).exclude(id__in=MembershipDecision.objects.values('member_id'))
     if member.role=='unit_representative': qs=qs.filter(unit=member.unit)
     return list(qs.order_by('pk').values('id','unit','user__username')[:50])

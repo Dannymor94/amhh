@@ -15,6 +15,7 @@ LABELS={
     'initiative_published':'Инициатива опубликована',
     'event_retry':'Повтор обработки события',
     'privacy_acknowledged':'Запрос на удаление принят к рассмотрению',
+    'privacy_minimized':'Личные записи минимизированы в синтетической БД',
     'finance_published':'Опубликована версия финансового отчёта',
     'initiative_review_granted':'Делегирована приёмка инициативы',
     'initiative_review_revoked':'Отозвано полномочие приёмки',

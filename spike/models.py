@@ -8,6 +8,9 @@ class Member(models.Model):
     unit = models.PositiveIntegerField()
     role = models.CharField(max_length=32, default='member')
     support_until = models.DateTimeField(null=True,blank=True)
+    minimized_at = models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
 class Listing(models.Model):
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
@@ -289,7 +292,7 @@ class PrivacyRequest(models.Model):
     acknowledged_at=models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints=[
-            models.CheckConstraint(condition=models.Q(status__in=['requested','acknowledged','cancelled']),name='valid_privacy_request_status'),
+            models.CheckConstraint(condition=models.Q(status__in=['requested','acknowledged','cancelled','minimized']),name='valid_privacy_request_status'),
             models.UniqueConstraint(fields=('member',),condition=models.Q(status__in=['requested','acknowledged']),name='one_open_privacy_request'),
         ]
 
