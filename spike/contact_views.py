@@ -38,3 +38,25 @@ def action(request,pk):
     try: decide(actor,pk,request.POST.get('action'),request.POST.get('reply',''))
     except Rejected: return denied()
     return redirect('contacts')
+
+
+@never_cache
+@require_GET
+def block_list(request):
+    from .contacts import blocks
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: rows,pager=blocks(actor,request.GET.get('page',1))
+    except Rejected: return denied()
+    return render(request,'spike/contact_blocks.html',{'rows':rows,'pager':pager})
+
+@never_cache
+@csrf_protect
+@require_POST
+def block_action(request,kind,pk):
+    from .contacts import change_block
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: change_block(actor,kind,pk,request.POST.get('action'))
+    except Rejected: return denied()
+    return redirect('contact_blocks')

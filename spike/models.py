@@ -400,3 +400,14 @@ class ContentReport(models.Model):
             models.CheckConstraint(condition=models.Q(listing__isnull=False,profile__isnull=True)|models.Q(listing__isnull=True,profile__isnull=False),name='content_report_one_target'),
             models.CheckConstraint(condition=models.Q(decision__in=['','hide','keep']),name='content_report_valid_decision'),
         ]
+
+
+class ContactBlock(models.Model):
+    owner=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    target=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=~models.Q(owner=models.F('target')),name='contact_block_not_self'),
+            models.UniqueConstraint(fields=('owner','target'),name='one_contact_block_pair'),
+        ]
