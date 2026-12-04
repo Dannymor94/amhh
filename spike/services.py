@@ -33,6 +33,8 @@ def revoke_member(actor, target):
         raise Rejected('not authorized')
     t.active = False
     t.save(update_fields=['active'])
+    from .opportunity_map import suppress_snapshot
+    suppress_snapshot(markets=True,profiles=True)
 
 @transaction.atomic
 def apply(listing_id, actor, body=''):

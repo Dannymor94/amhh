@@ -262,6 +262,8 @@ class MarketSnapshot(models.Model):
     as_of=models.DateField()
     markets=models.JSONField(default=list)
     profiles=models.JSONField(default=list)
+    markets_suppressed=models.BooleanField(default=False)
+    profiles_suppressed=models.BooleanField(default=False)
 
 
 class AuthAttemptBucket(models.Model):

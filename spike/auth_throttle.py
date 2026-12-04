@@ -15,7 +15,7 @@ LIMIT=10
 WINDOW=timedelta(minutes=15)
 
 def bucket_for(username):
-    normalized=unicodedata.normalize('NFKC',str(username)[:150]).casefold()
+    normalized=unicodedata.normalize('NFKC',str(username).strip()[:150]).casefold()
     digest=hmac.new(settings.SECRET_KEY.encode(),b'amhh-auth-v1:'+normalized.encode(),hashlib.sha256).digest()
     return int.from_bytes(digest[:4],'big')%BUCKETS
 

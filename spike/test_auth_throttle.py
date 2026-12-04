@@ -32,6 +32,7 @@ class AuthThrottleTests(TransactionTestCase):
         key=bucket_for(unknown)
         self.assertEqual(AuthAttemptBucket.objects.get(pk=key).failures,1)
         self.assertEqual(bucket_for(unknown.upper()),key)
+        self.assertEqual(bucket_for('  '+unknown+'  '),key)
         self.assertLess(key,16384)
 
     def test_login_limit_also_guards_password_change(self):

@@ -11,6 +11,7 @@ from .rules import rules
 
 MIN_CELL=5
 MAX_ROWS=100
+SNAPSHOT_LOCK=7412203
 DOMAIN_LABELS={'work':'Работа','freelance':'Фриланс','learning':'Обучение'}
 FORMAT_LABELS={'all':'','unspecified':'Формат не указан','course':'Курсы','mentoring':'Наставничество'}
 
@@ -36,7 +37,7 @@ def refresh_market_snapshot(now):
     # Fast path on every tick; serialize only the daily calculation.
     if MarketSnapshot.objects.filter(pk=1,as_of__gte=day).exists():return False
     with connection.cursor() as cur:
-        cur.execute('SELECT pg_try_advisory_xact_lock(%s)',[7412203])
+        cur.execute('SELECT pg_try_advisory_xact_lock(%s)',[SNAPSHOT_LOCK])
         if not cur.fetchone()[0]:return False
     if MarketSnapshot.objects.filter(pk=1,as_of__gte=day).exists():return False
     groups=free_listings(now).filter(skills__isnull=False).annotate(
@@ -59,8 +60,22 @@ def refresh_market_snapshot(now):
         owners=Count('member_id',distinct=True)
     ).filter(owners__gte=MIN_CELL).order_by('skills__name')[:MAX_ROWS]
     MarketSnapshot.objects.update_or_create(pk=1,defaults={'as_of':day,'markets':list(cells.values())[:MAX_ROWS],
-        'profiles':[{'name':r['skills__name'],'participants':band(r['owners'])} for r in profiles]})
+        'profiles':[{'name':r['skills__name'],'participants':band(r['owners'])} for r in profiles],
+        'markets_suppressed':False,'profiles_suppressed':False})
     return True
+
+@transaction.atomic
+def suppress_snapshot(*,markets=False,profiles=False):
+    """Clear entire affected sections, not one cell; do not re-publish intraday.
+    Same transaction as the privacy change. Serialize with daily refresh.
+    """
+    if not (markets or profiles): return
+    with connection.cursor() as cur:
+        cur.execute('SELECT pg_advisory_xact_lock(%s)',[SNAPSHOT_LOCK])
+    updates={}
+    if markets: updates.update(markets=[],markets_suppressed=True)
+    if profiles: updates.update(profiles=[],profiles_suppressed=True)
+    MarketSnapshot.objects.filter(pk=1).update(**updates)
 
 @transaction.atomic
 def skill_map(actor):
@@ -69,4 +84,5 @@ def skill_map(actor):
     if row is None:return {'as_of':None,'rows':[],'profiles':[],'stale':False}
     if row.as_of<timezone.now().astimezone(UTC).date()-timedelta(days=1):
         return {'as_of':row.as_of,'rows':[],'profiles':[],'stale':True}
-    return {'as_of':row.as_of,'rows':row.markets,'profiles':row.profiles,'stale':False}
+    return {'as_of':row.as_of,'rows':row.markets if not row.markets_suppressed else [],'profiles':row.profiles if not row.profiles_suppressed else [],'stale':False,
+            'markets_suppressed':row.markets_suppressed,'profiles_suppressed':row.profiles_suppressed}

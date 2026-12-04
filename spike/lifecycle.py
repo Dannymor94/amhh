@@ -25,6 +25,9 @@ def transition(actor,pk,expected_revision,action):
         raise Rejected('invalid transition')
     row.revision+=1
     row.save(update_fields=['status','expires_at','revision'])
+    if action=='archive':
+        from .opportunity_map import suppress_snapshot
+        suppress_snapshot(markets=True)
     return row
 
 def due(now,days):

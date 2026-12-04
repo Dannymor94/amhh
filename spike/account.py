@@ -78,6 +78,12 @@ def save_profile(actor,data):
     expected=data.get('revision')
     if type(expected) is not int or expected!=(p.revision if p else 0):
         raise StaleProfile('stale profile')
+    # A previously visible profile may have contributed to a daily aggregate.
+    # Suppress only when visibility/open status/skills are withdrawn or changed.
+    suppress=False
+    if p is not None and p.discoverable and p.open_until is not None:
+        previous=set(p.skills.values_list('name',flat=True))
+        suppress=(not data['discoverable'] or not data.get('open_to_opportunities') or not previous.issubset(set(data['skills'])))
     if p is None: p=Profile(member_id=actor,revision=1)
     else: p.revision+=1
     for key in ('headline','summary','discoverable'): setattr(p,key,data[key])
@@ -85,6 +91,9 @@ def save_profile(actor,data):
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None
     p.save()
     p.skills.set([Skill.objects.get_or_create(name=s)[0] for s in sorted(data['skills'])])
+    if suppress:
+        from .opportunity_map import suppress_snapshot
+        suppress_snapshot(profiles=True)
     return p
 
 @transaction.atomic

@@ -37,9 +37,13 @@ class MapTests(TransactionTestCase):
         self.assertEqual(data['rows'][0]['demand']['participants'],'5–9')
         self.assertIsNone(data['rows'][0]['offer'])
         self.assertEqual(data['profiles'],[{'name':'python','participants':'5–9'}])
-        Profile.objects.filter(member=person).update(discoverable=False)
+        from .account import save_profile
+        save_profile(person.pk,{'revision':1,'headline':'Synthetic','summary':'','discoverable':False,'skills':['python']})
         self.assertFalse(refresh_market_snapshot(now))
-        self.assertEqual(skill_map(self.actor.pk),data)
+        hidden=skill_map(self.actor.pk)
+        self.assertEqual(hidden['rows'],data['rows'])
+        self.assertEqual(hidden['profiles'],[])
+        self.assertTrue(hidden['profiles_suppressed'])
         self.assertTrue(refresh_market_snapshot(now+timedelta(days=1)))
         self.assertEqual(skill_map(self.actor.pk)['profiles'],[])
         self.assertEqual(self.client.get('/map/').status_code,404)
@@ -62,3 +66,36 @@ class MapTests(TransactionTestCase):
         self.assertTrue(rows[0]['group_candidate'])
         self.assertIsNone(rows[0]['offer'])
         self.assertEqual(rows[0]['demand']['participants'],'5–9')
+
+    def test_manual_archive_and_revocation_suppress_without_intraday_rebuild(self):
+        from .lifecycle import transition
+        from .services import revoke_member
+        now=timezone.now()
+        people=[Member.objects.create(active=True,unit=2) for _ in range(6)]
+        listings=[]
+        for person in people:
+            p=Profile.objects.create(member=person,headline='Synthetic',discoverable=True,open_until=now+timedelta(days=3))
+            p.skills.add(self.skill)
+            listing=Listing.objects.create(owner=person,expires_at=now+timedelta(days=3))
+            listing.skills.add(self.skill)
+            listings.append(listing)
+        self.assertTrue(refresh_market_snapshot(now))
+        self.assertTrue(skill_map(self.actor.pk)['rows'])
+        transition(people[0].pk,listings[0].pk,0,'archive')
+        data=skill_map(self.actor.pk)
+        self.assertEqual(data['rows'],[])
+        self.assertTrue(data['markets_suppressed'])
+        self.assertTrue(data['profiles'])
+        self.assertFalse(refresh_market_snapshot(now))
+        rep=Member.objects.create(active=True,unit=2,role='unit_representative')
+        revoke_member(rep.pk,people[1].pk)
+        data=skill_map(self.actor.pk)
+        self.assertEqual((data['rows'],data['profiles']),([],[]))
+        self.assertTrue(data['profiles_suppressed'])
+        self.assertFalse(refresh_market_snapshot(now))
+        self.assertTrue(refresh_market_snapshot(now+timedelta(days=1)))
+        data=skill_map(self.actor.pk)
+        self.assertFalse(data['markets_suppressed'])
+        self.assertFalse(data['profiles_suppressed'])
+        self.assertEqual(data['rows'],[])
+        self.assertEqual(data['profiles'],[{'name':'python','participants':'5–9'}])
