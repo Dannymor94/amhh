@@ -116,6 +116,7 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    revision = models.PositiveBigIntegerField(default=1)
     member = models.OneToOneField(Member, on_delete=models.PROTECT)
     headline = models.CharField(max_length=120)
     summary = models.TextField(blank=True, default='')

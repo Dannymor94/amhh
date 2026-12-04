@@ -3,7 +3,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
-from .account import ProfileForm, ListingForm, profile_initial, save_profile, publish, workspace
+from .account import ProfileForm, ListingForm, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
 
@@ -16,7 +16,10 @@ def profile_edit(request):
     try:
         form=ProfileForm(request.POST if request.method=='POST' else None,initial=profile_initial(actor))
         if request.method=='POST' and form.is_valid():
-            save_profile(actor,form.cleaned_data)
+            try: save_profile(actor,form.cleaned_data)
+            except StaleProfile:
+                form.add_error(None,'Профиль изменён в другой сессии. Откройте свежую форму и перенесите изменения вручную.')
+                return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль'},status=409)
             return redirect('workspace')
     except Rejected: return denied()
     return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль'})

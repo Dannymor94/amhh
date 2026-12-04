@@ -56,7 +56,7 @@ def seed():
     teacher=member('demo_teacher',3)
     for i in range(5): member(f'demo_learner_{i+1}',3)
     for m in [specialist,teacher,*[accounts[f'demo_learner_{i+1}'] for i in range(5)]]:
-        save_profile(m.pk,{'headline':'Демонстрационный специалист','summary':'Синтетический профиль для знакомства с AM HH.',
+        save_profile(m.pk,{'revision':0,'headline':'Демонстрационный специалист','summary':'Синтетический профиль для знакомства с AM HH.',
                           'discoverable':True,'open_to_opportunities':True,'skills':['python','обучение']})
     def listing(owner,kind,title,skills,capacity=2,**extra):
         return publish(owner.pk,{'kind':kind,'title':title,'description':'Демонстрационное предложение. Не является реальной вакансией или услугой.',

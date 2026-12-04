@@ -19,7 +19,11 @@ def normalized_skills(value):
         raise forms.ValidationError('До 20 навыков, каждый до 120 символов.')
     return names
 
+class StaleProfile(Rejected):
+    pass
+
 class ProfileForm(forms.Form):
+    revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
     headline=forms.CharField(max_length=120,label='Профессия или специализация')
     summary=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='О себе')
     skills=forms.CharField(max_length=600,required=False,label='Навыки через запятую')
@@ -62,17 +66,24 @@ class ListingForm(forms.Form):
 def profile_initial(actor):
     lock_members(actor)
     p=Profile.objects.filter(member_id=actor).first()
-    if not p: return {}
-    return {'headline':p.headline,'summary':p.summary,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
+    if not p: return {'revision':0}
+    return {'revision':p.revision,'headline':p.headline,'summary':p.summary,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
             'skills':', '.join(p.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def save_profile(actor,data):
     lock_members(actor)
-    p,_=Profile.objects.update_or_create(member_id=actor,defaults={k:data[k] for k in ('headline','summary','discoverable')})
+    # Member row lock serializes even concurrent first-profile creation.
+    p=Profile.objects.filter(member_id=actor).first()
+    expected=data.get('revision')
+    if type(expected) is not int or expected!=(p.revision if p else 0):
+        raise StaleProfile('stale profile')
+    if p is None: p=Profile(member_id=actor,revision=1)
+    else: p.revision+=1
+    for key in ('headline','summary','discoverable'): setattr(p,key,data[key])
     p.recommendations_opt_in=bool(data.get('recommendations_opt_in',False))
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None
-    p.save(update_fields=['open_until','recommendations_opt_in'])
+    p.save()
     p.skills.set([Skill.objects.get_or_create(name=s)[0] for s in sorted(data['skills'])])
     return p
 

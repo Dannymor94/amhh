@@ -34,9 +34,9 @@ class MarketAutoTests(TransactionTestCase):
     def test_private_profile_recommendation_is_opt_in(self):
         row=self.listing(self.b)
         data={'headline':'Private synthetic','summary':'','discoverable':False,'skills':['python']}
-        save_profile(self.a.pk,data)
+        save_profile(self.a.pk,data|{'revision':0})
         self.assertEqual(personal_feed(self.a.pk)['matches'],[])
-        save_profile(self.a.pk,data|{'recommendations_opt_in':True})
+        save_profile(self.a.pk,data|{'revision':1,'recommendations_opt_in':True})
         self.assertEqual([x['id'] for x in personal_feed(self.a.pk)['matches']],[row.pk])
         self.assertEqual(personal_feed(self.c.pk)['matches'],[])
     def test_repeat_catches_up_once_and_never_publishes(self):

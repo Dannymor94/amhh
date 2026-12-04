@@ -13,9 +13,9 @@ class MapTests(TransactionTestCase):
         self.rare=Skill.objects.create(name='rare-synthetic')
     def test_open_status_requires_consent_and_expires(self):
         self.client.force_login(self.actor.user)
-        self.client.post('/me/profile/',{'headline':'Engineer','skills':'python','open_to_opportunities':'on'})
+        self.client.post('/me/profile/',{'revision':0,'headline':'Engineer','skills':'python','open_to_opportunities':'on'})
         self.assertFalse(Profile.objects.exists())
-        self.assertEqual(self.client.post('/me/profile/',{'headline':'Engineer','skills':'python','discoverable':'on','open_to_opportunities':'on'}).status_code,302)
+        self.assertEqual(self.client.post('/me/profile/',{'revision':0,'headline':'Engineer','skills':'python','discoverable':'on','open_to_opportunities':'on'}).status_code,302)
         p=Profile.objects.get()
         self.assertTrue(p.open_until>timezone.now())
         self.assertEqual(len(discover(self.actor.pk,'','open')['profiles']),1)
