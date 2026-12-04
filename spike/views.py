@@ -64,6 +64,8 @@ def opportunities(request):
     side = request.GET.get('side','all')
     fmt = request.GET.get('format','all')
     try:
+        from .search import search_filters
+        q,kind,side,fmt=search_filters(q,kind,side,fmt)
         results = discover(actor,q,kind,side,fmt,request.GET.get('listing_page',1),request.GET.get('profile_page',1))
     except Rejected:
         return denied()

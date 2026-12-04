@@ -181,10 +181,10 @@ class DemoScreenProbe(LiveServerTestCase):
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
-                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url,profile_url,'/contacts/']),
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url,profile_url,'/contacts/','/contacts/blocks/','/saved/','/membership/handover/']),
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url,f'/listings/{listing}/edit/']),
             ('demo_rep',['/membership/','/membership/managed/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/']),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0

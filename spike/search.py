@@ -5,7 +5,7 @@ from django.db.models import Q, Case, When, Value, BooleanField, Count, F
 from django.utils import timezone
 from .domains import DOMAINS
 from .market_contract import INTENTS,LABELS,contract
-from .models import Listing, Profile, Application, Skill, Agreement
+from .models import Listing, Profile, Application, Skill, Agreement, FavoriteListing
 from .services import lock_members, Rejected
 from .paging import page_rows
 
@@ -42,15 +42,21 @@ def listings(now=None):
 def available_listings(now=None):
     return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
 
+def search_filters(q,kind,side,fmt):
+    if not isinstance(q,str) or len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}: raise ValueError('invalid search')
+    if side not in {'all','demand','offer'}: raise ValueError('invalid side')
+    if fmt not in {'all',*FORMAT_LABELS}: raise ValueError('invalid format')
+    if kind in {'people','open'}: side,fmt='all','all'
+    elif kind=='learning' and fmt not in {'all','course','mentoring','unspecified'}: fmt='all'
+    elif kind in {'work','freelance'} and fmt in {'course','mentoring'}: fmt='all'
+    return q.strip(),kind,side,fmt
+
 @transaction.atomic
 def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_page=1):
     lock_members(actor)
-    if len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}:
-        raise ValueError('invalid search')
-    if side not in {'all','demand','offer'}: raise ValueError('invalid side')
-    if fmt not in {'all','course','mentoring','unspecified'}: raise ValueError('invalid learning format')
+    q,kind,side,fmt=search_filters(q,kind,side,fmt)
     qs = available_listings()
-    if kind=='learning' and fmt!='all': qs=qs.filter(format=fmt)
+    if fmt!='all': qs=qs.filter(format=fmt)
     if side!='all': qs=qs.filter(intent__in=[key for key,v in INTENTS.items() if v[1]==side])
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
@@ -72,7 +78,9 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
     rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text'),LIMIT,listing_page)
     people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open'),LIMIT,profile_page)
     decorate(rows)
+    saved=set(FavoriteListing.objects.filter(member_id=actor,listing_id__in=[r['id'] for r in rows]).values_list('listing_id',flat=True))
     for row in rows:
+        row['favorite']=row['id'] in saved
         row['intent_label']=LABELS[row['intent']]
         row['free']=row['capacity']-row['reserved']
     return {
@@ -88,6 +96,7 @@ def visible_listing(actor,pk):
         raise Rejected('not found')
     owner=row.pop('owner_id')
     row['own']=owner==actor
+    row['favorite']=FavoriteListing.objects.filter(member_id=actor,listing_id=pk).exists()
     own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status','listing_content_revision').first()
     row['needs_reconfirm']=bool(own_reply and own_reply['status']=='pending' and own_reply['listing_content_revision']!=row['content_revision'])
     row['applied']=own_reply is not None

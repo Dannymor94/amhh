@@ -1,10 +1,14 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
+    path('saved/',saved_market_views.saved,name='saved_market'),
+    path('saved/listings/<int:pk>/',saved_market_views.listing,name='favorite_listing'),
+    path('saved/searches/new/',saved_market_views.save,name='saved_search_add'),
+    path('saved/searches/<int:pk>/remove/',saved_market_views.remove,name='saved_search_remove'),
     path('for-you/',market_views.feed,name='personal_feed'),
     path('subscriptions/<int:pk>/delete/',market_views.delete_watch,name='delete_watch'),
     path('listings/<int:pk>/repeat/',market_views.repeat,name='repeat_need'),

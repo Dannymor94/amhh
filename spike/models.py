@@ -426,3 +426,21 @@ class AdminHandover(models.Model):
             models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','cancelled','declined','expired']),name='handover_valid_state'),
             models.UniqueConstraint(fields=('source',),condition=models.Q(status='pending'),name='one_pending_admin_handover'),
         ]
+
+
+class FavoriteListing(models.Model):
+    member=models.ForeignKey(Member,on_delete=models.PROTECT)
+    listing=models.ForeignKey(Listing,on_delete=models.CASCADE)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('member','listing'),name='one_favorite_listing')]
+
+class SavedSearch(models.Model):
+    member=models.ForeignKey(Member,on_delete=models.PROTECT)
+    query=models.CharField(max_length=120,blank=True,default='')
+    kind=models.CharField(max_length=16,default='all')
+    side=models.CharField(max_length=16,default='all')
+    format=models.CharField(max_length=16,default='all')
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('member','query','kind','side','format'),name='one_saved_search')]

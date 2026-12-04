@@ -27,6 +27,8 @@ SECTIONS={
     'notifications':(m.Notification,'member_id',('id','kind','object_id','created_at','read_at')),
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),
     'recurrences':(m.RecurringNeed,'listing__owner_id',('id','listing_id','interval_days','revision','next_due')),
+    'favorites':(m.FavoriteListing,'member_id',('id','listing_id','created_at')),
+    'saved_searches':(m.SavedSearch,'member_id',('id','query','kind','side','format','created_at')),
     'handover_sent':(m.AdminHandover,'source_id',('id','status','created_at','expires_at','decided_at')),
     'handover_received':(m.AdminHandover,'target_id',('id','status','created_at','expires_at','decided_at')),
     'contact_blocks':(m.ContactBlock,'owner_id',('id','target_id','created_at')),
