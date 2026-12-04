@@ -72,3 +72,13 @@ def pending(actor):
     qs=Member.objects.filter(active=False,minimized_at__isnull=True,role='member',id__in=Invitation.objects.exclude(used_by=None).values('used_by_id')).exclude(id__in=MembershipDecision.objects.values('member_id'))
     if member.role=='unit_representative': qs=qs.filter(unit=member.unit)
     return list(qs.order_by('pk').values('id','unit','user__username')[:50])
+
+
+@transaction.atomic
+def managed_members(actor,page=1):
+    from .paging import page_rows
+    a=lock_members(actor)[actor]
+    if a.role not in {'central_admin','unit_representative'}: raise Rejected('not authorized')
+    qs=Member.objects.filter(active=True,role='member').exclude(pk=actor)
+    if a.role=='unit_representative': qs=qs.filter(unit=a.unit)
+    return page_rows(qs.order_by('pk').values('id','unit','user__username'),30,page)

@@ -12,9 +12,20 @@ def clean_reason(value):
 
 @transaction.atomic
 def open_dispute(actor,pk,revision,reason):
-    row=scope(pk,actor,write=True)
+    # A remaining active party may ask for human review even after the
+    # other party loses access. Preserve canonical lock order.
+    participants=participant_ids(pk)
+    if actor not in participants: raise Rejected('not authorized')
+    members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=participants).order_by('pk')}
+    if set(members)!=participants or not members[actor].active: raise Rejected('not authorized')
+    row=Agreement.objects.select_for_update().get(pk=pk)
     reason=clean_reason(reason)
-    if row.status!='active' or row.revision!=revision: raise Rejected('not disputable')
+    inactive=not all(m.active for m in members.values())
+    if parties(row)!=participants or row.revision!=revision or (row.status!='active' and not (inactive and row.status=='amending')): raise Rejected('not disputable')
+    if row.status=='amending':
+        from .models import TermsRevision
+        if TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').update(status='declined')!=1:
+            raise Rejected('missing amendment')
     other=next(iter(parties(row)-{actor}))
     # No ordinary ticket cap can suppress the first dispute on an active agreement.
     ticket=SupportTicket.objects.create(author_id=actor,conflict_member_id=other,category='dispute',body=reason)
@@ -23,7 +34,7 @@ def open_dispute(actor,pk,revision,reason):
     row.save(update_fields=['revision','status'])
     dispute=AgreementDispute.objects.create(agreement=row,ticket=ticket,revision=row.revision)
     for member in sorted(parties(row)):
-        notify(member,'dispute_open',row.pk,f'dispute:{dispute.pk}:open')
+        if members[member].active: notify(member,'dispute_open',row.pk,f'dispute:{dispute.pk}:open')
     return dispute
 
 @transaction.atomic

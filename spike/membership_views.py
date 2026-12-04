@@ -103,3 +103,25 @@ class MemberPasswordChangeView(PasswordChangeView):
                 RecoveryCode.objects.filter(member__user_id=request.user.pk).delete()
             return response
         return guarded_attempt(request.user.get_username(),change)
+
+
+@never_cache
+@require_http_methods(['GET'])
+def managed(request):
+    from .membership import managed_members
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: rows,pager=managed_members(actor,request.GET.get('page',1))
+    except Rejected: return denied()
+    return render(request,'spike/managed_members.html',{'rows':rows,'pager':pager})
+
+@never_cache
+@csrf_protect
+@require_POST
+def revoke(request,pk):
+    from .services import revoke_member
+    actor=actor_id(request)
+    if actor is None or request.POST.get('confirm')!='revoke': return denied()
+    try: revoke_member(actor,pk)
+    except Rejected: return denied()
+    return redirect('managed_members')

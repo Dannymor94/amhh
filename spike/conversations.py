@@ -31,7 +31,9 @@ def thread(pk,actor,page=1):
     evidence=evidence_for_agreement(row,actor)
     pending=TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').first()
     approved=bool(pending and TermsApproval.objects.filter(proposal=pending,member_id=actor).exists())
-    return {'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
+    from .models import Member
+    counterpart_active=Member.objects.filter(pk__in=parties(row)-{actor},active=True).exists()
+    return {'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
             'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
