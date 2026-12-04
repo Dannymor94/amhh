@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Disposable CI cluster only. Never run on a shared production server.
+set -euo pipefail
+umask 077
+[[ "${GITHUB_ACTIONS:-}" == true && "${CI:-}" == true ]]
+[[ "${POSTGRES_CONTAINER:-}" =~ ^[a-f0-9]{64}$ ]]
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pg() { docker exec -i "$POSTGRES_CONTAINER" "$@"; }
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres <<'SQL'
+CREATE ROLE amhh_stage_app LOGIN PASSWORD 'synthetic-stage-ci-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 6;
+CREATE ROLE neighbor_app LOGIN PASSWORD 'synthetic-neighbor-ci-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 3;
+CREATE DATABASE amhh_stage;
+CREATE DATABASE neighbor;
+REVOKE ALL ON DATABASE amhh_stage FROM PUBLIC;
+REVOKE ALL ON DATABASE neighbor FROM PUBLIC;
+-- Baseline DB belongs only to the disposable CI cluster.
+REVOKE CONNECT ON DATABASE amhh FROM PUBLIC;
+GRANT CONNECT ON DATABASE amhh_stage TO amhh_stage_app;
+GRANT CONNECT ON DATABASE neighbor TO neighbor_app;
+SQL
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d amhh_stage <<'SQL'
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE,CREATE ON SCHEMA public TO amhh_stage_app;
+SQL
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d neighbor <<'SQL'
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE,CREATE ON SCHEMA public TO neighbor_app;
+SET ROLE neighbor_app;
+CREATE TABLE sentinel (value text NOT NULL);
+INSERT INTO sentinel VALUES ('neighbor-unchanged');
+SQL
+export DJANGO_SETTINGS_MODULE=spike.shared_stage_settings AMHH_SHARED_STAGE=synthetic-only AMHH_STAGE_ORIGIN=https://localhost:18443
+export AMHH_SECRET_KEY="$(openssl rand -hex 32)" AMHH_PROXY_TOKEN="$(openssl rand -hex 32)"
+export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=amhh_stage PGUSER=amhh_stage_app PGPASSWORD=synthetic-stage-ci-only PGSSLMODE=disable
+fail() { if "$@" >"$work/refused" 2>&1; then echo 'Unexpected success'; exit 1; fi; }
+fail env PGDATABASE=neighbor python -m ops.shared_stage migrate
+fail env PGUSER=amhh python -m ops.shared_stage check
+fail env PGHOST=example.invalid python -m ops.shared_stage check
+fail env AMHH_SHARED_STAGE= python -m ops.shared_stage check
+fail env PGPASSWORD= python -m ops.shared_stage check
+python -m ops.shared_stage check
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'GRANT CONNECT ON DATABASE neighbor TO amhh_stage_app'
+fail python -m ops.shared_stage check
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'REVOKE CONNECT ON DATABASE neighbor FROM amhh_stage_app'
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'ALTER ROLE amhh_stage_app CONNECTION LIMIT -1'
+fail python -m ops.shared_stage check
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres -c 'ALTER ROLE amhh_stage_app CONNECTION LIMIT 6'
+python -m ops.shared_stage migrate
+python -m spike.demo_seed seed > "$work/accounts.json"
+# Re-run migration and verify persistent data across independent processes.
+python -m ops.shared_stage migrate
+python - <<'PY'
+import django
+django.setup()
+from django.db import connection
+from spike.models import Member,Listing,Agreement
+from spike.market_contract import INTENTS
+assert Member.objects.count()==11
+assert set(Listing.objects.values_list('intent',flat=True))==set(INTENTS)
+assert Agreement.objects.filter(status='completed').count()==1
+with connection.cursor() as c:
+    c.execute("SELECT current_setting('statement_timeout'),current_setting('lock_timeout'),current_setting('idle_in_transaction_session_timeout')")
+    assert c.fetchone()==('15s','5s','30s')
+PY
+python - <<'PY'
+import psycopg
+for db,user,password in [('neighbor','amhh_stage_app','synthetic-stage-ci-only'),('amhh_stage','neighbor_app','synthetic-neighbor-ci-only')]:
+    try: psycopg.connect(host='127.0.0.1',port=5432,dbname=db,user=user,password=password).close()
+    except psycopg.OperationalError: pass
+    else: raise AssertionError('cross database access permitted')
+PY
+# Dump with restricted app role using the actual staging backup command.
+# PostgreSQL clients from the same pinned service container via local wrappers.
+mkdir -m 700 "$work/bin" "$work/backups"
+# Host runner clients must be compatible with PostgreSQL 17; use the service image binaries.
+# Copy client binaries is not portable, so use installed matching host clients via CI setup.
+python -m ops.shared_stage backup "$work/backups" > "$work/backup.json"
+python - "$work" <<'PY'
+import sys,json,hashlib
+from pathlib import Path
+work=Path(sys.argv[1]);info=json.loads((work/'backup.json').read_text())
+p=work/'backups'/info['file']
+assert p.stat().st_mode & 0o777==0o600
+with p.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==info['sha256']
+PY
+backup=$(find "$work/backups" -name '*.dump' -type f)
+pg createdb -U amhh amhh_stage_restore
+pg pg_restore -U amhh --exit-on-error --single-transaction --no-owner --no-acl -d amhh_stage_restore < "$backup"
+[[ "$(pg psql -X -At -U amhh -d amhh_stage_restore -c 'SELECT count(*) FROM spike_member')" == 11 ]]
+[[ "$(pg psql -X -At -U amhh -d neighbor -c 'SELECT value FROM sentinel')" == neighbor-unchanged ]]
+# No DROP or restore into source/neighbor. Service container is disposed by CI.
+echo 'SHARED_DB_PASS restricted_role=1 wrong_target=1 cross_db_denied=2 timeouts=1 persistence=1 backup_restore=1 neighbor_unchanged=1'

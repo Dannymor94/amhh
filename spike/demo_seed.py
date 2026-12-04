@@ -26,6 +26,12 @@ from .opportunity_map import skill_map
 def guard():
     cfg=connection.settings_dict
     name=cfg['NAME']
+    from django.conf import settings
+    if settings.SETTINGS_MODULE=='spike.shared_stage_settings':
+        if os.getenv('AMHH_SHARED_STAGE')!='synthetic-only' or name!='amhh_stage':
+            raise RuntimeError('explicit isolated shared staging required')
+        connection.ensure_connection() # guarded backend validates identity and privileges
+        return
     is_ci=os.getenv('GITHUB_ACTIONS')=='true' and re.fullmatch(r'amhh_demo_[0-9]+_[0-9]+',name)
     if os.getenv('AMHH_DEMO')!='synthetic-only' or cfg['HOST'] not in {'localhost','127.0.0.1','::1'} or (name!='amhh_demo' and not is_ci):
         raise RuntimeError('explicit isolated local demo database required')

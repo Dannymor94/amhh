@@ -79,3 +79,31 @@ jobs:
       - run: python -m pip install pip-audit==2.10.1
       - run: python -m pip_audit --no-deps --disable-pip -r requirements.lock
       - run: python -m pip_audit --no-deps --disable-pip -r requirements.demo.txt
+  shared-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: amhh
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: amhh
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd=pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.lock
+      - name: Shared PostgreSQL restricted role and isolated backup drill
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          bash -n ops/shared_stage_drill.sh
+          pg_dump --version
+          bash ops/shared_stage_drill.sh
