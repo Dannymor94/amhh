@@ -87,3 +87,23 @@ def application_decision(request,pk):
     try: decide_application(pk,actor,request.POST.get('action'))
     except (Rejected,Application.DoesNotExist): return denied()
     return redirect('workspace')
+
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def listing_edit(request,pk):
+    from .account import ListingEditForm,listing_initial,update_listing
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: initial=listing_initial(actor,pk)
+    except Rejected: return denied()
+    form=ListingEditForm(request.POST if request.method=='POST' else None,initial=initial)
+    status=200
+    if request.method=='POST' and form.is_valid():
+        try: update_listing(actor,pk,form.cleaned_data)
+        except Rejected:
+            form.add_error(None,'Не удалось сохранить: объявление изменилось, связано с инициативой или принятой договорённостью. Проверьте актуальные данные.')
+            status=409
+        else: return redirect('listing_detail',pk=pk)
+    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать объявление','market_kind':initial['kind']},status=status)

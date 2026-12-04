@@ -41,7 +41,7 @@ def revoke_member(actor, target):
     append(actor,'membership_revoked',target)
 
 @transaction.atomic
-def apply(listing_id, actor, body=''):
+def apply(listing_id, actor, body='',expected_content_revision=None):
     if not isinstance(body,str) or len(body)>2000 or (body and not body.strip()):
         raise Rejected('invalid reply')
     body=body.strip()
@@ -50,13 +50,15 @@ def apply(listing_id, actor, body=''):
     listing = Listing.objects.select_for_update().get(pk=listing_id)
     if listing.owner_id != owner or listing.owner_id == actor or listing.kind not in DOMAINS or listing.status != 'active' or listing.expires_at <= timezone.now():
         raise Rejected('listing not eligible')
+    if expected_content_revision is not None and (type(expected_content_revision) is not int or expected_content_revision!=listing.content_revision):
+        raise Rejected('stale listing content')
     existing=Application.objects.filter(listing=listing,member_id=actor).first()
     if existing:
         if existing.body!=body: raise Rejected('reply already submitted')
         return existing
     if Application.objects.filter(listing=listing,accepted=True).count()>=listing.capacity:
         raise Rejected('capacity exhausted')
-    app,created=Application.objects.get_or_create(listing=listing, member_id=actor,defaults={'body':body})
+    app,created=Application.objects.get_or_create(listing=listing, member_id=actor,defaults={'body':body,'listing_content_revision':listing.content_revision})
     if created:
         from .notifications import notify
         notify(owner,'application',app.pk,f'application:{app.pk}')
@@ -73,7 +75,7 @@ def accept(application_id, actor):
     if listing.owner_id != actor or app.listing_id != listing.pk or app.member_id != candidate['member_id'] or listing.kind not in DOMAINS:
         raise Rejected('not authorized')
     if app.accepted: return Agreement.objects.get(application=app)
-    if app.status!='pending': raise Rejected('reply is not pending')
+    if app.status!='pending' or app.listing_content_revision!=listing.content_revision: raise Rejected('reply is not pending or needs reconfirmation')
     if listing.status != 'active' or listing.expires_at <= timezone.now() or Application.objects.filter(listing=listing, accepted=True).count() >= listing.capacity:
         raise Rejected('capacity or lifecycle')
     _,_,owner_role,applicant_role=contract(listing.kind,listing.intent)
@@ -246,3 +248,21 @@ def decline_terms(agreement_id, actor, expected_revision):
     agreement.status = 'active'
     agreement.save(update_fields=['revision','status'])
     return agreement
+
+
+@transaction.atomic
+def reconfirm_application(listing_id,actor,expected_content_revision):
+    seed=Listing.objects.filter(pk=listing_id).values_list('owner_id',flat=True).first()
+    if seed is None: raise Rejected('not found')
+    lock_members(actor,seed)
+    listing=Listing.objects.select_for_update().filter(pk=listing_id,owner_id=seed,status='active',expires_at__gt=timezone.now()).first()
+    if listing is None or type(expected_content_revision) is not int or listing.content_revision!=expected_content_revision:
+        raise Rejected('stale or unavailable')
+    app=Application.objects.select_for_update().filter(listing=listing,member_id=actor,status='pending').first()
+    if not app: raise Rejected('not pending')
+    if app.listing_content_revision!=listing.content_revision:
+        app.listing_content_revision=listing.content_revision
+        app.save(update_fields=['listing_content_revision'])
+        from .notifications import notify
+        notify(seed,'application',app.pk,f'application:{app.pk}:revision:{listing.content_revision}')
+    return app

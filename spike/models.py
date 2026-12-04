@@ -26,6 +26,7 @@ class Listing(models.Model):
     capacity = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
+    content_revision = models.PositiveBigIntegerField(default=0)
     reminded_revision = models.PositiveIntegerField(null=True,blank=True)
     publish_nonce = models.UUIDField(null=True,blank=True)
     publish_digest = models.CharField(max_length=64,blank=True,default='')
@@ -44,6 +45,7 @@ class Listing(models.Model):
 class Application(models.Model):
     listing = models.ForeignKey(Listing, on_delete=models.PROTECT)
     member = models.ForeignKey(Member, on_delete=models.PROTECT)
+    listing_content_revision = models.PositiveBigIntegerField(default=0)
     accepted = models.BooleanField(default=False)
     status = models.CharField(max_length=16,default='pending')
     body = models.TextField(blank=True,default='')

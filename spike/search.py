@@ -83,12 +83,13 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=listings().filter(pk=pk).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text').first()
+    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status').first()
     if row is None:
         raise Rejected('not found')
     owner=row.pop('owner_id')
     row['own']=owner==actor
-    own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status').first()
+    own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status','listing_content_revision').first()
+    row['needs_reconfirm']=bool(own_reply and own_reply['status']=='pending' and own_reply['listing_content_revision']!=row['content_revision'])
     row['applied']=own_reply is not None
     row['reply_status']=own_reply['status'] if own_reply else ''
     row['agreement_id']=Agreement.objects.filter(application__listing_id=pk,application__member_id=actor).values_list('pk',flat=True).first() if row['reply_status']=='accepted' else None

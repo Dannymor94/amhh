@@ -96,9 +96,7 @@ def save_profile(actor,data):
         suppress_snapshot(profiles=True)
     return p
 
-@transaction.atomic
-def publish(actor,data):
-    lock_members(actor)
+def publication_payload(data):
     if data['kind'] not in DOMAINS:
         raise Rejected('invalid domain')
     kind=data['kind']; intent=data.get('intent') or LEGACY[kind]
@@ -117,11 +115,17 @@ def publish(actor,data):
         raise Rejected('invalid skills')
     skills=sorted(set(' '.join(x.casefold().split()) for x in raw_skills))
     if any(len(x)>120 for x in skills): raise Rejected('invalid skills')
-    nonce=data.get('publish_nonce')
-    if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
     payload={'kind':kind,'intent':intent,'format':fmt,'title':data['title'].strip(),
         'description':data['description'].strip(),'capacity':data['capacity'],'price_text':data.get('price_text','').strip(),
         'duration_text':data.get('duration_text','').strip()}
+    return payload,skills
+
+@transaction.atomic
+def publish(actor,data):
+    lock_members(actor)
+    payload,skills=publication_payload(data)
+    nonce=data.get('publish_nonce')
+    if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
     digest=hashlib.sha256(json.dumps({**payload,'skills':skills},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     if nonce is not None:
         existing=Listing.objects.filter(owner_id=actor,publish_nonce=nonce).first()
@@ -165,12 +169,55 @@ def workspace(actor,domain='all',pages=None):
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
     incoming=lane('incoming',Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
                   .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
-                  .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open'))
+                  .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).order_by('-pk')
-                  .values('id','listing__title','listing__kind','accepted','status','body'))
+                  .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     return {'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
+
+
+class ListingEditForm(ListingForm):
+    revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
+    publish_nonce=None
+    kind=None
+    intent=None
+
+@transaction.atomic
+def listing_initial(actor,pk):
+    lock_members(actor)
+    item=Listing.objects.filter(pk=pk,owner_id=actor).first()
+    if not item: raise Rejected('not found')
+    return {k:getattr(item,k) for k in ('revision','kind','intent','format','title','description','capacity','price_text','duration_text')}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
+
+@transaction.atomic
+def update_listing(actor,pk,data):
+    lock_members(actor)
+    item=Listing.objects.select_for_update().filter(pk=pk,owner_id=actor).first()
+    if not item or type(data.get('revision')) is not int or data['revision']!=item.revision:
+        raise Rejected('stale or forbidden')
+    if item.status not in {'active','archived'}:
+        raise Rejected('invalid lifecycle')
+    # An initiative's listing must continue to represent its approved task.
+    from .models import Initiative
+    if Initiative.objects.filter(listing=item).exists():
+        raise Rejected('initiative task immutable')
+    payload,skills=publication_payload(data|{'kind':item.kind,'intent':item.intent})
+    previous=list(item.skills.order_by('name').values_list('name',flat=True))
+    if all(getattr(item,k)==v for k,v in payload.items()) and previous==skills:
+        return item
+    # Until a versioned agreement metadata snapshot exists, keep publications
+    # with accepted replies immutable. New scope goes in a new publication.
+    if Application.objects.filter(listing=item,accepted=True).exists():
+        raise Rejected('accepted agreements require immutable publication')
+    for key,value in payload.items(): setattr(item,key,value)
+    item.revision+=1
+    item.content_revision+=1
+    item.save(update_fields=[*payload,'revision','content_revision'])
+    item.skills.set([Skill.objects.get_or_create(name=s)[0] for s in skills])
+    from .opportunity_map import suppress_snapshot
+    suppress_snapshot(markets=True)
+    return item

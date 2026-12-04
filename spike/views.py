@@ -92,7 +92,15 @@ def listing_apply(request, pk):
     if actor is None:
         return denied()
     try:
-        apply(pk,actor,request.POST.get('body',''))
+        revision=request.POST.get('content_revision')
+        if revision is None:
+            # Legacy clients may apply only to never-edited content.
+            revision='0'
+        if not revision.isascii() or not revision.isdecimal() or len(revision)>19: return denied()
+        if request.POST.get('action')=='reconfirm':
+            from .services import reconfirm_application
+            reconfirm_application(pk,actor,int(revision))
+        else: apply(pk,actor,request.POST.get('body',''),int(revision))
     except (Rejected,Listing.DoesNotExist):
         return denied()
     return redirect('listing_detail',pk=pk)
