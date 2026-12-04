@@ -10,7 +10,7 @@ PAGE_SIZE=100
 # Explicit allowlist: never serialize auth hashes, code/nonce/digests, raw event
 # payloads, other people's messages/reviews, admin notes or session data.
 SECTIONS={
-    'profile':(m.Profile,'member_id',('id','headline','summary','discoverable','recommendations_opt_in','open_until','revision')),
+    'profile':(m.Profile,'member_id',('id','headline','summary','experience','interests','region','contact_opt_in','discoverable','recommendations_opt_in','open_until','revision')),
     'listings':(m.Listing,'owner_id',('id','kind','intent','format','title','description','price_text','duration_text','status','capacity','expires_at','revision')),
     'applications':(m.Application,'member_id',('id','listing_id','body','status')),
     'messages':(m.Message,'sender_id',('id','agreement_id','body','created_at')),
@@ -27,6 +27,8 @@ SECTIONS={
     'notifications':(m.Notification,'member_id',('id','kind','object_id','created_at','read_at')),
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),
     'recurrences':(m.RecurringNeed,'listing__owner_id',('id','listing_id','interval_days','revision','next_due')),
+    'contact_requests':(m.ContactRequest,'sender_id',('id','body','status','created_at','updated_at')),
+    'contact_replies':(m.ContactRequest,'recipient_id',('id','reply','status','created_at','updated_at')),
     'requests':(m.PrivacyRequest,'member_id',('id','status','created_at','updated_at','acknowledged_at')),
     'review_grants':(m.InitiativeReviewGrant,'reviewer_id',('id','initiative_id','expires_at','revoked_at','created_at')),
     'initiative_reviews':(m.InitiativeAcceptance,'reviewer_id',('id','initiative_id','decision','reason','created_at')),

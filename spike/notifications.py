@@ -5,7 +5,7 @@ from .models import Notification
 from .services import lock_members, Rejected
 from .paging import page_rows
 
-LABELS={'market_match':'Новое совпадение по подписке','market_repeat':'Проверьте повторяющуюся потребность','application_rejected':'Отклик отклонён','application_withdrawn':'Отклик отозван','application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено','listing_due':'Подтвердите актуальность объявления','dispute_open':'Открыт спор','dispute_resolved':'Модератор рассмотрел спор','initiative_review':'Назначена независимая приёмка задачи'}
+LABELS={'contact_request':'Новый запрос на знакомство','contact_result':'Решение по запросу на знакомство','market_match':'Новое совпадение по подписке','market_repeat':'Проверьте повторяющуюся потребность','application_rejected':'Отклик отклонён','application_withdrawn':'Отклик отозван','application':'Новый отклик','accepted':'Отклик принят','message':'Новое сообщение','completed':'Сотрудничество завершено','listing_due':'Подтвердите актуальность объявления','dispute_open':'Открыт спор','dispute_resolved':'Модератор рассмотрел спор','initiative_review':'Назначена независимая приёмка задачи'}
 
 def notify(member,kind,object_id,key):
     if kind not in LABELS: raise ValueError('unknown notification')

@@ -124,6 +124,10 @@ class Profile(models.Model):
     revision = models.PositiveBigIntegerField(default=1)
     member = models.OneToOneField(Member, on_delete=models.PROTECT)
     headline = models.CharField(max_length=120)
+    experience = models.TextField(blank=True,default='')
+    interests = models.TextField(blank=True,default='')
+    region = models.CharField(max_length=120,blank=True,default='')
+    contact_opt_in = models.BooleanField(default=False)
     summary = models.TextField(blank=True, default='')
     discoverable = models.BooleanField(default=False)
     recommendations_opt_in = models.BooleanField(default=False)
@@ -362,3 +366,19 @@ class RequestBudgetBucket(models.Model):
     bucket=models.PositiveIntegerField(primary_key=True)
     window_started=models.DateTimeField()
     used=models.PositiveSmallIntegerField(default=0)
+
+
+class ContactRequest(models.Model):
+    sender=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    recipient=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    body=models.TextField()
+    reply=models.TextField(blank=True,default='')
+    status=models.CharField(max_length=16,default='pending')
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=~models.Q(sender=models.F('recipient')),name='contact_not_self'),
+            models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','declined','withdrawn']),name='contact_valid_state'),
+            models.UniqueConstraint(fields=('sender','recipient'),name='one_contact_per_direction'),
+        ]

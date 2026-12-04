@@ -26,6 +26,10 @@ class ProfileForm(forms.Form):
     revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
     headline=forms.CharField(max_length=120,label='Профессия или специализация')
     summary=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='О себе')
+    experience=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='Опыт и примеры работ (без чужих персональных данных)')
+    interests=forms.CharField(max_length=1000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Что хочу развивать')
+    region=forms.CharField(max_length=120,required=False,label='Город или регион (необязательно, без адреса)')
+    contact_opt_in=forms.BooleanField(required=False,label='Разрешить личные запросы на знакомство')
     skills=forms.CharField(max_length=600,required=False,label='Навыки через запятую')
     discoverable=forms.BooleanField(required=False,label='Показывать профиль в поиске')
     recommendations_opt_in=forms.BooleanField(required=False,label='Подбирать мне публикации по моим навыкам')
@@ -36,6 +40,8 @@ class ProfileForm(forms.Form):
         data=super().clean()
         if data.get('open_to_opportunities') and not data.get('discoverable'):
             self.add_error('discoverable','Для этого статуса включите видимость профиля.')
+        if data.get('contact_opt_in') and not data.get('discoverable'):
+            self.add_error('discoverable','Для запросов включите видимость профиля.')
         return data
 
 class ListingForm(forms.Form):
@@ -67,7 +73,7 @@ def profile_initial(actor):
     lock_members(actor)
     p=Profile.objects.filter(member_id=actor).first()
     if not p: return {'revision':0}
-    return {'revision':p.revision,'headline':p.headline,'summary':p.summary,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
+    return {'revision':p.revision,'headline':p.headline,'summary':p.summary,'experience':p.experience,'interests':p.interests,'region':p.region,'contact_opt_in':p.contact_opt_in,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
             'skills':', '.join(p.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
@@ -87,6 +93,11 @@ def save_profile(actor,data):
     if p is None: p=Profile(member_id=actor,revision=1)
     else: p.revision+=1
     for key in ('headline','summary','discoverable'): setattr(p,key,data[key])
+    for key,limit in [('experience',2000),('interests',1000),('region',120)]:
+        value=data.get(key,'')
+        if not isinstance(value,str) or len(value)>limit: raise Rejected('invalid profile metadata')
+        setattr(p,key,value.strip())
+    p.contact_opt_in=bool(data.get('contact_opt_in',False) and p.discoverable)
     p.recommendations_opt_in=bool(data.get('recommendations_opt_in',False))
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None
     p.save()
