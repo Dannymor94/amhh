@@ -145,6 +145,8 @@ def confirm(agreement_id, actor, expected_revision, evidence=None):
     app = agreement.application
     if participants != {app.member_id, app.listing.owner_id} or agreement.revision != expected_revision or agreement.status not in {'active','completed'}:
         raise Rejected('invalid confirmation')
+    from .models import CancellationProposal
+    if CancellationProposal.objects.filter(agreement=agreement,status='pending').exists(): raise Rejected('cancellation pending')
     kind = app.listing.kind
     required_evidence = evidence_for_agreement(agreement,actor)
     if evidence is None and kind == 'freelance':
@@ -206,6 +208,8 @@ def propose_terms(agreement_id, actor, expected_revision, text):
         raise Rejected('not authorized')
     lock_members(*participants)
     agreement = Agreement.objects.select_for_update().get(pk=agreement_id)
+    from .models import CancellationProposal
+    if CancellationProposal.objects.filter(agreement=agreement,status='pending').exists(): raise Rejected('cancellation pending')
     if agreement.status != 'active' or agreement.revision != expected_revision or text.strip() == agreement.terms:
         raise Rejected('invalid amendment')
     agreement.revision += 1

@@ -73,6 +73,12 @@ def agreement_action(request,pk):
         elif action=='propose': propose_terms(pk,actor,rev,request.POST.get('terms'))
         elif action=='approve': approve_terms(pk,actor,rev)
         elif action=='decline': decline_terms(pk,actor,rev)
+        elif action=='cancel_propose':
+            from .cancellation import propose
+            propose(actor,pk,rev,request.POST.get('reason'))
+        elif action in {'cancel_accept','cancel_decline','cancel_withdraw'}:
+            from .cancellation import decide
+            decide(actor,pk,rev,action.removeprefix('cancel_'))
         elif action=='dispute':
             from .disputes import open_dispute
             open_dispute(actor,pk,rev,request.POST.get('reason'))

@@ -16,6 +16,7 @@ SECTIONS={
     'messages':(m.Message,'sender_id',('id','agreement_id','body','created_at')),
     'reviews':(m.Review,'author_id',('id','agreement_id','score','body','created_at')),
     'confirmations':(m.Confirmation,'member_id',('id','agreement_id','revision','evidence')),
+    'cancellations':(m.CancellationProposal,'proposed_by_id',('id','agreement_id','revision','reason','status','created_at','decided_at')),
     'terms':(m.TermsRevision,'proposed_by_id',('id','agreement_id','revision','text','status')),
     'approvals':(m.TermsApproval,'member_id',('id','proposal_id')),
     'initiatives':(m.Initiative,'author_id',('id','title','description','status','created_at')),

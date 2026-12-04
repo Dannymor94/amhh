@@ -26,6 +26,8 @@ def open_dispute(actor,pk,revision,reason):
         from .models import TermsRevision
         if TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').update(status='declined')!=1:
             raise Rejected('missing amendment')
+    from .models import CancellationProposal
+    CancellationProposal.objects.filter(agreement=row,status='pending').update(status='superseded',decided_at=timezone.now())
     other=next(iter(parties(row)-{actor}))
     # No ordinary ticket cap can suppress the first dispute on an active agreement.
     ticket=SupportTicket.objects.create(author_id=actor,conflict_member_id=other,category='dispute',body=reason)

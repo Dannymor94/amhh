@@ -455,3 +455,19 @@ class SavedSearch(models.Model):
     pay_max=models.PositiveIntegerField(default=0)
     class Meta:
         constraints=[models.UniqueConstraint(fields=('member','query','kind','side','format','region','pay_mode','pay_unit','pay_min','pay_max'),name='one_saved_search')]
+
+
+class CancellationProposal(models.Model):
+    agreement=models.ForeignKey(Agreement,on_delete=models.PROTECT)
+    proposed_by=models.ForeignKey(Member,on_delete=models.PROTECT)
+    revision=models.PositiveIntegerField()
+    reason=models.TextField()
+    status=models.CharField(max_length=16,default='pending')
+    created_at=models.DateTimeField(auto_now_add=True)
+    decided_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[
+            models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','declined','withdrawn','superseded']),name='valid_cancellation_status'),
+            models.UniqueConstraint(fields=('agreement',),condition=models.Q(status='pending'),name='one_pending_cancellation'),
+            models.UniqueConstraint(fields=('agreement','revision'),name='one_cancellation_revision'),
+        ]
