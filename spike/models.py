@@ -315,3 +315,26 @@ class FinanceReport(models.Model):
             models.CheckConstraint(condition=models.Q(revision__gte=1),name='finance_positive_revision'),
             models.CheckConstraint(condition=models.Q(expenses_kopecks__lte=models.F('opening_kopecks')+models.F('donations_kopecks')),name='finance_nonnegative_closing'),
         ]
+
+
+class InitiativeReviewGrant(models.Model):
+    initiative=models.ForeignKey(Initiative,on_delete=models.PROTECT)
+    grantor=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    expires_at=models.DateTimeField()
+    revoked_at=models.DateTimeField(null=True,blank=True)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('initiative',),condition=models.Q(revoked_at__isnull=True),name='one_current_initiative_review_grant'),
+            models.CheckConstraint(condition=~models.Q(grantor=models.F('reviewer')),name='initiative_grant_not_self')]
+
+class InitiativeAcceptance(models.Model):
+    initiative=models.OneToOneField(Initiative,on_delete=models.PROTECT)
+    agreement=models.ForeignKey(Agreement,on_delete=models.PROTECT)
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT)
+    grant=models.ForeignKey(InitiativeReviewGrant,on_delete=models.PROTECT,null=True,blank=True)
+    decision=models.CharField(max_length=20)
+    reason=models.TextField()
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(decision__in=['accepted','changes_requested']),name='valid_initiative_acceptance')]

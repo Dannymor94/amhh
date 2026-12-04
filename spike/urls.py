@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -29,6 +29,7 @@ urlpatterns = [
     path('community/',community_views.center,name='community'),
     path('community/finance/',finance_views.page,name='finance'),
     path('community/finance/<str:period>/history/',finance_views.history,name='finance_history'),
+    path('community/initiative/<int:pk>/review/',initiative_review_views.page,name='initiative_review'),
     path('community/new/<str:kind>/',community_views.new_item,name='community_new'),
     path('community/action/<str:kind>/<int:pk>/',community_views.action,name='community_action'),
     path('support/',community_views.support,name='support'),

@@ -99,7 +99,7 @@ def community_page(actor):
     member=lock_members(actor)[actor]
     initiatives=list(Initiative.objects.filter(author__active=True).annotate(
         votes=Count('initiativevote',filter=Q(initiativevote__member__active=True),distinct=True)
-    ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot')[:50])
+    ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot','initiativeacceptance__decision')[:50])
     groups=list(LearningGroup.objects.filter(organizer__active=True).annotate(
         count=Count('groupinterest',filter=Q(groupinterest__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','organizer_id','count')[:50])

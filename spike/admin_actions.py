@@ -16,6 +16,9 @@ LABELS={
     'event_retry':'Повтор обработки события',
     'privacy_acknowledged':'Запрос на удаление принят к рассмотрению',
     'finance_published':'Опубликована версия финансового отчёта',
+    'initiative_review_granted':'Делегирована приёмка инициативы',
+    'initiative_review_revoked':'Отозвано полномочие приёмки',
+    'initiative_result_reviewed':'Зафиксирована независимая приёмка',
 }
 RULE_KEYS={'group_min','ticket_capacity','initiative_daily','ticket_daily','listing_days','reminder_days'}
 
