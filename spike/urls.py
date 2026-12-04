@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -17,6 +17,8 @@ urlpatterns = [
     path('login/',membership_views.MemberLoginView.as_view(),name='login'),
     path('logout/',LogoutView.as_view(),name='logout'),
     path('account/password/',membership_views.MemberPasswordChangeView.as_view(template_name='spike/editor.html',extra_context={'heading':'Изменить пароль'},success_url=reverse_lazy('membership_status')),name='password_change'),
+    path('account/recovery-code/',recovery_views.issue_code,name='recovery_issue'),
+    path('account/recover/',recovery_views.recover,name='account_recover'),
     path('signup/',membership_views.signup,name='signup'),
     path('membership/status/',membership_views.membership_status,name='membership_status'),
     path('membership/',membership_views.invite_page,name='invite'),

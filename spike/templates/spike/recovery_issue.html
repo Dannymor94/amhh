@@ -1,0 +1,5 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Резервный код восстановления</h1>
+{% if recovery_code %}<article class="card"><h2>Сохраните код сейчас</h2><p>Код показан только один раз. Храните его отдельно от пароля, не отправляйте в переписку и никому не передавайте.</p><p class="description" style="overflow-wrap:anywhere"><code>{{ recovery_code }}</code></p><p>Предыдущий код больше не действует. После использования или смены пароля создайте новый.</p><a class="button secondary" href="{% url 'more' %}">Готово</a></article>
+{% else %}<article class="card"><p>Создайте одноразовый код заранее, пока знаете текущий пароль. Новый код отменяет предыдущий. Без пароля и заранее сохранённого кода автоматическое восстановление пока недоступно.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button>Создать новый код</button></form></article>{% endif %}
+{% endblock %}

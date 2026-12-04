@@ -37,6 +37,6 @@ def guarded_attempt(username,attempt):
     # Hold the per-bucket lock through authentication; concurrent failures
     # cannot all pass an earlier stale count. Django handles password checking.
     response=attempt()
-    row.failures=0 if response.status_code==302 else row.failures+1
+    row.failures=0 if response.status_code==302 or getattr(response,'amhh_auth_success',False) else row.failures+1
     row.save(update_fields=['window_started','failures'])
     return response

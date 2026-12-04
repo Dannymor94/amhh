@@ -270,3 +270,9 @@ class AuthAttemptBucket(models.Model):
     bucket=models.PositiveSmallIntegerField(primary_key=True)
     window_started=models.DateTimeField()
     failures=models.PositiveSmallIntegerField(default=0)
+
+
+class RecoveryCode(models.Model):
+    member=models.OneToOneField(Member,on_delete=models.CASCADE)
+    digest=models.CharField(max_length=64)
+    created_at=models.DateTimeField(auto_now_add=True)

@@ -97,5 +97,9 @@ class MemberPasswordChangeView(PasswordChangeView):
             # cached on the request user when the second request enters.
             request.user.refresh_from_db(fields=['password','is_active'])
             if not request.user.is_active: return denied()
-            return super(MemberPasswordChangeView,self).post(request,*args,**kwargs)
+            response=super(MemberPasswordChangeView,self).post(request,*args,**kwargs)
+            if response.status_code==302:
+                from .models import RecoveryCode
+                RecoveryCode.objects.filter(member__user_id=request.user.pk).delete()
+            return response
         return guarded_attempt(request.user.get_username(),change)
