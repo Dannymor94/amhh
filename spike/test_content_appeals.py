@@ -56,3 +56,18 @@ class ContentAppealTests(TransactionTestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status,'archived')
         self.assertFalse(self.listing.moderation_hidden)
+
+
+    def test_independent_uphold_cannot_be_reversed_by_original_moderator(self):
+        case=submit(self.owner.pk,self.source.pk,'Synthetic appeal')
+        route_tickets()
+        resolve(self.independent.pk,case.pk,'upheld',self.listing.revision,'Independent uphold')
+        with self.assertRaises(Rejected): decide(self.original.pk,self.source.pk,'restore',self.listing.revision,'Override')
+        self.listing.refresh_from_db();self.source.refresh_from_db()
+        self.assertTrue(self.listing.moderation_hidden)
+        self.assertIsNone(self.source.restored_at)
+        self.client.force_login(self.original.user)
+        response=self.client.get(f'/operations/content/{self.source.pk}/')
+        self.assertContains(response,'Первоначальный модератор не может отменить')
+        self.assertNotContains(response,'Снять ограничение модерации')
+        with self.assertRaises(Rejected): submit(self.owner.pk,self.source.pk,'Repeat')

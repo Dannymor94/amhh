@@ -65,3 +65,19 @@ class HandoverTests(TransactionTestCase):
         row.refresh_from_db()
         self.assertEqual(row.status,'expired')
         self.assertEqual(decide(self.b.pk,replacement.pk,'accept',self.password).status,'accepted')
+
+
+    def test_pending_budget_blocks_proposal_and_acceptance(self):
+        from .budget import propose as budget_propose,decide as budget_decide
+        period=timezone.localdate().replace(day=1)
+        data={'infrastructure':100,'support':0,'development':0,'other':0,'expected_donations':0}
+        plan=budget_propose(self.a.pk,period,0,data)
+        with self.assertRaises(Rejected): propose(self.a.pk,self.b.pk,self.password)
+        budget_decide(self.a.pk,plan.pk,'withdraw','Synthetic withdrawal')
+        offer=propose(self.a.pk,self.b.pk,self.password)
+        plan=budget_propose(self.a.pk,period,1,data)
+        with self.assertRaises(Rejected): decide(self.b.pk,offer.pk,'accept',self.password)
+        self.a.refresh_from_db();self.b.refresh_from_db()
+        self.assertEqual((self.a.role,self.b.role),('central_admin','member'))
+        budget_decide(self.a.pk,plan.pk,'withdraw','Synthetic withdrawal')
+        self.assertEqual(decide(self.b.pk,offer.pk,'accept',self.password).status,'accepted')

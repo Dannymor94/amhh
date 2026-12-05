@@ -7,7 +7,7 @@ from django.contrib.auth.hashers import check_password
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from .models import Member,AdminHandover,SupportTicket,InitiativeReviewGrant,PrivacyRequest,ContentReport
+from .models import Member,AdminHandover,SupportTicket,InitiativeReviewGrant,PrivacyRequest,ContentReport,BudgetPlan
 from .services import lock_members,Rejected
 from .notifications import notify
 from .admin_actions import append
@@ -23,7 +23,8 @@ def proof(member,user):
     return hmac.new(settings.SECRET_KEY.encode(),f'amhh-handover-v1:{member.pk}:{user.pk}:{user.password}'.encode(),hashlib.sha256).hexdigest()
 
 def obligations(member,now):
-    return (SupportTicket.objects.filter(assignee=member,status='open').exists()
+    return (BudgetPlan.objects.filter(author=member,status='pending').exists()
+        or SupportTicket.objects.filter(assignee=member,status='open').exists()
         or InitiativeReviewGrant.objects.filter(grantor=member,revoked_at__isnull=True,expires_at__gt=now).exists()
         or PrivacyRequest.objects.filter(acknowledged_by=member,status='acknowledged').exists()
         or ContentReport.objects.filter(ticket__assignee=member,decision='hide',restored_at__isnull=True).exists())
