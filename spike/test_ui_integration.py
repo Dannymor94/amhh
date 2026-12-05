@@ -64,3 +64,22 @@ class UIIntegrationTests(TransactionTestCase):
         self.client.force_login(outsider.user)
         self.assertNotContains(self.client.get(f'/listings/{course.pk}/'),f'/agreements/{g.pk}/thread/')
         self.assertEqual(self.client.get(f'/agreements/{g.pk}/thread/').status_code,404)
+
+    def test_notification_focus_and_direct_accept_preserve_scope(self):
+        course=self.listing('learning','seek_learning','course')
+        b=self.b
+        b.user=get_user_model().objects.create_user(username='synthetic_ui_focus_b');b.save(update_fields=['user'])
+        app=apply(course.pk,b.pk)
+        url=f'/me/?focus_lane=incoming&focus_id={app.pk}'
+        self.client.force_login(b.user)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get(url),'Synthetic course')
+        self.assertContains(self.client.get('/inbox/'),f'focus_lane=incoming&amp;focus_id={app.pk}#incoming')
+        result=self.client.post(f'/applications/{app.pk}/accept/',{'content_revision':0,'open_thread':'1'})
+        self.assertEqual(result.status_code,302)
+        from .models import Agreement
+        agreement=Agreement.objects.get(application=app)
+        self.assertEqual(result.url,f'/agreements/{agreement.pk}/thread/')
+        self.assertEqual(self.client.get('/me/?focus_lane=incoming&focus_id=99999999').status_code,404)
+        self.assertEqual(self.client.get('/me/?focus_lane=invalid&focus_id=1').status_code,404)
