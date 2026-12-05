@@ -37,7 +37,7 @@ def settings_page(request):
 @require_POST
 def available(request):
     actor=actor_id(request)
-    if actor is None or request.POST.get('available') not in {'yes','no'}: return denied()
-    try: availability(actor,request.POST['available']=='yes')
+    if actor is None or request.POST.get('available') not in {'yes','no','release'}: return denied()
+    try: availability(actor,request.POST['available']=='yes',release=request.POST['available']=='release')
     except Rejected: return denied()
     return redirect('support')

@@ -33,8 +33,9 @@ def update_rules(actor,revision,data):
     return row
 
 @transaction.atomic
-def availability(actor,available):
+def availability(actor,available,*,release=False):
     member=lock_members(actor)[actor]
-    if member.role!='central_admin' or type(available) is not bool: raise Rejected('not authorized')
+    if member.role!='central_admin' or type(available) is not bool or type(release) is not bool or (available and release): raise Rejected('not authorized')
     member.support_until=timezone.now()+timedelta(hours=8) if available else None
-    member.save(update_fields=['support_until'])
+    member.support_release=release
+    member.save(update_fields=['support_until','support_release'])

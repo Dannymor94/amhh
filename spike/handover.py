@@ -79,10 +79,10 @@ def decide(actor,pk,action,password):
         RecoveryCode.objects.filter(member=t).delete()
         # Promote before demotion, same transaction. The count of active
         # administrators never decreases, including sole-admin succession.
-        t.role='central_admin';t.support_until=None
-        t.save(update_fields=['role','support_until'])
-        a.role='member';a.support_until=None
-        a.save(update_fields=['role','support_until'])
+        t.role='central_admin';t.support_until=None;t.support_release=False
+        t.save(update_fields=['role','support_until','support_release'])
+        a.role='member';a.support_until=None;a.support_release=False
+        a.save(update_fields=['role','support_until','support_release'])
         item.status='accepted'
     else: item.status='declined' if action=='decline' else 'cancelled'
     item.decided_at=now

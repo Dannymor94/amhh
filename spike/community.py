@@ -132,9 +132,11 @@ def route_tickets(limit=50):
     with connection.cursor() as cur:
         cur.execute('SELECT pg_try_advisory_xact_lock(%s)',[7412201])
         if not cur.fetchone()[0]: return 0
-    admins=list(Member.objects.select_for_update(skip_locked=True).filter(active=True,role='central_admin',support_until__gt=timezone.now()).order_by('pk'))
-    if not admins: return 0
-    ids=[m.pk for m in admins]
+    now=timezone.now()
+    locked=list(Member.objects.select_for_update(skip_locked=True).filter(active=True,role='central_admin').filter(Q(support_until__gt=now)|Q(support_release=True)).order_by('pk'))
+    releasing={m.pk for m in locked if m.support_release}
+    ids=[m.pk for m in locked if not m.support_release and m.support_until and m.support_until>now]
+    if not ids: return 0
     loads={i:0 for i in ids}
     for r in SupportTicket.objects.filter(status='open',assignee_id__in=ids).values('assignee_id').annotate(n=Count('pk')):
         loads[r['assignee_id']]=r['n']
@@ -142,7 +144,7 @@ def route_tickets(limit=50):
     eligible=[i for i in ids if loads[i]<capacity]
     if not eligible: return 0
     tickets=SupportTicket.objects.select_for_update(skip_locked=True,of=('self',)).filter(status='open').filter(
-        Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')
+        Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')|Q(assignee_id__in=releasing)
     )
     # Filter conflicts before slicing even with multiple eligible operators.
     assignable=Q(pk__in=[])
@@ -166,6 +168,14 @@ def route_tickets(limit=50):
         candidates=[i for i in eligible if i not in conflicts and loads[i]<capacity]
         if not candidates: continue
         i=min(candidates,key=lambda k:(loads[k],k))
+        if t.assignee_id in releasing:
+            from .models import TicketHandoff
+            from .admin_actions import append
+            from .notifications import notify
+            if TicketHandoff.objects.filter(ticket=t).count()>=100: continue
+            item=TicketHandoff.objects.create(ticket=t,source_id=t.assignee_id,target_id=i,automatic=True,reason='Плановое отсутствие: разрешена передача')
+            append(t.assignee_id,'ticket_auto_handoff',item.pk)
+            notify(i,'ticket_assigned',t.pk,f'ticket:handoff:{item.pk}')
         t.assignee_id=i
         t.save(update_fields=['assignee'])
         loads[i]+=1

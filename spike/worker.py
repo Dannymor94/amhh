@@ -50,7 +50,7 @@ def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     failed = OutboxEvent.objects.filter(status='failed').count()
     expired = OutboxEvent.objects.filter(status='processing',lease_until__lte=now).count()
     overdue = Listing.objects.filter(status='active',expires_at__lte=now).count()
-    unrouted = SupportTicket.objects.filter(status='open').filter(Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')).count()
+    unrouted = SupportTicket.objects.filter(status='open').filter(Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')|Q(assignee__support_release=True)).count()
     support_overdue = SupportTicket.objects.filter(status='open',created_at__lte=now-timedelta(hours=support_hours)).count()
     watch_overdue=MarketSubscription.objects.filter(member__active=True,next_scan_at__lte=now-timedelta(minutes=30)).count()
     repeat_overdue=RecurringNeed.objects.filter(listing__owner__active=True,interval_days__gt=0,next_due__lte=now-timedelta(hours=1)).count()

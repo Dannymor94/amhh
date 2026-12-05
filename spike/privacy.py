@@ -25,7 +25,7 @@ SECTIONS={
     'groups':(m.LearningGroup,'organizer_id',('id','title','description','status','capacity','start_on','end_on','schedule','topic','revision')),
     'interests':(m.GroupInterest,'member_id',('id','group_id','state','queued_at')),
     'gratitude':(m.Gratitude,'member_id',('id','agreement_id','created_at')),
-    'ticket_handoffs':(m.TicketHandoff,'source_id',('id','ticket_id','reason','created_at')),
+    'ticket_handoffs':(m.TicketHandoff,'source_id',('id','ticket_id','reason','automatic','created_at')),
     'support':(m.SupportTicket,'author_id',('id','category','body','status','created_at')),
     'notifications':(m.Notification,'member_id',('id','kind','object_id','created_at','read_at')),
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),

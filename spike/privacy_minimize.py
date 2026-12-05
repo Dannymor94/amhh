@@ -117,9 +117,10 @@ def _minimize(request_id,confirmation=None):
     member.active=False
     member.unit=0
     member.support_until=None
+    member.support_release=False
     member.user=None
     member.minimized_at=now
-    member.save(update_fields=['active','unit','support_until','user','minimized_at'])
+    member.save(update_fields=['active','unit','support_until','support_release','user','minimized_at'])
     user.delete()
     from .opportunity_map import suppress_snapshot
     suppress_snapshot(markets=True,profiles=True)

@@ -37,3 +37,36 @@ class TicketHandoffTests(TransactionTestCase):
         with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Unavailable')
         client=Client(enforce_csrf_checks=True);client.force_login(self.a.user)
         self.assertEqual(client.post(f'/support/{self.ticket.pk}/handoff/',{'target':self.b.pk,'revision':0,'reason':'Synthetic'}).status_code,403)
+
+    def test_planned_absence_keeps_ticket_until_independent_capacity(self):
+        from .rules import availability
+        from .community import route_tickets
+        from .worker import health
+        from .models import TicketHandoff,Notification
+        availability(self.b.pk,False)
+        availability(self.a.pk,False,release=True)
+        self.assertEqual(route_tickets(),0)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assignee_id,self.a.pk)
+        self.assertEqual(health(timezone.now())['unrouted'],1)
+        availability(self.b.pk,True)
+        self.assertEqual(route_tickets(limit=1),1)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assignee_id,self.b.pk)
+        row=TicketHandoff.objects.get(ticket=self.ticket)
+        self.assertTrue(row.automatic)
+        self.assertEqual((row.source_id,row.target_id),(self.a.pk,self.b.pk))
+        self.assertEqual(Notification.objects.filter(member=self.b,kind='ticket_assigned').count(),1)
+        self.assertEqual(route_tickets(),0)
+        self.assertEqual(health(timezone.now())['unrouted'],0)
+        availability(self.a.pk,True)
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.support_release)
+
+    def test_no_new_work_mode_does_not_move_existing_ticket(self):
+        from .rules import availability
+        from .community import route_tickets
+        availability(self.a.pk,False)
+        self.assertEqual(route_tickets(),0)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assignee_id,self.a.pk)
