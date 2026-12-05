@@ -170,7 +170,7 @@ def publish(actor,data,draft=False):
     return item
 
 @transaction.atomic
-def workspace(actor,domain='all',pages=None):
+def workspace(actor,domain='all',pages=None,focus=None):
     from django.core.paginator import Paginator
     if domain not in {'all','work','learning'}: raise Rejected('invalid workspace direction')
     kinds=['work','freelance'] if domain=='work' else ['learning'] if domain=='learning' else list(DOMAINS)
@@ -181,6 +181,9 @@ def workspace(actor,domain='all',pages=None):
     pages=pages or {}
     navigation={}
     def lane(name,rows):
+        if focus and focus[0]==name:
+            rows=rows.filter(pk=focus[1])
+            if not rows.exists(): raise Rejected('not found')
         # Page each lane independently so completed history cannot bury open work.
         page=Paginator(rows,50).get_page(pages.get(name,1))
         navigation[name]={'number':page.number,'total':page.paginator.num_pages,
@@ -206,7 +209,8 @@ def workspace(actor,domain='all',pages=None):
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     return {'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
-            'ongoing':ongoing,'finished':finished,'navigation':navigation}
+            'ongoing':ongoing,'finished':finished,'navigation':navigation,'focus_lane':focus[0] if focus else '',
+            'default_lane': focus[0] if focus else 'incoming' if any(x['status']=='pending' for x in incoming) else 'agreements' if ongoing else 'outgoing' if outgoing else 'publications' if own else 'finished' if finished else 'incoming'}
 
 
 class ListingEditForm(ListingForm):

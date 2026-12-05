@@ -59,7 +59,13 @@ def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
     pages={name:request.GET.get(name,1) for name in ('publications','incoming','outgoing','agreements','finished')}
-    try: data=workspace(actor,request.GET.get('domain','all'),pages)
+    focus=None
+    lane=request.GET.get('focus_lane',''); raw=request.GET.get('focus_id','')
+    if lane or raw:
+        if lane not in {'incoming','outgoing','publications'} or not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807:
+            return denied()
+        focus=(lane,int(raw))
+    try: data=workspace(actor,request.GET.get('domain','all'),pages,focus)
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 
@@ -72,8 +78,9 @@ def application_accept(request,pk):
     try:
         raw=request.POST.get('content_revision','0')
         if not raw.isascii() or not raw.isdecimal() or len(raw)>19: return denied()
-        accept(pk,actor,int(raw))
+        agreement=accept(pk,actor,int(raw))
     except (Rejected,Application.DoesNotExist): return denied()
+    if request.POST.get('open_thread')=='1': return redirect('thread',pk=agreement.pk)
     return redirect('workspace')
 
 from .lifecycle import transition

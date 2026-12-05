@@ -37,3 +37,18 @@ class NotificationTests(TransactionTestCase):
         self.assertEqual(self.client.post(f'/inbox/{n.pk}/read/').status_code,302)
         n.refresh_from_db()
         self.assertIsNotNone(n.read_at)
+
+    def test_mark_all_read_is_scoped_and_post_only(self):
+        from .notifications import notify
+        a=notify(self.a.pk,'listing_due',1,'synthetic-a')
+        b=notify(self.b.pk,'listing_due',2,'synthetic-b')
+        self.client.force_login(self.a.user)
+        self.assertEqual(self.client.get('/inbox/read-all/').status_code,405)
+        self.assertContains(self.client.get('/inbox/'),'Непрочитанных: 1')
+        self.assertEqual(self.client.post('/inbox/read-all/').status_code,302)
+        a.refresh_from_db(); b.refresh_from_db()
+        self.assertIsNotNone(a.read_at)
+        self.assertIsNone(b.read_at)
+        self.assertContains(self.client.get('/inbox/'),'Непрочитанных: 0')
+        self.a.active=False; self.a.save(update_fields=['active'])
+        self.assertEqual(self.client.post('/inbox/read-all/').status_code,404)
