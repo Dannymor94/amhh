@@ -1,0 +1,5 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>История административных решений</h1><p class="muted">События с момента подключения журнала. Только действия, номера объектов, время и изменения числовых правил. Личные сообщения и причины споров не раскрываются.</p>
+{% for item in rows %}<article class="card"><h2>{{ item.label }}</h2><p>Объект №{{ item.object_id }} · Администратор или представитель №{{ item.actor_id }}</p><small>{{ item.created_at }}</small>{% if item.action == 'rules_changed' %}<p>Версия правил {{ item.details.revision }}</p><dl>{% for change in item.changes %}<dt>{{ change.label }}</dt><dd>{{ change.before }} → {{ change.after }}</dd>{% empty %}<p>Числовые значения не изменились.</p>{% endfor %}</dl>{% endif %}</article>{% empty %}<p>Действий пока нет.</p>{% endfor %}
+{% if pager.total > 1 %}<nav class="tabs">{% if pager.previous %}<a href="?page={{ pager.previous }}">Назад</a>{% endif %}<span>Страница {{ pager.number }} из {{ pager.total }}</span>{% if pager.next %}<a href="?page={{ pager.next }}">Далее</a>{% endif %}</nav>{% endif %}
+{% endblock %}

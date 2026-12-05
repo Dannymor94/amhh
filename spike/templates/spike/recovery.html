@@ -1,0 +1,3 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Восстановить доступ</h1><article class="card"><p>Введите имя пользователя и заранее сохранённый резервный код. После смены пароля код станет недействительным, прежние сеансы завершатся.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button>Установить новый пароль</button></form><p><a href="{% url 'login' %}">Вернуться ко входу</a></p></article>
+{% endblock %}

@@ -1,0 +1,17 @@
+<script>
+(function(){
+"use strict";
+var root=document.documentElement,palettes=["forest","ocean","plum","sand"],modes=["light","dark","auto"],choice={palette:"forest",mode:"light"},media=window.matchMedia("(prefers-color-scheme: dark)");
+try{var stored=JSON.parse(localStorage.getItem("amhh-appearance-v1")||"null");if(stored){if(palettes.includes(stored.palette))choice.palette=stored.palette;if(modes.includes(stored.mode))choice.mode=stored.mode;}}catch(e){}
+function apply(){root.dataset.palette=choice.palette;root.dataset.mode=choice.mode==="auto"?(media.matches?"dark":"light"):choice.mode;}
+apply();
+document.addEventListener("DOMContentLoaded",function(){
+var palette=document.getElementById("appearance-palette"),mode=document.getElementById("appearance-mode");
+if(!palette||!mode)return;
+palette.value=choice.palette;mode.value=choice.mode;
+function save(){choice={palette:palette.value,mode:mode.value};apply();try{localStorage.setItem("amhh-appearance-v1",JSON.stringify(choice));}catch(e){}}
+palette.addEventListener("change",save);mode.addEventListener("change",save);
+if(media.addEventListener)media.addEventListener("change",apply);
+});
+})();
+</script>

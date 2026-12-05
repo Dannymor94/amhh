@@ -1,0 +1,7 @@
+# ARCH-05/06 — provisional domain rules
+One common listing/application and per-applicant agreement. Separate explicit evidence:
+- work: employer reports hire, applicant reports started; multiple hires per listing, no automatic labor contract.
+- freelance: both confirm acceptance.
+- learning: teacher reports delivery, learner reports attendance; one agreement per seat, not yet a full group entity.
+Only matching evidence from both parties produces one internal completion event; no inference from silence. Terms are snapshotted from listing description, not a legally binding signature. Amendment increments revision, requires two explicit approvals, blocks outcome confirmation meanwhile. Decline preserves prior terms and increments revision; stale outcomes remain invalid. These are engineering hypotheses, not approved moderation or employment policies.
+PeelJobs exact source 0dc6eed955de145ac79d4e6747bcc7c44c491bd3 backend/peeldb/models.py lines 153, 404, 447, 1205, 1686: useful concepts are Skill, professional experience, JobPost title/description/vacancies and application relationship. Implemented independent minimal concepts in AM HH, not copied source. No agency, IP/user-agent collection, SEO or payments. Profile fields/headline/skills are opt-in discovery, no real data. Work history, validation, structured employment fields, group management, disputes and full lifecycle remain open.

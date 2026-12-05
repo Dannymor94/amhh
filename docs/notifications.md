@@ -1,0 +1,2 @@
+# INT-02 bounded internal inbox
+Transactional same-database notifications on new application, acceptance, message and completion. Unique recipient/key, no duplicate effects, no private text stored in inbox, read state scoped to active member. Link destinations retain independent object checks. No external delivery, preferences, retention, pagination, badges or realtime push. Existing outbox remains unchanged; no provider calls.

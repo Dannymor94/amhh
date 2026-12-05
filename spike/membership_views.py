@@ -1,0 +1,134 @@
+from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.utils.decorators import method_decorator
+from .auth_throttle import guarded_attempt
+from django.urls import reverse
+from django.contrib.auth.forms import UserCreationForm
+from django.core.exceptions import ValidationError
+from django.shortcuts import render,redirect
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_http_methods,require_POST
+from .views import actor_id,denied
+from .services import Rejected
+from .membership import issue,register,decide,pending,InvitationLimit
+
+class SignupForm(UserCreationForm):
+    token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput)
+    class Meta:
+        model=get_user_model()
+        fields=('username',)
+
+class InviteForm(forms.Form):
+    unit=forms.IntegerField(min_value=1,max_value=2147483647,label='Номер юнита')
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def signup(request):
+    form=SignupForm(request.POST if request.method=='POST' else None)
+    if request.method=='POST' and form.is_valid():
+        try:
+            register(form.cleaned_data['token'],form.cleaned_data['username'],form.cleaned_data['password1'])
+            return render(request,'spike/pending.html')
+        except (Rejected,ValidationError):
+            form.add_error(None,'Регистрация недоступна. Проверьте приглашение.')
+    return render(request,'spike/editor.html',{'form':form,'heading':'Регистрация по приглашению'})
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def invite_page(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    form=InviteForm(request.POST if request.method=='POST' else None)
+    try:
+        rows=pending(actor)
+        token=issue(actor,form.cleaned_data['unit']) if request.method=='POST' and form.is_valid() else None
+    except InvitationLimit:
+        form.add_error(None,'Достигнут лимит приглашений. Дождитесь использования или истечения действующих кодов либо окончания суточного периода.')
+        response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':None},status=429)
+        response['Cache-Control']='no-store'
+        return response
+    except Rejected: return denied()
+    return render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token})
+
+@never_cache
+@csrf_protect
+@require_POST
+def decision(request,pk):
+    actor=actor_id(request)
+    if actor is None or request.POST.get('decision') not in {'approve','reject'}: return denied()
+    try: decide(actor,pk,request.POST['decision']=='approve')
+    except Rejected: return denied()
+    return redirect('invite')
+
+class MemberLoginView(LoginView):
+    template_name='spike/login.html'
+    def post(self,request,*args,**kwargs):
+        return guarded_attempt(request.POST.get('username',''),lambda: super(MemberLoginView,self).post(request,*args,**kwargs))
+    def get_form(self,form_class=None):
+        from django.conf import settings
+        form=super().get_form(form_class)
+        roles=['demo_specialist','demo_employer','demo_teacher','demo_rep','demo_admin','demo_pending']
+        if getattr(settings,'DEMO_ROLE_CHOOSER',False):
+            selected=self.request.GET.get('role','')
+            if selected in roles and not form.is_bound: form.initial['username']=selected
+        return form
+    def get_context_data(self,**kwargs):
+        from django.conf import settings
+        context=super().get_context_data(**kwargs)
+        context['demo_roles']=getattr(settings,'DEMO_ROLE_CHOOSER',False)
+        return context
+    def get_success_url(self):
+        if actor_id(self.request) is None:
+            return reverse('membership_status')
+        return super().get_success_url()
+
+@never_cache
+@require_http_methods(['GET'])
+def membership_status(request):
+    if not request.user.is_authenticated: return redirect('login')
+    if actor_id(request) is not None: return redirect('opportunities')
+    return render(request,'spike/pending.html',{'signed_in':True})
+
+
+@method_decorator(never_cache,name='dispatch')
+class MemberPasswordChangeView(PasswordChangeView):
+    def post(self,request,*args,**kwargs):
+        def change():
+            from .credential_guard import locked_account
+            # Same member/user lock order as recovery and succession. Verify
+            # the session again after locking, not just at middleware entry.
+            try: _,user=locked_account(request)
+            except Rejected: return denied()
+            request.user=user
+            response=super(MemberPasswordChangeView,self).post(request,*args,**kwargs)
+            if response.status_code==302:
+                from .models import RecoveryCode
+                RecoveryCode.objects.filter(member__user_id=request.user.pk).delete()
+            return response
+        return guarded_attempt(request.user.get_username(),change)
+
+
+@never_cache
+@require_http_methods(['GET'])
+def managed(request):
+    from .membership import managed_members
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: rows,pager=managed_members(actor,request.GET.get('page',1))
+    except Rejected: return denied()
+    return render(request,'spike/managed_members.html',{'rows':rows,'pager':pager})
+
+@never_cache
+@csrf_protect
+@require_POST
+def revoke(request,pk):
+    from .services import revoke_member
+    actor=actor_id(request)
+    if actor is None or request.POST.get('confirm')!='revoke': return denied()
+    try: revoke_member(actor,pk)
+    except Rejected: return denied()
+    return redirect('managed_members')

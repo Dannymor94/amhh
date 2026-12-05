@@ -1,0 +1,2 @@
+# FINAL-02B — bounded history
+Market listings and discoverable profiles paginate independently (30 each); notifications 50 and agreement messages 100 per page. Queries are scoped before pagination and ordered by primary key. Message pages display oldest-to-newest within each page, newest page first. Filters retained in generated links; marking a notification read retains its page. Offset pages can shift when new records arrive; no immutable snapshot or export is implied. Personal feed and aggregate map remain separately bounded. No new dependencies.

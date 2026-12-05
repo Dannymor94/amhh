@@ -1,0 +1,2 @@
+# UX-02 — first operations screen
+Read-only aggregate status at /operations/; authenticated active central_admin only. Django staff/superuser flags alone do not grant access. No listing content, participant identifiers, private messages, event payloads, or financial information. Browser cache disabled. No mutation endpoint. Uses the existing health function; no external alert delivery, monitoring SLA, or production dashboard evidence. Role and thresholds remain candidate engineering rules.

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check synthetic AM HH stage and deliver state changes
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

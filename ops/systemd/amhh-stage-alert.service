@@ -1,0 +1,19 @@
+[Unit]
+Description=AM HH synthetic stage health and optional alert delivery
+[Service]
+User=amhh-stage
+Group=amhh-stage
+WorkingDirectory=/opt/amhh-stage/current
+EnvironmentFile=/etc/amhh-stage/stage.env
+EnvironmentFile=/etc/amhh-stage/alert.env
+Environment=AMHH_ALERT_STATE_DIR=/var/lib/amhh-stage-alert
+StateDirectory=amhh-stage-alert
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+Type=oneshot
+TimeoutStartSec=25
+ExecStart=/opt/amhh-stage/current/.venv/bin/python -m ops.alert_probe

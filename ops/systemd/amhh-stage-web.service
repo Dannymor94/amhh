@@ -1,0 +1,25 @@
+[Unit]
+Description=AM HH RC2 closed synthetic web
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+[Service]
+User=amhh-stage
+Group=amhh-stage
+WorkingDirectory=/opt/amhh-stage/current
+EnvironmentFile=/etc/amhh-stage/stage.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ExecStartPre=/opt/amhh-stage/current/.venv/bin/python -m ops.shared_stage check
+ExecStartPre=/opt/amhh-stage/current/.venv/bin/python -m django migrate --check
+ExecStartPre=/usr/bin/env DJANGO_SETTINGS_MODULE=spike.release_candidate_settings /opt/amhh-stage/current/.venv/bin/python -c "import spike.release_candidate_wsgi"
+ExecStart=/usr/bin/env DJANGO_SETTINGS_MODULE=spike.release_candidate_settings /opt/amhh-stage/current/.venv/bin/python -m gunicorn spike.release_candidate_wsgi:application --bind 127.0.0.1:18081 --workers 2 --timeout 30 --access-logfile /dev/null
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,68 @@
+"""Agreement-scoped private messages and reciprocal outcome reviews."""
+from uuid import UUID
+from django.db import transaction
+from django.db.models import Q
+from .models import Agreement, Message, Review, Gratitude, Confirmation, TermsRevision, TermsApproval
+from .market_contract import evidence_for_agreement
+from .services import lock_members, Rejected
+from .paging import page_rows
+
+def parties(row):
+    return {row.application.member_id,row.application.listing.owner_id}
+
+def scope(pk,actor,write=False):
+    row=Agreement.objects.select_related('application__listing').filter(pk=pk).filter(
+        Q(application__member_id=actor)|Q(application__listing__owner_id=actor)).first()
+    if row is None: raise Rejected('not found')
+    members=parties(row)
+    lock_members(*(members if write else {actor}))
+    if write:
+        row=Agreement.objects.select_for_update().get(pk=pk)
+        if parties(row)!=members: raise Rejected('not authorized')
+    return row
+
+@transaction.atomic
+def thread(pk,actor,page=1):
+    row=scope(pk,actor)
+    messages,pager=page_rows(Message.objects.filter(agreement=row).order_by('-pk').values('sender_id','body','created_at'),100,page)
+    reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body'))
+    reviewed=any(r['author_id']==actor for r in reviews)
+    both=parties(row)<=set(r['author_id'] for r in reviews)
+    evidence=evidence_for_agreement(row,actor)
+    pending=TermsRevision.objects.filter(agreement=row,revision=row.revision,status='pending').first()
+    approved=bool(pending and TermsApproval.objects.filter(proposal=pending,member_id=actor).exists())
+    from .models import Member,CancellationProposal,AgreementMilestone
+    cancellation=CancellationProposal.objects.filter(agreement=row,status='pending').first()
+    mutual_cancelled=CancellationProposal.objects.filter(agreement=row,status='accepted').exists()
+    counterpart_active=Member.objects.filter(pk__in=parties(row)-{actor},active=True).exists()
+    from django.utils import timezone
+    milestones=list(AgreementMilestone.objects.filter(agreement=row).order_by('pk')[:20])
+    for item in milestones: item.overdue=bool(item.due_date and item.due_date<timezone.localdate() and item.status in {'planned','submitted'})
+    return {'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
+            'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
+            'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
+            'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
+            'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}
+
+@transaction.atomic
+def send(pk,actor,nonce,body):
+    row=scope(pk,actor,write=True)
+    if row.status not in {'active','amending','completed'}: raise Rejected('not writable')
+    if not isinstance(nonce,UUID) or not isinstance(body,str) or not body.strip() or len(body)>2000:
+        raise Rejected('invalid message')
+    item,created=Message.objects.get_or_create(agreement=row,sender_id=actor,nonce=nonce,defaults={'body':body.strip()})
+    if not created and item.body!=body.strip(): raise Rejected('nonce conflict')
+    if created:
+        from .notifications import notify
+        other=next(iter(parties(row)-{actor}))
+        notify(other,'message',row.pk,f'message:{item.pk}')
+    return item
+
+@transaction.atomic
+def review(pk,actor,score,body):
+    row=scope(pk,actor,write=True)
+    if row.status!='completed' or type(score) is not int or not 1<=score<=5 or not isinstance(body,str) or len(body)>2000:
+        raise Rejected('not reviewable')
+    item,created=Review.objects.get_or_create(agreement=row,author_id=actor,defaults={'score':score,'body':body.strip()})
+    if not created and (item.score!=score or item.body!=body.strip()): raise Rejected('review already submitted')
+    return item

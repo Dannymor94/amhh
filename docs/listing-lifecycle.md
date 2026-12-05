@@ -1,0 +1,2 @@
+# INT-04 prototype
+Owner can archive or explicitly confirm actuality/renew for 30 days using revision-checked POST. Automatic archive increments revision; active agreements survive. Exhausted capacity cannot be renewed. No change to agreement terms or existing applications. No reminder scheduling, draft/edit/cancel/withdrawal UI or configurable timeouts yet. STATIC_URL/MEDIA_URL configured for Django LiveServerTestCase file handlers to avoid empty/None URL prefixes; browser rerun required.

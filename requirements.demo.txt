@@ -1,0 +1,2 @@
+# Demo-only WSGI server; not imported by the application core.
+gunicorn==27.0.1
