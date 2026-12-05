@@ -10,6 +10,11 @@ from .admin_actions import append
 
 def conflicts(ticket):
     result={ticket.author_id,ticket.conflict_member_id}
+    if ticket.category=='content_appeal':
+        from .models import ContentAppeal
+        row=ContentAppeal.objects.filter(ticket=ticket).values('source__ticket__author_id','source__ticket__assignee_id').first()
+        if row is None: raise Rejected('invalid content appeal')
+        result.update(row.values())
     if ticket.category=='appeal':
         source=TicketAppeal.objects.filter(ticket=ticket).values('source__author_id','source__assignee_id','source__conflict_member_id').first()
         if source is None: raise Rejected('invalid appeal')

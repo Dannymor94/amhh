@@ -509,3 +509,14 @@ class TicketHandoff(models.Model):
     created_at=models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=~models.Q(source=models.F('target')),name='ticket_handoff_not_self')]
+
+
+class ContentAppeal(models.Model):
+    source=models.OneToOneField(ContentReport,on_delete=models.PROTECT)
+    ticket=models.OneToOneField(SupportTicket,on_delete=models.PROTECT)
+    decision=models.CharField(max_length=16,blank=True,default='')
+    reason=models.TextField(blank=True,default='')
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True)
+    resolved_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(decision__in=['','upheld','restored']),name='valid_content_appeal_decision')]

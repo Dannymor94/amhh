@@ -147,11 +147,16 @@ def route_tickets(limit=50):
     # Filter conflicts before slicing even with multiple eligible operators.
     assignable=Q(pk__in=[])
     for i in eligible:
-        assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i)) & (Q(appeal_case__source__conflict_member__isnull=True)|~Q(appeal_case__source__conflict_member_id=i)) & (Q(appeal_case__source__author__isnull=True)|~Q(appeal_case__source__author_id=i)) & (Q(appeal_case__source__assignee__isnull=True)|~Q(appeal_case__source__assignee_id=i))
+        assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i)) & (Q(appeal_case__source__conflict_member__isnull=True)|~Q(appeal_case__source__conflict_member_id=i)) & (Q(appeal_case__source__author__isnull=True)|~Q(appeal_case__source__author_id=i)) & (Q(appeal_case__source__assignee__isnull=True)|~Q(appeal_case__source__assignee_id=i)) & (Q(contentappeal__source__ticket__author__isnull=True)|~Q(contentappeal__source__ticket__author_id=i)) & (Q(contentappeal__source__ticket__assignee__isnull=True)|~Q(contentappeal__source__ticket__assignee_id=i))
     tickets=tickets.filter(assignable).order_by(F('escalated_at').asc(nulls_last=True),'pk')[:limit]
     count=0
     for t in tickets:
         conflicts={t.author_id,t.conflict_member_id}
+        if t.category=='content_appeal':
+            from .models import ContentAppeal
+            case=ContentAppeal.objects.filter(ticket=t).values('source__ticket__author_id','source__ticket__assignee_id').first()
+            if case is None: continue
+            conflicts.update(case.values())
         if t.category=='appeal':
             from .models import TicketAppeal
             case=TicketAppeal.objects.filter(ticket=t).values('source__conflict_member_id','source__assignee_id').first()
@@ -173,13 +178,13 @@ def tickets_page(actor,page=1):
     member=lock_members(actor)[actor]
     q=Q(author_id=actor)
     if member.role=='central_admin': q|=Q(assignee_id=actor)
-    qs=SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason','contentreport__id','contentreport__decision')
+    qs=SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason','contentreport__id','contentreport__decision','contentappeal__id','contentappeal__decision','contentappeal__reason')
     rows,pager=page_rows(qs,50,page)
     for r in rows:
         assignee=r.pop('assignee_id')
         own=r.pop('author_id')==actor
         r['assigned_to_me']=assignee==actor and member.role=='central_admin'
-        r['can_appeal']=own and r['status']=='closed' and r['category']!='appeal' and assignee is not None and r['submitted_appeal__id'] is None
+        r['can_appeal']=own and r['status']=='closed' and r['category'] not in {'appeal','content_appeal'} and assignee is not None and r['submitted_appeal__id'] is None
     return rows,pager
 
 def tickets_for(actor):
@@ -189,7 +194,7 @@ def tickets_for(actor):
 def close_ticket(actor,pk):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category__in=['dispute','appeal','content_report']).update(status='closed')
+    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category__in=['dispute','appeal','content_report','content_appeal']).update(status='closed')
     if not n: raise Rejected('not authorized or closed')
     from .admin_actions import append
     append(actor,'ticket_closed',pk)

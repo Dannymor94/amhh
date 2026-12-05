@@ -40,6 +40,7 @@ SECTIONS={
     'requests':(m.PrivacyRequest,'member_id',('id','status','created_at','updated_at','acknowledged_at')),
     'review_grants':(m.InitiativeReviewGrant,'reviewer_id',('id','initiative_id','expires_at','revoked_at','created_at')),
     'initiative_reviews':(m.InitiativeAcceptance,'reviewer_id',('id','initiative_id','decision','reason','created_at')),
+    'content_appeals':(m.ContentAppeal,'ticket__author_id',('id','source_id','ticket_id','decision','resolved_at')),
     'appeals':(m.TicketAppeal,'ticket__author_id',('id','source_id','ticket_id','decision','reason','resolved_at')),
 }
 

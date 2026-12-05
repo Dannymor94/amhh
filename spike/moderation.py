@@ -62,7 +62,7 @@ def inspect(actor,pk):
     return {'item':item,'ticket':ticket,'kind':kind,'revision':obj.revision,'public':public,
         'title':(obj.title if kind=='listing' else obj.headline) if public else '',
         'description':(obj.description if kind=='listing' else obj.summary) if public else '',
-        'can_decide':ticket.status=='open' and not item.decision,'can_restore':item.decision=='hide' and not item.restored_at and obj.moderation_hidden}
+        'can_decide':ticket.status=='open' and not item.decision,'can_restore':item.decision=='hide' and not item.restored_at and obj.moderation_hidden and not ContentReport.objects.filter(pk=pk,contentappeal__ticket__status='open').exists()}
 
 @transaction.atomic
 def decide(actor,pk,action,expected_revision,reason):
@@ -78,6 +78,7 @@ def decide(actor,pk,action,expected_revision,reason):
     if item is None or obj.revision!=expected_revision: raise Rejected('stale or forbidden')
     now=timezone.now()
     if action=='restore':
+        if ContentReport.objects.filter(pk=pk,contentappeal__ticket__status='open').exists(): raise Rejected('independent appeal pending')
         if ticket.status!='closed' or item.decision!='hide' or item.restored_at is not None or not obj.moderation_hidden: raise Rejected('not restorable')
         item.restored_at=now
         item.restore_reason=reason

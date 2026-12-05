@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -43,6 +43,9 @@ urlpatterns = [
     path('community/new/<str:kind>/',community_views.new_item,name='community_new'),
     path('community/action/<str:kind>/<int:pk>/',community_views.action,name='community_action'),
     path('support/',community_views.support,name='support'),
+    path('moderation/mine/',content_appeal_views.index,name='content_appeals'),
+    path('moderation/<int:pk>/appeal/',content_appeal_views.create,name='content_appeal_create'),
+    path('operations/content-appeal/<int:pk>/',content_appeal_views.review,name='content_appeal_review'),
     path('support/<int:pk>/handoff/',ticket_handoff_views.page,name='ticket_handoff'),
     path('map/',map_views.map_page,name='skill_map'),
     path('agreements/<int:pk>/milestones/new/',milestone_views.create,name='milestone_create'),

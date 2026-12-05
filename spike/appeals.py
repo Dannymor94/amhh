@@ -10,7 +10,7 @@ from .paging import page_rows
 @transaction.atomic
 def submit(actor,pk,reason):
     lock_members(actor)
-    source=SupportTicket.objects.select_for_update().filter(pk=pk,author_id=actor,status='closed',assignee__isnull=False).exclude(category='appeal').first()
+    source=SupportTicket.objects.select_for_update().filter(pk=pk,author_id=actor,status='closed',assignee__isnull=False).exclude(category__in=['appeal','content_appeal']).first()
     if source is None or TicketAppeal.objects.filter(source=source).exists(): raise Rejected('not appealable')
     ticket=SupportTicket.objects.create(author_id=actor,conflict_member_id=source.assignee_id,category='appeal',body=text_value(reason,2000))
     return TicketAppeal.objects.create(source=source,ticket=ticket)
