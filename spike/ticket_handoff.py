@@ -1,5 +1,6 @@
 """Explicit transfer of an open assigned ticket to an available independent operator."""
 from django.db import connection,transaction
+from django.db.models import Exists,OuterRef
 from django.utils import timezone
 from .models import SupportTicket,TicketHandoff,TicketAppeal,Member
 from .services import lock_members,Rejected
@@ -7,6 +8,12 @@ from .community import text_value
 from .rules import rules
 from .notifications import notify
 from .admin_actions import append
+
+HANDOFF_LIMIT=100
+
+def capped_handoffs():
+    # Correlated EXISTS with OFFSET; no join/grouping on the locked ticket query.
+    return Exists(TicketHandoff.objects.filter(ticket_id=OuterRef('pk')).order_by()[HANDOFF_LIMIT-1:HANDOFF_LIMIT])
 
 def conflicts(ticket):
     result={ticket.author_id,ticket.conflict_member_id}
@@ -37,7 +44,7 @@ def transfer(actor,pk,target,expected_revision,reason):
     latest=TicketHandoff.objects.filter(ticket=ticket).order_by('-pk').values_list('pk',flat=True).first() or 0
     if latest!=expected_revision: raise Rejected('stale transfer')
     if SupportTicket.objects.filter(assignee_id=target,status='open').count()>=rules().ticket_capacity: raise Rejected('capacity reached')
-    if TicketHandoff.objects.filter(ticket=ticket).count()>=100: raise Rejected('transfer history limit')
+    if TicketHandoff.objects.filter(ticket=ticket).count()>=HANDOFF_LIMIT: raise Rejected('transfer history limit')
     item=TicketHandoff.objects.create(ticket=ticket,source_id=actor,target_id=target,reason=reason)
     ticket.assignee_id=target
     ticket.save(update_fields=['assignee'])
@@ -52,4 +59,4 @@ def options(actor,pk):
     if ticket is None: raise Rejected('not assigned')
     blocked=conflicts(ticket)|{actor}
     available=Member.objects.filter(active=True,role='central_admin',support_release=False,support_until__gt=timezone.now()).exclude(pk__in=[i for i in blocked if i is not None]).order_by('pk').values_list('pk',flat=True)[:100]
-    return {'ticket_id':pk,'available':list(available),'revision':TicketHandoff.objects.filter(ticket=ticket).order_by('-pk').values_list('pk',flat=True).first() or 0}
+    return {'ticket_id':pk,'capped':TicketHandoff.objects.filter(ticket=ticket).count()>=HANDOFF_LIMIT,'available':list(available),'revision':TicketHandoff.objects.filter(ticket=ticket).order_by('-pk').values_list('pk',flat=True).first() or 0}

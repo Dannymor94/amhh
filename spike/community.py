@@ -150,7 +150,8 @@ def route_tickets(limit=50):
     assignable=Q(pk__in=[])
     for i in eligible:
         assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i)) & (Q(appeal_case__source__conflict_member__isnull=True)|~Q(appeal_case__source__conflict_member_id=i)) & (Q(appeal_case__source__author__isnull=True)|~Q(appeal_case__source__author_id=i)) & (Q(appeal_case__source__assignee__isnull=True)|~Q(appeal_case__source__assignee_id=i)) & (Q(contentappeal__source__ticket__author__isnull=True)|~Q(contentappeal__source__ticket__author_id=i)) & (Q(contentappeal__source__ticket__assignee__isnull=True)|~Q(contentappeal__source__ticket__assignee_id=i))
-    tickets=tickets.filter(assignable).order_by(F('escalated_at').asc(nulls_last=True),'pk')[:limit]
+    from .ticket_handoff import capped_handoffs,HANDOFF_LIMIT
+    tickets=tickets.filter(assignable).filter(~capped_handoffs()).order_by(F('escalated_at').asc(nulls_last=True),'pk')[:limit]
     count=0
     for t in tickets:
         conflicts={t.author_id,t.conflict_member_id}
@@ -172,7 +173,7 @@ def route_tickets(limit=50):
             from .models import TicketHandoff
             from .admin_actions import append
             from .notifications import notify
-            if TicketHandoff.objects.filter(ticket=t).count()>=100: continue
+            if TicketHandoff.objects.filter(ticket=t).count()>=HANDOFF_LIMIT: continue
             opted=t.assignee_id in releasing
             item=TicketHandoff.objects.create(ticket=t,source_id=t.assignee_id,target_id=i,automatic=True,reason='Плановое отсутствие: разрешена передача' if opted else 'Автоматическое распределение: прежний ответственный недоступен по статусу или роли')
             if opted: append(t.assignee_id,'ticket_auto_handoff',item.pk)

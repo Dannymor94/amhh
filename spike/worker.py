@@ -55,10 +55,14 @@ def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     expired = OutboxEvent.objects.filter(status='processing',lease_until__lte=now).count()
     overdue = Listing.objects.filter(status='active',expires_at__lte=now).count()
     unrouted = SupportTicket.objects.filter(status='open').filter(Q(assignee__isnull=True)|Q(assignee__active=False)|~Q(assignee__role='central_admin')|Q(assignee__support_release=True)).count()
+    from .ticket_handoff import capped_handoffs
+    handoff_capped=SupportTicket.objects.filter(status='open').filter(capped_handoffs()).count()
+    from .learning import closure_due
+    groups_due=closure_due(timezone.localdate(now)).count()
     support_overdue = SupportTicket.objects.filter(status='open',created_at__lte=now-timedelta(hours=support_hours)).count()
     watch_overdue=MarketSubscription.objects.filter(member__active=True,next_scan_at__lte=now-timedelta(minutes=30)).count()
     repeat_overdue=RecurringNeed.objects.filter(listing__owner__active=True,interval_days__gt=0,next_due__lte=now-timedelta(hours=1)).count()
     snapshot_stale=not MarketSnapshot.objects.filter(pk=1,as_of__gte=now.astimezone(UTC).date()-timedelta(days=1)).exists()
     stale = heartbeat is None or heartbeat <= now-timedelta(seconds=stale_seconds)
-    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'support_overdue':support_overdue,'watch_overdue':watch_overdue,'repeat_overdue':repeat_overdue,'snapshot_stale':snapshot_stale,'stale':stale,
-            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0 or support_overdue>0 or watch_overdue>0 or repeat_overdue>0 or snapshot_stale}
+    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'handoff_capped':handoff_capped,'groups_due':groups_due,'support_overdue':support_overdue,'watch_overdue':watch_overdue,'repeat_overdue':repeat_overdue,'snapshot_stale':snapshot_stale,'stale':stale,
+            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0 or handoff_capped>0 or groups_due>0 or support_overdue>0 or watch_overdue>0 or repeat_overdue>0 or snapshot_stale}

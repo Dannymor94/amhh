@@ -85,3 +85,24 @@ class TicketHandoffTests(TransactionTestCase):
         self.assertEqual(route_tickets(),1)
         self.b.active=True;self.b.save(update_fields=['active'])
         with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Old form')
+
+
+    def test_capped_head_does_not_starve_eligible_tail(self):
+        from .community import route_tickets
+        from .worker import health
+        from .models import TicketHandoff
+        from .rules import availability
+        availability(self.a.pk,False,release=True)
+        TicketHandoff.objects.bulk_create([TicketHandoff(ticket=self.ticket,source=self.a,target=self.b,reason='Synthetic historical transfer') for _ in range(100)])
+        tail=SupportTicket.objects.create(author=self.author,category='support',body='Eligible tail')
+        self.assertEqual(route_tickets(limit=1),1)
+        self.ticket.refresh_from_db();tail.refresh_from_db()
+        self.assertEqual(self.ticket.assignee_id,self.a.pk)
+        self.assertIsNotNone(tail.assignee_id)
+        self.assertEqual(TicketHandoff.objects.filter(ticket=self.ticket).count(),100)
+        self.assertEqual(health(timezone.now())['handoff_capped'],1)
+        self.assertTrue(health(timezone.now())['attention'])
+        self.assertTrue(options(self.a.pk,self.ticket.pk)['capped'])
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get(f'/support/{self.ticket.pk}/handoff/'),'Лимит передач исчерпан')
+        self.assertNotContains(self.client.get(f'/support/{self.ticket.pk}/handoff/'),'Новый ответственный')
