@@ -93,10 +93,12 @@ def membership_status(request):
 class MemberPasswordChangeView(PasswordChangeView):
     def post(self,request,*args,**kwargs):
         def change():
-            # A concurrent successful change must not leave an old password
-            # cached on the request user when the second request enters.
-            request.user.refresh_from_db(fields=['password','is_active'])
-            if not request.user.is_active: return denied()
+            from .credential_guard import locked_account
+            # Same member/user lock order as recovery and succession. Verify
+            # the session again after locking, not just at middleware entry.
+            try: _,user=locked_account(request)
+            except Rejected: return denied()
+            request.user=user
             response=super(MemberPasswordChangeView,self).post(request,*args,**kwargs)
             if response.status_code==302:
                 from .models import RecoveryCode

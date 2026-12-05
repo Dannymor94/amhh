@@ -1,5 +1,4 @@
 from django import forms
-from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password
 from django.http import JsonResponse
 from django.shortcuts import render,redirect
@@ -31,10 +30,12 @@ def user_id(request):
     return request.user.pk if request.user.is_authenticated and request.user.is_active else None
 
 def verified(request,password):
-    # Read the current hash without triggering a password rehash or trusting
-    # a cached session user. Caller holds the auth throttle transaction.
-    user=get_user_model().objects.filter(pk=request.user.pk,is_active=True).first()
-    return bool(user and check_password(password,user.password))
+    from .credential_guard import locked_account
+    # Keep both locks through export/request mutation in the outer throttle
+    # transaction. Revoked/pending members retain own-data access.
+    try: _,user=locked_account(request)
+    except Rejected: return False
+    return check_password(password,user.password)
 
 def display(request,uid,export_form=None,request_form=None):
     try: rows,pager=p.own_requests(uid,request.GET.get('page',1))

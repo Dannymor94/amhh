@@ -42,11 +42,11 @@ def issue_code(request):
     form=IssueForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         def issue():
-            try: member=lock_members(actor)[actor]
+            from .credential_guard import locked_account
+            try: member,user=locked_account(request,active_member=True)
             except Rejected: return denied()
-            if member.user_id!=request.user.pk: return denied()
-            user=get_user_model().objects.select_for_update().get(pk=member.user_id)
-            if not user.is_active or not check_password(form.cleaned_data['current_password'],user.password):
+            if member.pk!=actor: return denied()
+            if not check_password(form.cleaned_data['current_password'],user.password):
                 form.add_error(None,'Не удалось подтвердить текущий пароль.')
                 return render(request,'spike/recovery_issue.html',{'form':form})
             code=secrets.token_urlsafe(32)

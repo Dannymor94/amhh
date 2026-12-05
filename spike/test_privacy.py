@@ -79,3 +79,21 @@ class PrivacyTests(TransactionTestCase):
         self.assertEqual(c.post(URL,data|{'password':'wrong'},HTTP_X_CSRFTOKEN=token).status_code,200)
         self.assertFalse(PrivacyRequest.objects.exists())
         self.assertEqual(c.post(URL,data,HTTP_X_CSRFTOKEN=token).status_code,302)
+
+
+    def test_export_rechecks_session_after_credential_rotation(self):
+        from django.contrib.auth import HASH_SESSION_KEY
+        from django.test import RequestFactory
+        from django.db import transaction
+        from .privacy_views import verified
+        request=RequestFactory().post(URL)
+        request.user=self.a.user
+        request.session={HASH_SESSION_KEY:self.a.user.get_session_auth_hash()}
+        fresh=get_user_model().objects.get(pk=self.a.user_id)
+        fresh.set_password('Quartz-Lake!52z9');fresh.save(update_fields=['password'])
+        with transaction.atomic():
+            self.assertFalse(verified(request,'Quartz-Lake!52z9'))
+        request.user=fresh
+        request.session[HASH_SESSION_KEY]=fresh.get_session_auth_hash()
+        with transaction.atomic():
+            self.assertTrue(verified(request,'Quartz-Lake!52z9'))
