@@ -7,3 +7,5 @@ Existing automatic reassignment from inactive/demoted assignees also records a h
 
 ## FIX-A / AF-04
 The router excludes handoff-capped tickets before applying the batch limit (correlated indexed ticket FK EXISTS with bounded offset), retains existing recheck inside the shared routing lock, and reports open capped cases separately via health. Existing assignee/access and history are retained; no reset/deletion, no bypass of the 100-transfer limit. Capped cases require resolution by their existing authorized operator or a future approved exceptional recovery procedure. The head-of-queue regression exercises limit=1 with capped head and eligible tail. Candidate saturation may still reduce one tick's throughput; measure in FIX-B.
+
+FIX-C: transfer options exclude full operators (still rechecked under lock). Stale revision/busy router/changed availability or cap returns HTTP409 with current options only after rechecking current assignment and admin role. Lost assignment is 404. No automatic replay, no echo of submitted reasons, no weakening of authorization.
