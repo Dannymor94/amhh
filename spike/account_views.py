@@ -32,7 +32,7 @@ def listing_new(request):
     if actor is None: return denied()
     from .market_contract import INTENTS,FORMATS
     intent=request.GET.get('intent','')
-    initial={'kind':INTENTS[intent][0],'intent':intent} if intent in INTENTS else {}
+    initial={'kind':INTENTS[intent][0],'intent':intent} if intent in INTENTS else {'kind':'work','intent':'hire'}
     fmt=request.GET.get('format','')
     if initial and fmt in FORMATS[initial['kind']]: initial['format']=fmt
     if request.method=='GET' and request.GET.get('copy'):

@@ -33,7 +33,7 @@ def guide(actor):
     both_active=agreements.filter(application__member__active=True,application__listing__owner__active=True)
     decision=CancellationProposal.objects.filter(agreement__in=both_active,status='pending').exclude(proposed_by_id=actor).exists()
     decision=decision or TermsRevision.objects.filter(agreement__in=both_active,agreement__status='amending',status='pending').exclude(proposed_by_id=actor).exists()
-    milestone=AgreementMilestone.objects.filter(agreement__in=both_active.filter(status='active')).filter(Q(status='proposed')&~Q(proposed_by_id=actor)|Q(status='planned',responsible_id=actor)|Q(status='submitted')&~Q(responsible_id=actor)).exists()
+    milestone=AgreementMilestone.objects.filter(agreement__in=both_active.filter(status='active').exclude(cancellationproposal__status='pending')).filter(Q(status='proposed')&~Q(proposed_by_id=actor)|Q(status='planned',responsible_id=actor)|Q(status='submitted')&~Q(responsible_id=actor)).exists()
     contacts=ContactRequest.objects.filter(recipient_id=actor,sender__active=True,status='pending').exists()
     attendance=GroupInterest.objects.filter(member_id=actor,group__capacity__gt=0,state='attendance_offered').exists()
     actions=[]

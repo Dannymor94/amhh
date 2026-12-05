@@ -18,6 +18,7 @@ class GuideTests(TransactionTestCase):
         for intent in ('seek_job','hire','seek_service','offer_service','seek_learning','teach'):
             self.assertContains(response,'?intent='+intent)
             self.assertEqual(self.client.get('/listings/new/?intent='+intent).context['form'].initial['intent'],intent)
+        self.assertEqual(self.client.get('/listings/new/').context['form'].initial['intent'],'hire')
         self.assertFalse(Profile.objects.exists())
         self.assertFalse(Listing.objects.exists())
         self.assertFalse(MarketSubscription.objects.exists())
