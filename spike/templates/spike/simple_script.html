@@ -1,0 +1,7 @@
+<script>
+(function(){"use strict";
+var nav=document.querySelector('[data-lane-nav]'),board=document.querySelector('.board'),pub=document.querySelector('[data-workspace-lane]'),mq=window.matchMedia('(max-width:720px)');
+if(nav&&board&&pub){var links=Array.from(nav.querySelectorAll('a')),lanes=Array.from(board.querySelectorAll('.lane')).concat(pub);function update(){var id=location.hash.slice(1);if(!lanes.some(function(n){return n.id===id;})){id='incoming';}lanes.forEach(function(n){n.hidden=mq.matches&&n.id!==id;});board.dataset.simpleReady='1';links.forEach(function(a){if(a.hash==='#'+id){a.setAttribute('aria-current','true');}else{a.removeAttribute('aria-current');}});}window.addEventListener('hashchange',update);if(mq.addEventListener)mq.addEventListener('change',update);update();}
+function reveal(){var target=document.getElementById(location.hash.slice(1));if(target&&target.tagName==='DETAILS')target.open=true;}window.addEventListener('hashchange',reveal);reveal();
+})();
+</script>
