@@ -41,6 +41,8 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     routed = route_tickets(limit=limit)
     from .learning import close_due
     groups_closed=close_due(now,limit=limit)
+    from .membership import prune_unused_invites
+    invites_pruned=prune_unused_invites(now,limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
     # Optional aggregation cannot prevent this tick's critical work.
     from .opportunity_map import refresh_market_snapshot
@@ -48,7 +50,7 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     from .optional_analytics import refresh_optional
     snapshot=refresh_optional('map',now,refresh_market_snapshot)
     refresh_optional('week',now,refresh_metrics)
-    return {'groups_closed':groups_closed,'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
+    return {'invites_pruned':invites_pruned,'groups_closed':groups_closed,'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
 
 def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()

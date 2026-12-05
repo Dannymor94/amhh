@@ -33,3 +33,52 @@ class MembershipFlow(TransactionTestCase):
         self.rep.active=False
         self.rep.save()
         with self.assertRaises(Rejected): register(token,'synthetic_revoked','Synthetic-only!493')
+
+
+    def test_outstanding_and_daily_invite_limits_scoped_per_issuer(self):
+        from unittest.mock import patch
+        from .membership import InvitationLimit,digest
+        with patch('spike.membership.MAX_LIVE_INVITES',2),patch('spike.membership.MAX_DAILY_INVITES',3):
+            first=issue(self.rep.pk,1);issue(self.rep.pk,1)
+            with self.assertRaises(InvitationLimit): issue(self.rep.pk,1)
+            issue(self.other.pk,2)
+            register(first,'synthetic_quota_first','Synthetic-only!493')
+            third=issue(self.rep.pk,1)
+            register(third,'synthetic_quota_third','Synthetic-only!493')
+            with self.assertRaises(InvitationLimit): issue(self.rep.pk,1)
+            Invitation.objects.filter(issuer=self.rep).update(expires_at=timezone.now()+timedelta(days=5))
+            issue(self.rep.pk,1)
+        self.assertEqual(Invitation.objects.filter(issuer=self.rep).count(),4)
+
+    def test_expired_unused_cleanup_bounded_and_preserves_admission(self):
+        from .membership import prune_unused_invites,digest
+        from .worker import run_tick
+        first=issue(self.rep.pk,1)
+        member=register(first,'synthetic_retained','Synthetic-only!493')
+        decide(self.rep.pk,member.pk,True)
+        unused=[issue(self.rep.pk,1) for _ in range(2)]
+        fresh=issue(self.rep.pk,1)
+        recently_expired=issue(self.rep.pk,1)
+        now=timezone.now()
+        Invitation.objects.filter(digest__in=[digest(first),*(digest(s) for s in unused)]).update(expires_at=now-timedelta(days=31))
+        Invitation.objects.filter(digest=digest(recently_expired)).update(expires_at=now-timedelta(days=1))
+        self.assertEqual(prune_unused_invites(now,limit=1),1)
+        self.assertEqual(run_tick(clock=lambda:now,limit=1)['invites_pruned'],1)
+        self.assertEqual(prune_unused_invites(now),0)
+        self.assertEqual(Invitation.objects.count(),3)
+        self.assertTrue(Invitation.objects.filter(used_by=member).exists())
+        self.assertTrue(MembershipDecision.objects.filter(member=member,approved=True).exists())
+        self.assertTrue(Invitation.objects.filter(digest=digest(fresh)).exists())
+        with self.assertRaises(Rejected): register(unused[0],'synthetic_old','Synthetic-only!493')
+
+    def test_invite_quota_http_is_explicit_and_does_not_issue_token(self):
+        from unittest.mock import patch
+        self.rep.user=get_user_model().objects.create_user(username='synthetic_quota_rep')
+        self.rep.save(update_fields=['user'])
+        self.client.force_login(self.rep.user)
+        with patch('spike.membership.MAX_LIVE_INVITES',1):
+            self.assertEqual(self.client.post('/membership/',{'unit':1}).status_code,200)
+            response=self.client.post('/membership/',{'unit':1})
+            self.assertContains(response,'Достигнут лимит приглашений',status_code=429)
+            self.assertNotContains(response,'invitation-token',status_code=429)
+        self.assertEqual(Invitation.objects.count(),1)

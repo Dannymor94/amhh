@@ -12,7 +12,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_POST
 from .views import actor_id,denied
 from .services import Rejected
-from .membership import issue,register,decide,pending
+from .membership import issue,register,decide,pending,InvitationLimit
 
 class SignupForm(UserCreationForm):
     token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput)
@@ -46,6 +46,11 @@ def invite_page(request):
     try:
         rows=pending(actor)
         token=issue(actor,form.cleaned_data['unit']) if request.method=='POST' and form.is_valid() else None
+    except InvitationLimit:
+        form.add_error(None,'Достигнут лимит приглашений. Дождитесь использования или истечения действующих кодов либо окончания суточного периода.')
+        response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':None},status=429)
+        response['Cache-Control']='no-store'
+        return response
     except Rejected: return denied()
     return render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token})
 

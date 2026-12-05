@@ -10,6 +10,13 @@ from .models import Member, Invitation, MembershipDecision
 from .services import lock_members, Rejected
 from .policy import can_verify
 
+INVITE_TTL=timedelta(days=7)
+MAX_LIVE_INVITES=20
+MAX_DAILY_INVITES=30
+UNUSED_RETENTION=timedelta(days=30)
+
+class InvitationLimit(Rejected): pass
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -20,8 +27,15 @@ def issue(actor,unit):
         raise Rejected('invalid unit')
     if not can_verify(member.active,member.role,member.unit,unit):
         raise Rejected('not authorized')
+    now=timezone.now()
+    issued=Invitation.objects.filter(issuer=member)
+    if issued.filter(used_by__isnull=True,expires_at__gt=now).count()>=MAX_LIVE_INVITES:
+        raise InvitationLimit('outstanding invitation limit')
+    # Expiry is fixed at creation (seven days), never extended by a service.
+    if issued.filter(expires_at__gt=now+INVITE_TTL-timedelta(days=1)).count()>=MAX_DAILY_INVITES:
+        raise InvitationLimit('daily invitation limit')
     token=secrets.token_urlsafe(32)
-    Invitation.objects.create(issuer=member,unit=unit,digest=digest(token),expires_at=timezone.now()+timedelta(days=7))
+    Invitation.objects.create(issuer=member,unit=unit,digest=digest(token),expires_at=now+INVITE_TTL)
     return token
 
 @transaction.atomic
@@ -31,8 +45,8 @@ def register(token,username,password):
     entry=Invitation.objects.filter(digest=digest(token)).values('issuer_id').first()
     if not entry: raise Rejected('invalid invitation')
     issuer=lock_members(entry['issuer_id'])[entry['issuer_id']]
-    invite=Invitation.objects.select_for_update().get(digest=digest(token))
-    if invite.used_by_id or invite.expires_at<=timezone.now() or not can_verify(issuer.active,issuer.role,issuer.unit,invite.unit):
+    invite=Invitation.objects.select_for_update().filter(digest=digest(token),issuer=issuer).first()
+    if invite is None or invite.used_by_id or invite.expires_at<=timezone.now() or not can_verify(issuer.active,issuer.role,issuer.unit,invite.unit):
         raise Rejected('invalid invitation')
     User=get_user_model()
     user=User(username=username)
@@ -82,3 +96,12 @@ def managed_members(actor,page=1):
     qs=Member.objects.filter(active=True,role='member').exclude(pk=actor)
     if a.role=='unit_representative': qs=qs.filter(unit=a.unit)
     return page_rows(qs.order_by('pk').values('id','unit','user__username'),30,page)
+
+
+@transaction.atomic
+def prune_unused_invites(now,limit=50):
+    if type(limit) is not int or not 1<=limit<=500: raise ValueError('invalid limit')
+    # Only long-expired unused tokens, never evidence of admission.
+    qs=Invitation.objects.filter(used_by__isnull=True,expires_at__lt=now-UNUSED_RETENTION)
+    ids=list(qs.select_for_update(skip_locked=True).order_by('pk').values_list('pk',flat=True)[:limit])
+    return qs.filter(pk__in=ids).delete()[0]
