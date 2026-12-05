@@ -530,3 +530,27 @@ class MarketWeek(models.Model):
     observed_at=models.DateTimeField()
     rows=models.JSONField(default=list)
     suppressed=models.BooleanField(default=False)
+
+
+class BudgetPlan(models.Model):
+    period=models.DateField()
+    revision=models.PositiveIntegerField()
+    author=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+    status=models.CharField(max_length=16,default='pending')
+    infrastructure=models.PositiveBigIntegerField(default=0)
+    support=models.PositiveBigIntegerField(default=0)
+    development=models.PositiveBigIntegerField(default=0)
+    other=models.PositiveBigIntegerField(default=0)
+    expected_donations=models.PositiveBigIntegerField(default=0)
+    reason=models.CharField(max_length=1000,blank=True,default='')
+    created_at=models.DateTimeField(auto_now_add=True)
+    decided_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=('period','revision'),name='one_budget_revision'),
+            models.UniqueConstraint(fields=('period',),condition=models.Q(status='pending'),name='one_pending_budget'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1),name='positive_budget_revision'),
+            models.CheckConstraint(condition=models.Q(status__in=['pending','approved','rejected','withdrawn']),name='valid_budget_status'),
+            models.CheckConstraint(condition=models.Q(reviewer__isnull=True)|~models.Q(author=models.F('reviewer')),name='independent_budget_reviewer'),
+        ]

@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -38,6 +38,8 @@ urlpatterns = [
     path('learning/groups/new/',learning_views.new,name='learning_new'),
     path('learning/groups/<int:pk>/',learning_views.page,name='learning_detail'),
     path('learning/groups/<int:pk>/action/',learning_views.action,name='learning_action'),
+    path('community/budget/',budget_views.page,name='budget'),
+    path('community/budget/<int:pk>/action/',budget_views.action,name='budget_action'),
     path('community/finance/',finance_views.page,name='finance'),
     path('community/finance/<str:period>/history/',finance_views.history,name='finance_history'),
     path('community/initiative/<int:pk>/review/',initiative_review_views.page,name='initiative_review'),

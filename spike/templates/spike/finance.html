@@ -1,6 +1,6 @@
 {% extends "spike/base.html" %}{% block content %}
 <h1>Финансы платформы</h1><p class="notice">Демонстрационная отчётность. Суммы внесены вручную и не подтверждены банковскими операциями. Платежи, реквизиты и данные жертвователей не обрабатываются.</p>
 {% if can_publish %}<article class="card"><h2>Опубликовать отчёт</h2><p>Для нового месяца выберите его первый день. Для изменения существующего отчёта откройте его по ссылке «Подготовить новую версию». Старые версии сохраняются. Публикация не разрешает расходы или сбор пожертвований.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button>Опубликовать версию</button></form></article>{% endif %}
-<h2>Последние отчёты</h2>{% for item in rows %}{% include "spike/finance_report.html" %}{% empty %}<p>Отчётов пока нет.</p>{% endfor %}
+<p><a class="button secondary" href="{% url 'budget' %}">План бюджета и резерв</a></p><h2>Последние отчёты</h2>{% for item in rows %}{% include "spike/finance_report.html" %}{% empty %}<p>Отчётов пока нет.</p>{% endfor %}
 {% if pager.total > 1 %}<nav class="tabs">{% if pager.previous %}<a href="{% querystring page=pager.previous %}">Назад</a>{% endif %}<span>Страница {{ pager.number }} из {{ pager.total }}</span>{% if pager.next %}<a href="{% querystring page=pager.next %}">Далее</a>{% endif %}</nav>{% endif %}
 {% endblock %}

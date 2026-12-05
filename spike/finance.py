@@ -54,7 +54,16 @@ def reports(actor,period,page=1):
     qs=FinanceReport.objects.order_by('-period','-revision').distinct('period')
     latest,pager=page_rows(qs,12,page)
     selected=FinanceReport.objects.filter(period=period).order_by('-revision').first()
-    return {'rows':[decorate(r) for r in latest],'pager':pager,'selected':selected,
+    from .budget import month_offset
+    rows=[]
+    for r in latest:
+        item=decorate(r)
+        previous=FinanceReport.objects.filter(period=month_offset(r.period,-1)).order_by('-revision').first()
+        delta=r.opening_kopecks-(previous.opening_kopecks+previous.donations_kopecks-previous.expenses_kopecks) if previous else None
+        item['reconciliation']='unknown' if delta is None else 'matched' if delta==0 else 'mismatch'
+        item['reconciliation_delta']=format_amount(delta) if delta is not None else None
+        rows.append(item)
+    return {'rows':rows,'pager':pager,'selected':selected,
         'can_publish':member.role=='central_admin'}
 
 @transaction.atomic
