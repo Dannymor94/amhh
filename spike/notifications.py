@@ -16,7 +16,8 @@ def inbox_page(actor,page=1):
     lock_members(actor)
     rows,pager=page_rows(Notification.objects.filter(member_id=actor).order_by('-pk').values('id','kind','object_id','read_at'),50,page)
     for item in rows: item['label']=LABELS[item['kind']]
-    return {'rows':rows,'pager':pager}
+    unread=Notification.objects.filter(member_id=actor,read_at__isnull=True).count()
+    return {'rows':rows,'pager':pager,'unread_count':unread}
 
 def inbox(actor):
     return inbox_page(actor)['rows']
@@ -27,3 +28,8 @@ def mark_read(actor,pk):
     row=Notification.objects.filter(pk=pk,member_id=actor).first()
     if row is None: raise Rejected('not found')
     Notification.objects.filter(pk=pk,member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
+
+@transaction.atomic
+def mark_all_read(actor):
+    lock_members(actor)
+    return Notification.objects.filter(member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
