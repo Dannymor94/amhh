@@ -19,6 +19,8 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     repeated=remind_repeats(now,limit=limit)
     from .opportunity_map import refresh_market_snapshot
     snapshot=refresh_market_snapshot(now)
+    from .metrics import refresh as refresh_metrics
+    refresh_metrics(now)
     exhausted = reap_exhausted(now, limit=limit)
     processed = 0
     errors = 0

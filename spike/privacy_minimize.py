@@ -14,7 +14,7 @@ from .services import Rejected
 
 MAX_ROWS=5000
 # Explicit schema coverage. Any added model or Member FK requires a new review.
-MODELS={'member','listing','application','agreement','confirmation','outboxevent','eventreceipt','recoveryaction','workerheartbeat','termsrevision','termsapproval','skill','profile','message','review','initiative','initiativevote','learninggroup','groupinterest','gratitude','supportticket','invitation','membershipdecision','notification','automationrules','agreementdispute','initiativedecision','marketsubscription','recurringneed','marketsnapshot','authattemptbucket','recoverycode','privacyrequest','adminaction','financereport','initiativereviewgrant','initiativeacceptance','ticketappeal','requestbudgetbucket','contactrequest','contentreport','contactblock','adminhandover','favoritelisting','savedsearch','cancellationproposal','agreementmilestone','tickethandoff','contentappeal'}
+MODELS={'member','listing','application','agreement','confirmation','outboxevent','eventreceipt','recoveryaction','workerheartbeat','termsrevision','termsapproval','skill','profile','message','review','initiative','initiativevote','learninggroup','groupinterest','gratitude','supportticket','invitation','membershipdecision','notification','automationrules','agreementdispute','initiativedecision','marketsubscription','recurringneed','marketsnapshot','authattemptbucket','recoverycode','privacyrequest','adminaction','financereport','initiativereviewgrant','initiativeacceptance','ticketappeal','requestbudgetbucket','contactrequest','contentreport','contactblock','adminhandover','favoritelisting','savedsearch','cancellationproposal','agreementmilestone','tickethandoff','contentappeal','marketweek'}
 PERSONAL={('favoritelisting','member'),('savedsearch','member'),('profile','member'),('listing','owner'),('marketsubscription','member'),('recoverycode','member'),('notification','member')}
 RETAIN={('invitation','used_by'),('membershipdecision','member'),('privacyrequest','member')}
 SHARED={('contentappeal','reviewer'),('tickethandoff','source'),('tickethandoff','target'),('agreementmilestone','proposed_by'),('agreementmilestone','responsible'),('cancellationproposal','proposed_by'),('adminhandover','source'),('adminhandover','target'),('contactblock','owner'),('contactblock','target'),('contactrequest','sender'),('contactrequest','recipient'),('application','member'),('confirmation','member'),('recoveryaction','actor'),('termsrevision','proposed_by'),('termsapproval','member'),('message','sender'),('review','author'),('initiative','author'),('initiativevote','member'),('learninggroup','organizer'),('groupinterest','member'),('gratitude','member'),('supportticket','author'),('supportticket','assignee'),('supportticket','conflict_member'),('invitation','issuer'),('membershipdecision','reviewer'),('agreementdispute','resolver'),('initiativedecision','reviewer'),('privacyrequest','acknowledged_by'),('adminaction','actor'),('financereport','publisher'),('initiativereviewgrant','grantor'),('initiativereviewgrant','reviewer'),('initiativeacceptance','reviewer'),('ticketappeal','reviewer')}
@@ -124,6 +124,8 @@ def _minimize(request_id,confirmation=None):
     user.delete()
     from .opportunity_map import suppress_snapshot
     suppress_snapshot(markets=True,profiles=True)
+    from .metrics import clear_history
+    clear_history(now)
     request.status='minimized'
     request.save(update_fields=['status','updated_at'])
     from .admin_actions import append

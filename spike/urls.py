@@ -1,7 +1,7 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
@@ -13,6 +13,7 @@ urlpatterns = [
     path('subscriptions/<int:pk>/delete/',market_views.delete_watch,name='delete_watch'),
     path('listings/<int:pk>/repeat/',market_views.repeat,name='repeat_need'),
     path('agreements/<int:pk>/action/',conversation_views.agreement_action,name='agreement_action'),
+    path('operations/metrics/',metric_views.page,name='market_metrics'),
     path('operations/rules/',rules_views.settings_page,name='automation_rules'),
     path('support/availability/',rules_views.available,name='support_availability'),
     path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),

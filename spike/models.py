@@ -523,3 +523,10 @@ class ContentAppeal(models.Model):
     resolved_at=models.DateTimeField(null=True,blank=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(decision__in=['','upheld','restored']),name='valid_content_appeal_decision')]
+
+
+class MarketWeek(models.Model):
+    week=models.DateField(unique=True)
+    observed_at=models.DateTimeField()
+    rows=models.JSONField(default=list)
+    suppressed=models.BooleanField(default=False)

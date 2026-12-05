@@ -183,6 +183,8 @@ class DemoScreenProbe(LiveServerTestCase):
         change_learning(specialist.pk,group.pk,group.revision,'join')
         learning_url=f'/learning/groups/{group.pk}/'
         handoff_url=f'/support/{case.ticket_id}/handoff/'
+        from .metrics import refresh as refresh_metrics
+        refresh_metrics(timezone.now())
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
@@ -190,7 +192,7 @@ class DemoScreenProbe(LiveServerTestCase):
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url,f'/listings/{listing}/edit/']),
             ('demo_teacher',[learning_url]),
             ('demo_rep',['/membership/','/membership/managed/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/',handoff_url]),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/',handoff_url,'/operations/metrics/']),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0
