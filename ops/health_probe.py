@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-COUNTS={'pending','failed','expired','overdue','unrouted','support_overdue','watch_overdue','repeat_overdue','handoff_capped','groups_due'}
+COUNTS={'pending','failed','expired','overdue','unrouted','support_overdue','watch_overdue','repeat_overdue','handoff_capped','groups_due','analytics_errors'}
 FLAGS={'stale','attention','snapshot_stale'}
 
 def probe():

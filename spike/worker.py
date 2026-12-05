@@ -17,10 +17,6 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     from .market_auto import scan_subscriptions,remind_repeats
     matched=scan_subscriptions(now,limit=limit)
     repeated=remind_repeats(now,limit=limit)
-    from .opportunity_map import refresh_market_snapshot
-    snapshot=refresh_market_snapshot(now)
-    from .metrics import refresh as refresh_metrics
-    refresh_metrics(now)
     exhausted = reap_exhausted(now, limit=limit)
     processed = 0
     errors = 0
@@ -46,6 +42,12 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     from .learning import close_due
     groups_closed=close_due(now,limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
+    # Optional aggregation cannot prevent this tick's critical work.
+    from .opportunity_map import refresh_market_snapshot
+    from .metrics import refresh as refresh_metrics
+    from .optional_analytics import refresh_optional
+    snapshot=refresh_optional('map',now,refresh_market_snapshot)
+    refresh_optional('week',now,refresh_metrics)
     return {'groups_closed':groups_closed,'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
 
 def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
@@ -63,6 +65,8 @@ def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     watch_overdue=MarketSubscription.objects.filter(member__active=True,next_scan_at__lte=now-timedelta(minutes=30)).count()
     repeat_overdue=RecurringNeed.objects.filter(listing__owner__active=True,interval_days__gt=0,next_due__lte=now-timedelta(hours=1)).count()
     snapshot_stale=not MarketSnapshot.objects.filter(pk=1,as_of__gte=now.astimezone(UTC).date()-timedelta(days=1)).exists()
+    from .optional_analytics import ERROR_NAMES
+    analytics_errors=WorkerHeartbeat.objects.filter(name__in=ERROR_NAMES).count()
     stale = heartbeat is None or heartbeat <= now-timedelta(seconds=stale_seconds)
-    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'handoff_capped':handoff_capped,'groups_due':groups_due,'support_overdue':support_overdue,'watch_overdue':watch_overdue,'repeat_overdue':repeat_overdue,'snapshot_stale':snapshot_stale,'stale':stale,
-            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0 or handoff_capped>0 or groups_due>0 or support_overdue>0 or watch_overdue>0 or repeat_overdue>0 or snapshot_stale}
+    return {'pending':pending,'failed':failed,'expired':expired,'overdue':overdue,'unrouted':unrouted,'handoff_capped':handoff_capped,'groups_due':groups_due,'support_overdue':support_overdue,'watch_overdue':watch_overdue,'repeat_overdue':repeat_overdue,'snapshot_stale':snapshot_stale,'analytics_errors':analytics_errors,'stale':stale,
+            'attention':stale or failed>0 or expired>0 or pending>=backlog_limit or overdue>=backlog_limit or unrouted>0 or handoff_capped>0 or groups_due>0 or support_overdue>0 or watch_overdue>0 or repeat_overdue>0 or snapshot_stale or analytics_errors>0}

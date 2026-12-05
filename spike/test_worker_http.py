@@ -58,6 +58,46 @@ class WorkerTests(TransactionTestCase):
         self.assertEqual(json.loads(out.getvalue())['archived'],0)
         self.assertEqual(OutboxEvent.objects.count(),1)
 
+    def test_optional_analytics_failure_does_not_block_core_and_recovers(self):
+        from .models import MarketSnapshot,MarketWeek,WorkerHeartbeat
+        from django.db import OperationalError
+        from .community import report
+        from .rules import availability
+        a=Member.objects.create(active=True,unit=1,role='central_admin')
+        b=Member.objects.create(active=True,unit=1)
+        availability(a.pk,True)
+        ticket=report(b.pk,'technical','Synthetic')
+        def broken(now):
+            MarketSnapshot.objects.update_or_create(pk=1,defaults={'as_of':now.date(),'markets':[],'profiles':[]})
+            raise OperationalError('private synthetic calculation')
+        with patch('spike.opportunity_map.refresh_market_snapshot',side_effect=broken) as m:
+            result=run_tick(clock=lambda:self.now)
+            self.assertEqual(result['processed'],1)
+            ticket.refresh_from_db()
+            self.assertEqual(ticket.assignee_id,a.pk)
+            self.assertFalse(MarketSnapshot.objects.exists())
+            self.assertTrue(MarketWeek.objects.exists())
+            self.assertEqual(health(self.now)['analytics_errors'],1)
+            self.assertTrue(health(self.now)['attention'])
+            run_tick(clock=lambda:self.now+timedelta(seconds=30))
+            self.assertEqual(m.call_count,1)
+        later=self.now+timedelta(seconds=61)
+        run_tick(clock=lambda:later)
+        self.assertEqual(health(later)['analytics_errors'],0)
+        self.assertTrue(MarketSnapshot.objects.exists())
+        self.assertEqual(EventReceipt.objects.count(),1)
+
+    def test_weekly_failure_is_independent_of_daily_map(self):
+        from .models import MarketSnapshot,MarketWeek
+        with patch('spike.metrics.refresh',side_effect=RuntimeError('private')):
+            self.assertEqual(run_tick(clock=lambda:self.now)['processed'],1)
+        self.assertTrue(MarketSnapshot.objects.exists())
+        self.assertFalse(MarketWeek.objects.exists())
+        self.assertEqual(health(self.now)['analytics_errors'],1)
+        run_tick(clock=lambda:self.now+timedelta(seconds=61))
+        self.assertTrue(MarketWeek.objects.exists())
+        self.assertEqual(health(self.now+timedelta(seconds=61))['analytics_errors'],0)
+
 class HttpTests(TransactionTestCase):
     def setUp(self):
         User=get_user_model()
