@@ -179,6 +179,8 @@ class InitiativeVote(models.Model):
         constraints = [models.UniqueConstraint(fields=('initiative','member'), name='one_initiative_vote')]
 
 class LearningGroup(models.Model):
+    minimum=models.PositiveSmallIntegerField(default=0)
+    closure_reason=models.CharField(max_length=32,blank=True,default='')
     capacity=models.PositiveSmallIntegerField(default=0)
     start_on=models.DateField(null=True,blank=True)
     end_on=models.DateField(null=True,blank=True)
@@ -191,7 +193,7 @@ class LearningGroup(models.Model):
     status = models.CharField(max_length=16, default='forming')
 
     class Meta:
-        constraints=[models.CheckConstraint(condition=models.Q(capacity=0,start_on__isnull=True,end_on__isnull=True)|models.Q(capacity__gte=2,capacity__lte=100,start_on__isnull=False,end_on__isnull=False,end_on__gte=models.F('start_on')),name='valid_group_schedule')]
+        constraints=[models.CheckConstraint(condition=models.Q(capacity=0,start_on__isnull=True,end_on__isnull=True)|models.Q(capacity__gte=2,capacity__lte=100,start_on__isnull=False,end_on__isnull=False,end_on__gte=models.F('start_on')),name='valid_group_schedule'),models.CheckConstraint(condition=models.Q(capacity=0,minimum=0)|models.Q(capacity__gte=2,minimum__gte=2,minimum__lte=models.F('capacity')),name='valid_group_minimum')]
 
 class GroupInterest(models.Model):
     state=models.CharField(max_length=24,default='interested')

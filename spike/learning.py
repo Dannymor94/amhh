@@ -16,28 +16,29 @@ STATES={'enrolled','attendance_offered','completed','attendance_declined'}
 def create(actor,title,description,capacity,start_on,end_on,schedule,topic=''):
     lock_members(actor)
     today=timezone.localdate()
-    if type(capacity) is not int or not max(2,rules().group_min)<=capacity<=100: raise Rejected('invalid capacity')
+    minimum=max(2,rules().group_min)
+    if type(capacity) is not int or not minimum<=capacity<=100: raise Rejected('invalid capacity')
     if type(start_on) is not date or type(end_on) is not date or not today<=start_on<=end_on<=today+timedelta(days=366): raise Rejected('invalid dates')
     if not isinstance(topic,str) or len(topic)>120: raise Rejected('invalid topic')
     if LearningGroup.objects.filter(organizer_id=actor,status__in=['forming','started']).count()>=10: raise Rejected('group limit')
-    return LearningGroup.objects.create(organizer_id=actor,title=text_value(title,120),description=text_value(description,2000),capacity=capacity,start_on=start_on,end_on=end_on,schedule=text_value(schedule,240),topic=' '.join(topic.split()))
+    return LearningGroup.objects.create(organizer_id=actor,title=text_value(title,120),description=text_value(description,2000),capacity=capacity,minimum=minimum,start_on=start_on,end_on=end_on,schedule=text_value(schedule,240),topic=' '.join(topic.split()))
 
-def locked(actor,pk):
+def locked(actor,pk,*,maintenance=False):
     # All managed mutations use one canonical member-lock order, then group.
     owner=LearningGroup.objects.filter(pk=pk,capacity__gt=0).values_list('organizer_id',flat=True).first()
     if owner is None: raise Rejected('not found')
     ids=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)[:MAX_RECORDS+1])
     if len(ids)>MAX_RECORDS: raise Rejected('group size limit')
     expected=ids|{actor,owner}
-    members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=expected).order_by('pk')}
-    if set(members)!=expected or not members[actor].active: raise Rejected('not authorized')
-    group=LearningGroup.objects.select_for_update().filter(pk=pk,capacity__gt=0,organizer_id=owner).first()
+    members={m.pk:m for m in Member.objects.select_for_update(skip_locked=maintenance).filter(pk__in=expected).order_by('pk')}
+    if set(members)!=expected or (not maintenance and not members[actor].active): raise Rejected('not authorized')
+    group=LearningGroup.objects.select_for_update(skip_locked=maintenance).filter(pk=pk,capacity__gt=0,organizer_id=owner).first()
     if not group or ids!=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)[:MAX_RECORDS+1]): raise Rejected('group changed; retry')
     return group,members
 
 def bump(group):
     group.revision+=1
-    group.save(update_fields=['revision','status'])
+    group.save(update_fields=['revision','status','closure_reason'])
 
 def promote(group,members):
     if group.status!='forming' or timezone.localdate()>group.start_on or not members[group.organizer_id].active: return
@@ -78,7 +79,7 @@ def change(actor,pk,revision,action,participant=None):
         promote(group,members)
     elif action=='start':
         count=GroupInterest.objects.filter(group=group,state='enrolled',member__active=True).count()
-        if not own or group.status!='forming' or not group.start_on<=today<=group.end_on or count<rules().group_min: raise Rejected('not ready')
+        if not own or group.status!='forming' or not group.start_on<=today<=group.end_on or count<group.minimum: raise Rejected('not ready')
         group.status='started'
         for entry in GroupInterest.objects.filter(group=group,state__in=['enrolled','waitlisted'],member__active=True):
             notify(entry.member_id,'group_started',group.pk,f'group:{group.pk}:started:{entry.pk}')
@@ -88,6 +89,7 @@ def change(actor,pk,revision,action,participant=None):
     elif action=='cancel':
         if not own or group.status!='forming': raise Rejected('not cancellable')
         group.status='cancelled'
+        group.closure_reason='organizer_cancelled'
         for entry in GroupInterest.objects.filter(group=group,state__in=['enrolled','waitlisted'],member__active=True):
             notify(entry.member_id,'group_cancelled',group.pk,f'group:{group.pk}:cancelled:{entry.pk}')
     elif action=='offer_attendance':
@@ -97,7 +99,7 @@ def change(actor,pk,revision,action,participant=None):
         target.state='attendance_offered';target.save(update_fields=['state'])
         notify(participant,'group_attendance',group.pk,f'group:{group.pk}:attendance:{target.pk}')
     elif action in {'confirm_attendance','decline_attendance'}:
-        if own or group.status not in {'started','completed'} or not item or item.state!='attendance_offered': raise Rejected('not eligible')
+        if own or group.status not in {'started','completed','interrupted'} or not item or item.state!='attendance_offered': raise Rejected('not eligible')
         item.state='completed' if action=='confirm_attendance' else 'attendance_declined'
         item.save(update_fields=['state'])
         if members[owner].active: notify(owner,'group_attendance',group.pk,f'group:{group.pk}:result:{item.pk}')
@@ -114,10 +116,10 @@ def detail(actor,pk):
     item=GroupInterest.objects.filter(group=group,member_id=actor).first()
     organizer_active=Member.objects.filter(pk=group.organizer_id,active=True).exists()
     if not organizer_active and not item and not own: raise Rejected('not found')
-    if group.status=='cancelled' and not own and not item: raise Rejected('not found')
+    if group.status in {'cancelled','interrupted'} and not own and not item: raise Rejected('not found')
     rows=GroupInterest.objects.filter(group=group)
     return {'group':group,'own':own,'item':item,'organizer_active':organizer_active,'today':timezone.localdate(),
-        'minimum':rules().group_min,'count':rows.filter(state__in=STATES,member__active=True).count(),
+        'minimum':group.minimum,'count':rows.filter(state__in=STATES,member__active=True).count(),
         'occupied':rows.filter(state__in=STATES).count(),'waiting':rows.filter(state='waitlisted',member__active=True).count(),
         'roster':list(rows.order_by('queued_at','pk').values('member_id','member__active','state')[:MAX_RECORDS]) if own else []}
 
@@ -143,3 +145,36 @@ def catalog(actor,mode='open',q='',page=1):
         g.my_state=states.get(g.pk,'')
         g.own=g.organizer_id==actor
     return {'groups':rows,'pager':pager,'mode':mode,'q':q.strip()}
+
+
+# Seven days for a delayed human finish; never manufacture a completion.
+FINISH_GRACE_DAYS=7
+
+def closure_due(today):
+    return LearningGroup.objects.filter(capacity__gt=0,status__in=['forming','started']).filter(
+        Q(organizer__active=False)|Q(status='forming',end_on__lt=today)|Q(status='started',end_on__lt=today-timedelta(days=FINISH_GRACE_DAYS)))
+
+@transaction.atomic
+def close_abandoned(pk,owner,today):
+    group,members=locked(owner,pk,maintenance=True)
+    if group.organizer_id!=owner or group.status not in {'forming','started'}: return False
+    if not members[owner].active: reason='organizer_unavailable'
+    elif group.status=='forming' and group.end_on<today: reason='missed_start'
+    elif group.status=='started' and group.end_on<today-timedelta(days=FINISH_GRACE_DAYS): reason='missing_finish'
+    else: return False
+    group.status='cancelled' if group.status=='forming' else 'interrupted'
+    group.closure_reason=reason
+    bump(group)
+    recipients=set(GroupInterest.objects.filter(group=group,member__active=True,state__in=['enrolled','waitlisted','attendance_offered']).values_list('member_id',flat=True))
+    if members[owner].active: recipients.add(owner)
+    for member_id in sorted(recipients):
+        notify(member_id,'group_auto_closed',group.pk,f'group:{group.pk}:auto-closed')
+    return True
+
+def close_due(now,limit=50):
+    today=timezone.localdate(now)
+    count=0
+    for pk,owner in list(closure_due(today).order_by('pk').values_list('pk','organizer_id')[:limit]):
+        try: count+=close_abandoned(pk,owner,today)
+        except Rejected: continue
+    return count

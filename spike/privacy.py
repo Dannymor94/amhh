@@ -22,7 +22,7 @@ SECTIONS={
     'approvals':(m.TermsApproval,'member_id',('id','proposal_id')),
     'initiatives':(m.Initiative,'author_id',('id','title','description','status','created_at')),
     'votes':(m.InitiativeVote,'member_id',('id','initiative_id')),
-    'groups':(m.LearningGroup,'organizer_id',('id','title','description','status','capacity','start_on','end_on','schedule','topic','revision')),
+    'groups':(m.LearningGroup,'organizer_id',('id','title','description','status','capacity','minimum','start_on','end_on','schedule','topic','revision','closure_reason')),
     'interests':(m.GroupInterest,'member_id',('id','group_id','state','queued_at')),
     'gratitude':(m.Gratitude,'member_id',('id','agreement_id','created_at')),
     'ticket_handoffs':(m.TicketHandoff,'source_id',('id','ticket_id','reason','automatic','created_at')),

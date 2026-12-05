@@ -118,3 +118,49 @@ class LearningTests(TransactionTestCase):
         self.act(loser,'join')
         self.assertEqual(self.state(loser),'waitlisted')
         self.assertEqual(GroupInterest.objects.filter(group=self.g,state='enrolled').count(),2)
+
+
+    def test_existing_minimum_does_not_change_with_global_rules(self):
+        self.act(self.a,'join');self.act(self.b,'join')
+        AutomationRules.objects.filter(pk=1).update(group_min=5)
+        self.act(self.owner,'start')
+        self.g.refresh_from_db()
+        self.assertEqual((self.g.status,self.g.minimum),('started',2))
+        with self.assertRaises(Rejected):
+            create(self.owner.pk,'New','Program',2,timezone.localdate(),timezone.localdate(),'18:00')
+
+    def test_expired_forming_and_revoked_started_group_close_without_fake_result(self):
+        from .learning import close_due
+        from .models import LearningGroup
+        now=timezone.now()
+        self.act(self.a,'join')
+        self.assertEqual(close_due(now+timedelta(days=1)),1)
+        self.g.refresh_from_db()
+        self.assertEqual((self.g.status,self.g.closure_reason),('cancelled','missed_start'))
+        self.assertEqual(close_due(now+timedelta(days=1)),0)
+        self.assertEqual(Notification.objects.filter(member=self.a,kind='group_auto_closed').count(),1)
+        self.g=create(self.owner.pk,'Second','Program',2,timezone.localdate(),timezone.localdate(),'18:00')
+        self.act(self.a,'join');self.act(self.b,'join');self.act(self.owner,'start')
+        self.act(self.owner,'offer_attendance',self.a.pk)
+        self.owner.active=False;self.owner.save(update_fields=['active'])
+        self.assertEqual(close_due(now),1)
+        self.g.refresh_from_db()
+        self.assertEqual((self.g.status,self.g.closure_reason),('interrupted','organizer_unavailable'))
+        self.assertEqual(self.state(self.b),'enrolled')
+        self.assertEqual(self.state(self.a),'attendance_offered')
+        self.act(self.a,'confirm_attendance')
+        self.assertEqual(self.state(self.a),'completed')
+        self.client.force_login(self.b.user)
+        self.assertContains(self.client.get(f'/learning/groups/{self.g.pk}/'),'закрыта без подтверждения завершения')
+        self.client.force_login(self.c.user)
+        self.assertEqual(self.client.get(f'/learning/groups/{self.g.pk}/').status_code,404)
+
+    def test_started_group_has_grace_then_interrupted(self):
+        from .learning import close_due
+        self.act(self.a,'join');self.act(self.b,'join');self.act(self.owner,'start')
+        now=timezone.now()
+        self.assertEqual(close_due(now+timedelta(days=7)),0)
+        self.assertEqual(close_due(now+timedelta(days=8)),1)
+        self.g.refresh_from_db()
+        self.assertEqual((self.g.status,self.g.closure_reason),('interrupted','missing_finish'))
+        self.assertEqual(self.state(self.a),'enrolled')

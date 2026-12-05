@@ -43,8 +43,10 @@ def run_tick(*, limit=50, clock=timezone.now, handler=process_db_event):
     escalated=escalate_due(now,limit=limit)
     from .community import route_tickets
     routed = route_tickets(limit=limit)
+    from .learning import close_due
+    groups_closed=close_due(now,limit=limit)
     WorkerHeartbeat.objects.update_or_create(name='outbox', defaults={'last_tick':clock()})
-    return {'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
+    return {'groups_closed':groups_closed,'archived':archived,'exhausted':exhausted,'processed':processed,'errors':errors,'routed':routed,'escalated':escalated,'reminded':reminded,'market_matches':matched,'repeat_reminders':repeated,'market_snapshot':snapshot}
 
 def health(now, *, stale_seconds=120, backlog_limit=100, support_hours=24):
     heartbeat = WorkerHeartbeat.objects.filter(name='outbox').values_list('last_tick',flat=True).first()
