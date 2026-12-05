@@ -4,7 +4,7 @@ from .models import AdminAction,OutboxEvent
 from .services import lock_members,Rejected
 from .paging import page_rows
 
-LABELS={'handover_proposed':'Предложена передача полномочий','handover_accepted':'Полномочия переданы','handover_declined':'Передача отклонена','handover_cancelled':'Передача отменена','content_hidden':'Публикация или профиль скрыты','content_kept':'Жалоба на содержание рассмотрена','content_restored':'Видимость восстановлена',
+LABELS={'ticket_handoff':'Обращение передано другому ответственному','handover_proposed':'Предложена передача полномочий','handover_accepted':'Полномочия переданы','handover_declined':'Передача отклонена','handover_cancelled':'Передача отменена','content_hidden':'Публикация или профиль скрыты','content_kept':'Жалоба на содержание рассмотрена','content_restored':'Видимость восстановлена',
     'rules_changed':'Изменение правил автоматизации',
     'membership_approved':'Членство подтверждено',
     'membership_rejected':'Членство отклонено',

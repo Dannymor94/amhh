@@ -147,7 +147,7 @@ def route_tickets(limit=50):
     # Filter conflicts before slicing even with multiple eligible operators.
     assignable=Q(pk__in=[])
     for i in eligible:
-        assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i)) & (Q(appeal_case__source__conflict_member__isnull=True)|~Q(appeal_case__source__conflict_member_id=i))
+        assignable |= ~Q(author_id=i) & (Q(conflict_member__isnull=True)|~Q(conflict_member_id=i)) & (Q(appeal_case__source__conflict_member__isnull=True)|~Q(appeal_case__source__conflict_member_id=i)) & (Q(appeal_case__source__author__isnull=True)|~Q(appeal_case__source__author_id=i)) & (Q(appeal_case__source__assignee__isnull=True)|~Q(appeal_case__source__assignee_id=i))
     tickets=tickets.filter(assignable).order_by(F('escalated_at').asc(nulls_last=True),'pk')[:limit]
     count=0
     for t in tickets:
@@ -157,6 +157,7 @@ def route_tickets(limit=50):
             case=TicketAppeal.objects.filter(ticket=t).values('source__conflict_member_id','source__assignee_id').first()
             if case is None: continue
             conflicts.update(case.values())
+            conflicts.add(TicketAppeal.objects.filter(ticket=t).values_list('source__author_id',flat=True).first())
         candidates=[i for i in eligible if i not in conflicts and loads[i]<capacity]
         if not candidates: continue
         i=min(candidates,key=lambda k:(loads[k],k))

@@ -499,3 +499,13 @@ class AgreementMilestone(models.Model):
             models.CheckConstraint(condition=models.Q(status__in=['proposed','planned','submitted','done','declined','withdrawn']),name='valid_milestone_status'),
             models.CheckConstraint(condition=models.Q(revision__gte=1),name='positive_milestone_revision'),
         ]
+
+
+class TicketHandoff(models.Model):
+    ticket=models.ForeignKey(SupportTicket,on_delete=models.PROTECT)
+    source=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    target=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
+    reason=models.CharField(max_length=1000)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=~models.Q(source=models.F('target')),name='ticket_handoff_not_self')]

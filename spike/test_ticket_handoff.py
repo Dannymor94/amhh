@@ -1,0 +1,39 @@
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.test import TransactionTestCase,Client
+from django.utils import timezone
+from .models import Member,SupportTicket,AdminAction,AutomationRules
+from .ticket_handoff import transfer,options
+from .services import Rejected
+
+class TicketHandoffTests(TransactionTestCase):
+    def person(self,name,role='central_admin'):
+        return Member.objects.create(active=True,unit=1,role=role,support_until=timezone.now()+timedelta(hours=1),user=get_user_model().objects.create_user(username='synthetic_transfer_'+name))
+    def setUp(self):
+        self.a=self.person('a');self.b=self.person('b');self.c=self.person('c')
+        self.author=self.person('author','member')
+        self.ticket=SupportTicket.objects.create(author=self.author,assignee=self.a,conflict_member=self.c,category='support',body='PRIVATE TICKET')
+    def test_scoped_transfer_and_stale_replay(self):
+        self.assertNotIn(self.c.pk,options(self.a.pk,self.ticket.pk)['available'])
+        with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.c.pk,0,'Conflict')
+        with self.assertRaises(Rejected): transfer(self.b.pk,self.ticket.pk,self.a.pk,0,'Not assigned')
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get(f'/support/{self.ticket.pk}/handoff/'),'Передача обращения')
+        item=transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Synthetic handoff')
+        self.assertNotContains(self.client.get('/support/'),'PRIVATE TICKET')
+        self.assertEqual(self.client.get(f'/support/{self.ticket.pk}/handoff/').status_code,404)
+        self.client.force_login(self.b.user)
+        self.assertContains(self.client.get('/support/'),'PRIVATE TICKET')
+        with self.assertRaises(Rejected): transfer(self.b.pk,self.ticket.pk,self.a.pk,0,'Stale')
+        transfer(self.b.pk,self.ticket.pk,self.a.pk,item.pk,'Return')
+        self.assertEqual(AdminAction.objects.filter(action='ticket_handoff').count(),2)
+        with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Replay')
+    def test_capacity_availability_and_csrf(self):
+        AutomationRules.objects.create(pk=1,ticket_capacity=1)
+        SupportTicket.objects.create(author=self.author,assignee=self.b,category='support',body='Occupied')
+        with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Full')
+        SupportTicket.objects.filter(assignee=self.b).update(status='closed')
+        self.b.support_until=None;self.b.save(update_fields=['support_until'])
+        with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Unavailable')
+        client=Client(enforce_csrf_checks=True);client.force_login(self.a.user)
+        self.assertEqual(client.post(f'/support/{self.ticket.pk}/handoff/',{'target':self.b.pk,'revision':0,'reason':'Synthetic'}).status_code,403)
