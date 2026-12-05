@@ -1,4 +1,5 @@
 from django.shortcuts import render,redirect
+from django.contrib.auth import update_session_auth_hash
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
@@ -27,7 +28,11 @@ def handover(request):
         try:
             action=request.POST.get('action')
             if action=='propose': propose(actor,number(request.POST.get('target')),request.POST.get('password'))
-            else: decide(actor,number(request.POST.get('handover')),action,request.POST.get('password'))
+            else:
+                decide(actor,number(request.POST.get('handover')),action,request.POST.get('password'))
+                if action=='accept':
+                    request.user.refresh_from_db(fields=['password'])
+                    update_session_auth_hash(request,request.user)
         except Rejected: return denied()
         return redirect('admin_handover')
     return guarded_attempt(request.user.get_username(),attempt)

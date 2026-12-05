@@ -431,6 +431,7 @@ class ContactBlock(models.Model):
 
 
 class AdminHandover(models.Model):
+    source_proof=models.CharField(max_length=64,blank=True,default='')
     source=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
     target=models.ForeignKey(Member,on_delete=models.PROTECT,related_name='+')
     status=models.CharField(max_length=16,default='pending')

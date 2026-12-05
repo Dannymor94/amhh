@@ -182,14 +182,15 @@ class DemoScreenProbe(LiveServerTestCase):
         group=create_learning(teacher.pk,'Практическое обучение (демо)','Синтетическая программа',5,timezone.localdate(),timezone.localdate()+timedelta(days=7),'Понедельник, 18:00 UTC','Python')
         change_learning(specialist.pk,group.pk,group.revision,'join')
         learning_url=f'/learning/groups/{group.pk}/'
+        handoff_url=f'/support/{case.ticket_id}/handoff/'
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
             ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
-                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url,profile_url,'/contacts/','/contacts/blocks/','/saved/','/membership/handover/','/learning/groups/','/learning/groups/?mode=mine','/learning/groups/new/',learning_url]),
+                f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/',review_url,profile_url,'/contacts/','/contacts/blocks/','/saved/','/membership/handover/','/learning/groups/','/learning/groups/?mode=mine','/learning/groups/new/',learning_url,'/moderation/mine/']),
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url,f'/listings/{listing}/edit/']),
             ('demo_teacher',[learning_url]),
             ('demo_rep',['/membership/','/membership/managed/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/']),
+            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/',handoff_url]),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0

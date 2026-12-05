@@ -1,5 +1,7 @@
 """Voluntary transfer, not appointment of additional administrators."""
 from datetime import timedelta
+import hashlib,hmac
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password
 from django.db import transaction
@@ -15,6 +17,10 @@ def verify(member,password):
     if not isinstance(password,str) or not 1<=len(password)<=1024 or not member.user_id: raise Rejected('reauthentication required')
     user=get_user_model().objects.select_for_update().filter(pk=member.user_id,is_active=True).first()
     if not user or not check_password(password,user.password): raise Rejected('reauthentication required')
+    return user
+
+def proof(member,user):
+    return hmac.new(settings.SECRET_KEY.encode(),f'amhh-handover-v1:{member.pk}:{user.pk}:{user.password}'.encode(),hashlib.sha256).hexdigest()
 
 def obligations(member,now):
     return (SupportTicket.objects.filter(assignee=member,status='open').exists()
@@ -28,17 +34,22 @@ def propose(actor,target,password):
     members=lock_members(actor,target)
     a,t=members[actor],members[target]
     if a.role!='central_admin' or t.role!='member' or not t.user_id: raise Rejected('not authorized')
-    verify(a,password)
+    source_user=verify(a,password)
+    source_proof=proof(a,source_user)
     if not get_user_model().objects.filter(pk=t.user_id,is_active=True).exists(): raise Rejected('target unavailable')
     now=timezone.now()
     AdminHandover.objects.filter(source=a,status='pending',expires_at__lte=now).update(status='expired',decided_at=now)
     prior=AdminHandover.objects.filter(source=a,status='pending').first()
+    if prior and not hmac.compare_digest(prior.source_proof,source_proof):
+        prior.status='expired';prior.decided_at=now
+        prior.save(update_fields=['status','decided_at'])
+        prior=None
     if prior:
         if prior.target_id==target: return prior
         raise Rejected('cancel current proposal first')
     if obligations(a,now): raise Rejected('resolve outstanding duties first')
     if AdminHandover.objects.filter(source=a,created_at__gt=now-timedelta(days=1)).count()>=5: raise Rejected('daily proposal limit')
-    item=AdminHandover.objects.create(source=a,target=t,expires_at=now+timedelta(days=1))
+    item=AdminHandover.objects.create(source=a,target=t,expires_at=now+timedelta(days=1),source_proof=source_proof)
     append(actor,'handover_proposed',item.pk)
     notify(target,'admin_handover',item.pk,f'handover:{item.pk}:new')
     return item
@@ -51,14 +62,21 @@ def decide(actor,pk,action,password):
     ids=set(seed.values())
     members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
     if set(members)!=ids or not members[actor].active: raise Rejected('not authorized')
-    verify(members[actor],password)
+    actor_user=verify(members[actor],password)
     item=AdminHandover.objects.select_for_update().filter(pk=pk,status='pending').first()
     if not item: raise Rejected('already decided')
     a,t=members[item.source_id],members[item.target_id]
     now=timezone.now()
     if action=='accept':
         if item.expires_at<=now or not a.active or not t.active or a.role!='central_admin' or t.role!='member' or not a.user_id or not t.user_id or obligations(a,now): raise Rejected('transfer unavailable')
-        if not get_user_model().objects.filter(pk=a.user_id,is_active=True).exists(): raise Rejected('source unavailable')
+        source_user=get_user_model().objects.select_for_update().filter(pk=a.user_id,is_active=True).first()
+        if not source_user or not hmac.compare_digest(item.source_proof,proof(a,source_user)): raise Rejected('source credentials changed; new proposal required')
+        # Fresh salt on the same verified target password changes the Django
+        # session auth hash. Old target sessions and old recovery code fail.
+        actor_user.set_password(password)
+        actor_user.save(update_fields=['password'])
+        from .models import RecoveryCode
+        RecoveryCode.objects.filter(member=t).delete()
         # Promote before demotion, same transaction. The count of active
         # administrators never decreases, including sole-admin succession.
         t.role='central_admin';t.support_until=None

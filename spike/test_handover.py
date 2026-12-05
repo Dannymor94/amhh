@@ -21,10 +21,15 @@ class HandoverTests(TransactionTestCase):
         with self.assertRaises(Rejected): decide(self.c.pk,row.pk,'accept',self.password)
         with self.assertRaises(Rejected): decide(self.b.pk,row.pk,'accept','bad')
         self.client.force_login(self.b.user)
+        other_session=Client();other_session.force_login(self.b.user)
+        from .models import RecoveryCode
+        RecoveryCode.objects.create(member=self.b,digest='a'*64)
         self.assertEqual(self.client.get('/operations/').status_code,404)
         self.assertContains(self.client.get('/membership/handover/'),'Принять полномочия')
         self.assertEqual(self.client.post('/membership/handover/',{'action':'accept','handover':row.pk,'password':self.password}).status_code,302)
         self.assertEqual(self.client.get('/operations/').status_code,200)
+        self.assertEqual(other_session.get('/operations/').status_code,404)
+        self.assertFalse(RecoveryCode.objects.filter(member=self.b).exists())
         self.a.refresh_from_db();self.b.refresh_from_db()
         self.assertEqual((self.a.role,self.b.role),('member','central_admin'))
         self.assertEqual(Member.objects.filter(active=True,role='central_admin').count(),1)
@@ -46,3 +51,17 @@ class HandoverTests(TransactionTestCase):
         self.assertEqual(decide(self.a.pk,row2.pk,'cancel',self.password).status,'cancelled')
         self.a.refresh_from_db()
         self.assertEqual(self.a.role,'central_admin')
+
+    def test_source_password_change_invalidates_offer(self):
+        row=propose(self.a.pk,self.b.pk,self.password)
+        new='Synthetic-New!55Forest'
+        self.a.user.set_password(new)
+        self.a.user.save(update_fields=['password'])
+        with self.assertRaises(Rejected): decide(self.b.pk,row.pk,'accept',self.password)
+        self.a.refresh_from_db();self.b.refresh_from_db()
+        self.assertEqual((self.a.role,self.b.role),('central_admin','member'))
+        replacement=propose(self.a.pk,self.b.pk,new)
+        self.assertNotEqual(row.pk,replacement.pk)
+        row.refresh_from_db()
+        self.assertEqual(row.status,'expired')
+        self.assertEqual(decide(self.b.pk,replacement.pk,'accept',self.password).status,'accepted')
