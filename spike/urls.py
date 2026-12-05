@@ -41,6 +41,7 @@ urlpatterns = [
     path('community/budget/',budget_views.page,name='budget'),
     path('community/budget/<int:pk>/action/',budget_views.action,name='budget_action'),
     path('community/finance/',finance_views.page,name='finance'),
+    path('community/finance/reports/<int:pk>/review/',finance_views.review,name='finance_review'),
     path('community/finance/<str:period>/history/',finance_views.history,name='finance_history'),
     path('community/initiative/<int:pk>/review/',initiative_review_views.page,name='initiative_review'),
     path('community/new/<str:kind>/',community_views.new_item,name='community_new'),

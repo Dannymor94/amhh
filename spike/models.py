@@ -554,3 +554,13 @@ class BudgetPlan(models.Model):
             models.CheckConstraint(condition=models.Q(status__in=['pending','approved','rejected','withdrawn']),name='valid_budget_status'),
             models.CheckConstraint(condition=models.Q(reviewer__isnull=True)|~models.Q(author=models.F('reviewer')),name='independent_budget_reviewer'),
         ]
+
+
+class FinanceReview(models.Model):
+    report=models.OneToOneField(FinanceReport,on_delete=models.PROTECT)
+    reviewer=models.ForeignKey(Member,on_delete=models.PROTECT)
+    decision=models.CharField(max_length=16)
+    reason=models.CharField(max_length=1000)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(decision__in=['checked','discrepancy']),name='valid_finance_review')]

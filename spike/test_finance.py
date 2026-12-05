@@ -50,3 +50,26 @@ class FinanceTests(TransactionTestCase):
         self.assertEqual(history.status_code,200)
         self.assertEqual([x['revision'] for x in history.context['rows']],[2,1])
         self.assertNotContains(history,'synthetic_fin_admin')
+
+
+    def test_independent_review_is_exact_revision(self):
+        from .finance import review_report
+        reviewer=Member.objects.create(active=True,unit=2,role='central_admin',user=get_user_model().objects.create_user(username='synthetic_fin_reviewer'))
+        first=publish(self.a.pk,self.period,0,self.data)
+        with self.assertRaises(Rejected): review_report(self.a.pk,first.pk,'checked','Self')
+        with self.assertRaises(Rejected): review_report(self.b.pk,first.pk,'checked','Forbidden')
+        self.client.force_login(reviewer.user)
+        self.assertContains(self.client.get('/community/finance/'),'Независимо проверить эту версию')
+        self.assertEqual(self.client.post(f'/community/finance/reports/{first.pk}/review/',{'decision':'discrepancy','reason':'Synthetic review'}).status_code,302)
+        self.assertEqual(decorate(first)['review_state'],'discrepancy')
+        with self.assertRaises(Rejected): review_report(reviewer.pk,first.pk,'checked','Rewrite')
+        second=publish(self.a.pk,self.period,1,self.data)
+        self.assertEqual(decorate(second)['review_state'],'')
+        third=publish(self.a.pk,self.period,2,self.data)
+        with self.assertRaises(Rejected): review_report(reviewer.pk,second.pk,'checked','Stale')
+        self.assertEqual(review_report(reviewer.pk,third.pk,'checked','Synthetic review').decision,'checked')
+        self.client.force_login(self.b.user)
+        response=self.client.get('/community/finance/')
+        self.assertContains(response,'Версия рассмотрена независимым администратором')
+        self.assertNotContains(response,'Synthetic review')
+        self.assertNotContains(response,'Независимо проверить эту версию')

@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from django.db import connection,transaction
 from django.utils import timezone
-from .models import FinanceReport
+from .models import FinanceReport,FinanceReview,Member
 from .services import lock_members,Rejected
 from .paging import page_rows
 
@@ -17,7 +17,8 @@ def format_amount(n):
 def decorate(row):
     closing=row.opening_kopecks+row.donations_kopecks-row.expenses_kopecks
     cost=row.monthly_cost_kopecks
-    return {'id':row.pk,'period':row.period,'revision':row.revision,'created_at':row.created_at,
+    review=FinanceReview.objects.filter(report=row).first()
+    return {'review_state':review.decision if review else '', 'id':row.pk,'period':row.period,'revision':row.revision,'created_at':row.created_at,
         'opening':format_amount(row.opening_kopecks),'donations':format_amount(row.donations_kopecks),
         'expenses':format_amount(row.expenses_kopecks),'closing':format_amount(closing),
         'monthly_cost':format_amount(cost),'target':format_amount(cost*3) if cost else None,
@@ -58,6 +59,7 @@ def reports(actor,period,page=1):
     rows=[]
     for r in latest:
         item=decorate(r)
+        item['can_review']=member.role=='central_admin' and r.publisher_id!=actor and not item['review_state']
         previous=FinanceReport.objects.filter(period=month_offset(r.period,-1)).order_by('-revision').first()
         delta=r.opening_kopecks-(previous.opening_kopecks+previous.donations_kopecks-previous.expenses_kopecks) if previous else None
         item['reconciliation']='unknown' if delta is None else 'matched' if delta==0 else 'mismatch'
@@ -72,3 +74,22 @@ def revisions(actor,period,page=1):
     if not valid_period(period): raise Rejected('invalid period')
     rows,pager=page_rows(FinanceReport.objects.filter(period=period).order_by('-revision'),30,page)
     return [decorate(r) for r in rows],pager
+
+
+@transaction.atomic
+def review_report(actor,pk,decision,reason):
+    """Review exact current report; not a banking attestation."""
+    from .community import text_value
+    if decision not in {'checked','discrepancy'}: raise Rejected('invalid review')
+    reason=text_value(reason,1000)
+    publisher=FinanceReport.objects.filter(pk=pk).values_list('publisher_id',flat=True).first()
+    if publisher is None or actor==publisher: raise Rejected('not independent')
+    members={m.pk:m for m in Member.objects.select_for_update().filter(pk__in={actor,publisher}).order_by('pk')}
+    if set(members)!={actor,publisher} or not members[actor].active or members[actor].role!='central_admin': raise Rejected('not authorized')
+    with connection.cursor() as cur: cur.execute('SELECT pg_advisory_xact_lock(%s)',[LOCK])
+    row=FinanceReport.objects.filter(pk=pk,publisher_id=publisher).first()
+    if row is None or FinanceReport.objects.filter(period=row.period,revision__gt=row.revision).exists() or FinanceReview.objects.filter(report=row).exists(): raise Rejected('stale or reviewed')
+    item=FinanceReview.objects.create(report=row,reviewer_id=actor,decision=decision,reason=reason)
+    from .admin_actions import append
+    append(actor,'finance_reviewed',item.pk)
+    return item

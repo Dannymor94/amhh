@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_http_methods,require_GET
+from django.views.decorators.http import require_http_methods,require_GET,require_POST
 from .finance import FIELDS,MAX_AMOUNT,valid_period,reports,publish,revisions
 from .services import Rejected
 from .views import actor_id,denied
@@ -58,3 +58,15 @@ def history(request,period):
     try: rows,pager=revisions(actor,date.fromisoformat(period),request.GET.get('page',1))
     except (ValueError,Rejected): return denied()
     return render(request,'spike/finance_history.html',{'rows':rows,'pager':pager,'period':period})
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def review(request,pk):
+    from .finance import review_report
+    actor=actor_id(request)
+    if actor is None: return denied()
+    try: review_report(actor,pk,request.POST.get('decision'),request.POST.get('reason'))
+    except Rejected: return denied()
+    return redirect('finance')
