@@ -52,7 +52,7 @@ def lock_review(actor,pk):
 def inspect(actor,pk):
     case,ticket,source,kind,obj,members=lock_review(actor,pk)
     # Review current content only while owner has not independently withdrawn it.
-    public=members[ticket.author_id].active and (obj.discoverable if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())
+    public=ticket.status=='open' and not case.decision and source.restored_at is None and obj.moderation_hidden and members[ticket.author_id].active and (obj.discoverable if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())
     return {'case':case,'ticket':ticket,'public':public,'title':(obj.title if kind=='listing' else obj.headline) if public else '',
         'description':(obj.description if kind=='listing' else obj.summary) if public else '',
         'revision':obj.revision,'open':ticket.status=='open' and not case.decision}

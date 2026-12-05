@@ -42,6 +42,7 @@ class ContentAppealTests(TransactionTestCase):
         self.listing.refresh_from_db()
         self.assertFalse(self.listing.moderation_hidden)
         self.assertEqual(AdminAction.objects.filter(action='content_appeal_reviewed').count(),1)
+        self.assertNotContains(self.client.get(f'/operations/content-appeal/{case.pk}/'),'Current visible content')
         self.client.force_login(self.owner.user)
         self.assertContains(self.client.get('/moderation/mine/'),'Ограничение снято')
         with self.assertRaises(Rejected): resolve(self.independent.pk,case.pk,'restored',2,'Replay')

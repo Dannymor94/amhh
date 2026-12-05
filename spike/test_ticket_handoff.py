@@ -70,3 +70,18 @@ class TicketHandoffTests(TransactionTestCase):
         self.assertEqual(route_tickets(),0)
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.assignee_id,self.a.pk)
+
+    def test_inactive_assignee_reroute_records_revision_without_false_consent(self):
+        from .community import route_tickets
+        from .models import TicketHandoff
+        self.a.active=False;self.a.save(update_fields=['active'])
+        self.assertEqual(route_tickets(),1)
+        row=TicketHandoff.objects.get(ticket=self.ticket)
+        self.assertTrue(row.automatic)
+        self.assertEqual((row.source_id,row.target_id),(self.a.pk,self.b.pk))
+        self.assertFalse(AdminAction.objects.filter(action='ticket_auto_handoff').exists())
+        self.a.active=True;self.a.save(update_fields=['active'])
+        self.b.active=False;self.b.save(update_fields=['active'])
+        self.assertEqual(route_tickets(),1)
+        self.b.active=True;self.b.save(update_fields=['active'])
+        with self.assertRaises(Rejected): transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'Old form')

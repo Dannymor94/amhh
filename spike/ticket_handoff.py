@@ -31,7 +31,7 @@ def transfer(actor,pk,target,expected_revision,reason):
         if not cur.fetchone()[0]: raise Rejected('routing busy; retry')
     members=lock_members(actor,target)
     a,t=members[actor],members[target]
-    if a.role!='central_admin' or t.role!='central_admin' or not t.support_until or t.support_until<=timezone.now(): raise Rejected('not available')
+    if a.role!='central_admin' or t.role!='central_admin' or t.support_release or not t.support_until or t.support_until<=timezone.now(): raise Rejected('not available')
     ticket=SupportTicket.objects.select_for_update().filter(pk=pk,assignee_id=actor,status='open').first()
     if ticket is None or target in conflicts(ticket): raise Rejected('not eligible')
     latest=TicketHandoff.objects.filter(ticket=ticket).order_by('-pk').values_list('pk',flat=True).first() or 0
@@ -51,5 +51,5 @@ def options(actor,pk):
     ticket=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').first()
     if ticket is None: raise Rejected('not assigned')
     blocked=conflicts(ticket)|{actor}
-    available=Member.objects.filter(active=True,role='central_admin',support_until__gt=timezone.now()).exclude(pk__in=[i for i in blocked if i is not None]).order_by('pk').values_list('pk',flat=True)[:100]
+    available=Member.objects.filter(active=True,role='central_admin',support_release=False,support_until__gt=timezone.now()).exclude(pk__in=[i for i in blocked if i is not None]).order_by('pk').values_list('pk',flat=True)[:100]
     return {'ticket_id':pk,'available':list(available),'revision':TicketHandoff.objects.filter(ticket=ticket).order_by('-pk').values_list('pk',flat=True).first() or 0}

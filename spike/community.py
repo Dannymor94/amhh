@@ -168,13 +168,14 @@ def route_tickets(limit=50):
         candidates=[i for i in eligible if i not in conflicts and loads[i]<capacity]
         if not candidates: continue
         i=min(candidates,key=lambda k:(loads[k],k))
-        if t.assignee_id in releasing:
+        if t.assignee_id is not None:
             from .models import TicketHandoff
             from .admin_actions import append
             from .notifications import notify
             if TicketHandoff.objects.filter(ticket=t).count()>=100: continue
-            item=TicketHandoff.objects.create(ticket=t,source_id=t.assignee_id,target_id=i,automatic=True,reason='Плановое отсутствие: разрешена передача')
-            append(t.assignee_id,'ticket_auto_handoff',item.pk)
+            opted=t.assignee_id in releasing
+            item=TicketHandoff.objects.create(ticket=t,source_id=t.assignee_id,target_id=i,automatic=True,reason='Плановое отсутствие: разрешена передача' if opted else 'Автоматическое распределение: прежний ответственный недоступен по статусу или роли')
+            if opted: append(t.assignee_id,'ticket_auto_handoff',item.pk)
             notify(i,'ticket_assigned',t.pk,f'ticket:handoff:{item.pk}')
         t.assignee_id=i
         t.save(update_fields=['assignee'])
