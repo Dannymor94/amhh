@@ -5,3 +5,5 @@ Pending offers now bind to a keyed HMAC of the source's encoded password and ide
 
 ## FIX-A / AF-03
 Pending authored budget plans count as unresolved duties at both proposal and acceptance. The source must obtain an independent decision or explicitly withdraw the pending plan first. Member locking serializes budget creation with transfer acceptance. No automatic rejection or extra privilege appointment.
+
+RC2 / SF-02: candidate HTTP request barrier serializes all requests against handover POST before authentication; service acceptance also takes exclusive advisory lock before member locks. Conflict fails promptly and requires explicit retry. Prior session auth hash invalidation remains. Alternative web configurations and direct noncooperating DB changes are outside the contract. Actual concurrent load and host validation remain required.

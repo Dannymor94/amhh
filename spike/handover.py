@@ -58,6 +58,9 @@ def propose(actor,target,password):
 @transaction.atomic
 def decide(actor,pk,action,password):
     if action not in {'accept','decline','cancel'}: raise Rejected('invalid action')
+    if action=='accept':
+        from .role_barrier import try_role_lock
+        if not try_role_lock(exclusive=True): raise Rejected('active requests; retry succession')
     seed=AdminHandover.objects.filter(pk=pk).values('source_id','target_id').first()
     if not seed or actor!=seed['source_id' if action=='cancel' else 'target_id']: raise Rejected('not authorized')
     ids=set(seed.values())

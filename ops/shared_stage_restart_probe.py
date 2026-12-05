@@ -94,6 +94,22 @@ def main():
         assert request('/login/',urlencode({'csrfmiddlewaretoken':cookie['csrftoken'],'username':'demo_specialist','password':password}))[0]==302
         assert request('/me/')[0]==200
         assert request('/operations/')[0]==404
+        import django
+        django.setup()
+        from django.db import transaction,connection
+        from spike.role_barrier import try_role_lock
+        with transaction.atomic():
+            assert try_role_lock(exclusive=False)
+            # Even a POST with no valid handover data cannot enter the view
+            # while another request holds the shared barrier.
+            assert request('/membership/handover/',urlencode({'csrfmiddlewaretoken':cookie['csrftoken']}))[0]==503
+            assert request('/me/')[0]==200
+        with transaction.atomic():
+            assert try_role_lock(exclusive=True)
+            assert request('/me/')[0]==503
+        connection.close()
+        assert request('/me/')[0]==200
+        print('ROLE_BARRIER_PASS concurrent_request=1 exclusive_handover=1 release=1')
         before=tick()
         a=worker();wait_tick(a,before)
         stop(a);stop(w)
