@@ -1,7 +1,11 @@
 # RC2 acceptance matrix — synthetic candidate only
 
-## Evidence baseline and change control
-Last confirmed full baseline: `2592d61c95408d28e6281e9a56bb4b590079f571`, [CI 47504927373](https://github.com/Dannymor94/amhh/actions/runs/47504927373), 3/3 jobs PASS, 10 policy +180 server +2 optional Q2 +4 browser tests =196 test methods; 64 screen-role cases ×4 widths +128 theme checks =384 UI assertions, not 384 independent feature acceptance tests. Both 90-day virtual simulations pass (25 skipped scheduler days). Sequential synthetic sample 300 members, 300 profiles, 3000 listings, 6000 applications: search 27.3ms/7 queries, guide 15.2ms/18, cold tick 595.0ms/87, warm tick 17.6ms/52. These are one runner measurement, not production SLO or concurrency evidence.
+## Evidence update — 2026-12-05
+
+Frozen source e715a02e732a4144a515ac26af842e677914087d, [CI 47526774835](https://github.com/Dannymor94/amhh/actions/runs/47526774835), all 3 jobs PASS, 10+191+2+4=207 tests, 384 UI assertions, both 90-day simulations, ROLE_BARRIER_PASS and RELEASE_BOUNDARY_PASS. SF-02/SF-06 five regressions passed. Independent review absent at capture. This documentation-only branch does not advance source PR #1. See [consolidated report](project-completion-report.ru.md) and [host handoff](https://github.com/Dannymor94/amhh/pull/1#issuecomment-7439129639). RC2-01 PASS for frozen source; RC2-02 onward remains gated.
+
+## Historical evidence baseline and change control
+Historical FIX-B baseline: `2592d61c95408d28e6281e9a56bb4b590079f571`, [CI 47504927373](https://github.com/Dannymor94/amhh/actions/runs/47504927373), 3/3 jobs PASS, 10 policy +180 server +2 optional Q2 +4 browser tests =196 test methods; 64 screen-role cases ×4 widths +128 theme checks =384 UI assertions, not 384 independent feature acceptance tests. Both 90-day virtual simulations pass (25 skipped scheduler days). Sequential synthetic sample 300 members, 300 profiles, 3000 listings, 6000 applications: search 27.3ms/7 queries, guide 15.2ms/18, cold tick 595.0ms/87, warm tick 17.6ms/52. These are one runner measurement, not production SLO or concurrency evidence.
 
 FIX-C implementation `e4bcd1436390455df4885b451e1324eab9491686`: current approved budget marker and report revision/review provenance, explicit HTTP409 retry for visible groups and assigned tickets after reauthorization, capacity-filtered recipient list. Three regression methods added; final exact HEAD CI must be observed before admission. This dossier does not pre-approve any later commit.
 
@@ -46,7 +50,7 @@ Pinned runtime versions, scoped vulnerability scan, platform compatibility and w
 ## Admission checklist (human/DBA authorization required)
 | ID | Criterion | Status |
 |---|---|---|
-| RC2-01 | Exact final SHA, 3/3 CI including current fixes and preserved evidence | Pending final SHA verification |
+| RC2-01 | Exact final SHA, 3/3 CI including current fixes and preserved evidence | PASS for frozen source e715a02; new source SHA requires exact verification |
 | RC2-02 | Independent code/security review; no unresolved blocking findings for closed stage | Pending |
 | RC2-03 | Read-only VPS inventory, platform, free disk/RAM/CPU, port, existing proxy | Pending |
 | RC2-04 | DBA confirms PostgreSQL17, ACL/HBA/TLS/connection budget, separate stage DB role, no neighbor changes | Pending |
