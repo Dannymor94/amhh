@@ -9,6 +9,8 @@ from .community import text_value
 from .rules import rules
 from .notifications import notify
 
+class RetryGroup(Rejected): pass
+
 MAX_RECORDS=200
 STATES={'enrolled','attendance_offered','completed','attendance_declined'}
 
@@ -33,7 +35,7 @@ def locked(actor,pk,*,maintenance=False):
     members={m.pk:m for m in Member.objects.select_for_update(skip_locked=maintenance).filter(pk__in=expected).order_by('pk')}
     if set(members)!=expected or (not maintenance and not members[actor].active): raise Rejected('not authorized')
     group=LearningGroup.objects.select_for_update(skip_locked=maintenance).filter(pk=pk,capacity__gt=0,organizer_id=owner).first()
-    if not group or ids!=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)[:MAX_RECORDS+1]): raise Rejected('group changed; retry')
+    if not group or ids!=set(GroupInterest.objects.filter(group_id=pk).values_list('member_id',flat=True)[:MAX_RECORDS+1]): raise RetryGroup('group changed; retry')
     return group,members
 
 def bump(group):
@@ -50,7 +52,7 @@ def promote(group,members):
 @transaction.atomic
 def change(actor,pk,revision,action,participant=None):
     group,members=locked(actor,pk)
-    if type(revision) is not int or revision!=group.revision: raise Rejected('stale group')
+    if type(revision) is not int or revision!=group.revision: raise RetryGroup('stale group')
     owner=group.organizer_id
     own=actor==owner
     today=timezone.localdate()

@@ -2,7 +2,7 @@
 from datetime import date,timedelta
 from django.db import connection,transaction
 from django.utils import timezone
-from .models import BudgetPlan,FinanceReport,Member
+from .models import BudgetPlan,FinanceReport,FinanceReview,Member
 from .finance import format_amount,MAX_AMOUNT,LOCK
 from .services import lock_members,Rejected
 from .community import text_value
@@ -60,7 +60,12 @@ def decorate(row,actor,admin):
     actual=FinanceReport.objects.filter(period=row.period).order_by('-revision').first()
     opening=prior.opening_kopecks+prior.donations_kopecks-prior.expenses_kopecks if prior else None
     forecast=opening+row.expected_donations-total if opening is not None else None
-    return {'id':row.pk,'period':row.period,'revision':row.revision,'status':row.status,
+    effective=row.status=='approved' and not BudgetPlan.objects.filter(period=row.period,status='approved',revision__gt=row.revision).exists()
+    def provenance(report):
+        if report is None: return None
+        state=FinanceReview.objects.filter(report=report).values_list('decision',flat=True).first()
+        return {'period':report.period,'revision':report.revision,'review_state':state or 'unreviewed'}
+    return {'effective':effective,'prior_report':provenance(prior),'actual_report':provenance(actual),'id':row.pk,'period':row.period,'revision':row.revision,'status':row.status,
         'categories':[(LABELS[k],format_amount(getattr(row,k))) for k in CATEGORIES],
         'total':format_amount(total),'donations':format_amount(row.expected_donations),
         'opening':format_amount(opening) if opening is not None else None,

@@ -106,3 +106,22 @@ class TicketHandoffTests(TransactionTestCase):
         self.client.force_login(self.a.user)
         self.assertContains(self.client.get(f'/support/{self.ticket.pk}/handoff/'),'Лимит передач исчерпан')
         self.assertNotContains(self.client.get(f'/support/{self.ticket.pk}/handoff/'),'Новый ответственный')
+
+
+    def test_http_retry_requires_current_assignment_and_available_capacity(self):
+        url=f'/support/{self.ticket.pk}/handoff/'
+        first=transfer(self.a.pk,self.ticket.pk,self.b.pk,0,'First')
+        latest=transfer(self.b.pk,self.ticket.pk,self.a.pk,first.pk,'Return')
+        self.client.force_login(self.a.user)
+        response=self.client.post(url,{'target':self.b.pk,'revision':0,'reason':'Old'})
+        self.assertContains(response,'Передача не выполнена',status_code=409)
+        self.assertIn('no-store',response['Cache-Control'])
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assignee_id,self.a.pk)
+        AutomationRules.objects.create(pk=1,ticket_capacity=1)
+        SupportTicket.objects.create(author=self.author,assignee=self.b,category='support',body='Occupied')
+        self.assertNotIn(self.b.pk,options(self.a.pk,self.ticket.pk)['available'])
+        response=self.client.post(url,{'target':self.b.pk,'revision':latest.pk,'reason':'Full'})
+        self.assertContains(response,'Передача не выполнена',status_code=409)
+        self.client.force_login(self.b.user)
+        self.assertEqual(self.client.post(url,{'target':self.a.pk,'revision':0,'reason':'Foreign'}).status_code,404)

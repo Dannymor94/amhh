@@ -43,3 +43,32 @@ class BudgetTests(TransactionTestCase):
         self.assertEqual(current['reconciliation_delta'],'-1 000,00')
         publish(self.a.pk,self.month,1,actual|{'opening_kopecks':300000})
         self.assertEqual(reports(self.a.pk,self.month)['rows'][0]['reconciliation'],'matched')
+
+
+    def test_effective_plan_and_exact_report_provenance(self):
+        from .budget import page
+        from .finance import review_report
+        prior=month_offset(self.month,-1)
+        amounts={'opening_kopecks':200000,'donations_kopecks':200000,'expenses_kopecks':100000,'monthly_cost_kopecks':100000}
+        report=publish(self.a.pk,prior,0,amounts)
+        review_report(self.b.pk,report.pk,'discrepancy','Private synthetic reason')
+        first=propose(self.a.pk,self.month,0,self.data)
+        decide(self.b.pk,first.pk,'approve','First')
+        pending=propose(self.a.pk,self.month,1,self.data)
+        self.assertTrue(decorate(first,self.c.pk,False)['effective'])
+        decide(self.b.pk,pending.pk,'reject','Rejected')
+        self.assertTrue(decorate(first,self.c.pk,False)['effective'])
+        next_plan=propose(self.a.pk,self.month,2,self.data)
+        decide(self.b.pk,next_plan.pk,'approve','Third')
+        rows=page(self.c.pk,self.month)['rows']
+        self.assertEqual([(r['revision'],r['effective']) for r in rows],[(3,True),(1,False)])
+        self.assertEqual(rows[0]['prior_report']['review_state'],'discrepancy')
+        self.client.force_login(self.c.user)
+        response=self.client.get('/community/budget/')
+        self.assertContains(response,'Действующий утверждённый план месяца',count=1)
+        self.assertContains(response,'Исторический утверждённый план',count=1)
+        self.assertContains(response,'выявлено расхождение')
+        self.assertNotContains(response,'Private synthetic reason')
+        publish(self.a.pk,prior,1,amounts)
+        self.assertEqual(decorate(next_plan,self.c.pk,False)['prior_report']['review_state'],'unreviewed')
+        self.assertEqual(decorate(next_plan,self.c.pk,False)['prior_report']['revision'],2)

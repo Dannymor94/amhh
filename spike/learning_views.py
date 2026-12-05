@@ -5,7 +5,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_GET,require_POST
 from .views import actor_id,denied
 from .services import Rejected
-from .learning import create,change,detail
+from .learning import create,change,detail,RetryGroup
 
 class GroupForm(forms.Form):
     title=forms.CharField(max_length=120,label='Название группы')
@@ -58,6 +58,11 @@ def action(request,pk):
     try:
         participant=number(request.POST['participant']) if 'participant' in request.POST else None
         change(actor,pk,number(request.POST.get('revision')),request.POST.get('action'),participant)
+    except RetryGroup:
+        # Re-authorize the current detail before showing any new state.
+        try: data=detail(actor,pk)
+        except Rejected: return denied()
+        return render(request,'spike/learning_detail.html',{**data,'retry_required':True},status=409)
     except (ValueError,Rejected): return denied()
     return redirect('learning_detail',pk=pk)
 

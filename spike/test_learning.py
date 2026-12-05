@@ -164,3 +164,18 @@ class LearningTests(TransactionTestCase):
         self.g.refresh_from_db()
         self.assertEqual((self.g.status,self.g.closure_reason),('interrupted','missing_finish'))
         self.assertEqual(self.state(self.a),'enrolled')
+
+
+    def test_stale_http_requires_explicit_retry_and_respects_visibility(self):
+        url=f'/learning/groups/{self.g.pk}/action/'
+        self.act(self.a,'join')
+        self.client.force_login(self.b.user)
+        response=self.client.post(url,{'action':'join','revision':1})
+        self.assertContains(response,'Состояние группы изменилось',status_code=409)
+        self.assertIn('no-store',response['Cache-Control'])
+        self.assertFalse(GroupInterest.objects.filter(group=self.g,member=self.b).exists())
+        self.g.refresh_from_db()
+        self.assertEqual(self.client.post(url,{'action':'join','revision':self.g.revision}).status_code,302)
+        self.act(self.owner,'cancel')
+        self.client.force_login(self.c.user)
+        self.assertEqual(self.client.post(url,{'action':'join','revision':1}).status_code,404)
