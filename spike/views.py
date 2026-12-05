@@ -72,7 +72,7 @@ def opportunities(request):
     except Rejected:
         return denied()
     except ValueError:
-        return JsonResponse({'error':'invalid search'},status=400)
+        return render(request,'spike/search_error.html',status=400)
     return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,'extra':extra,'pay_modes':MODES,'pay_units':UNITS,**results})
 
 @never_cache

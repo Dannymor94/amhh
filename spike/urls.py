@@ -1,10 +1,11 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
-from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views
+from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views, guide_views
 
 urlpatterns = [
     path('more/',views.more,name='more'),
+    path('guide/',guide_views.page,name='guide'),
     path('saved/',saved_market_views.saved,name='saved_market'),
     path('saved/listings/<int:pk>/',saved_market_views.listing,name='favorite_listing'),
     path('saved/searches/new/',saved_market_views.save,name='saved_search_add'),

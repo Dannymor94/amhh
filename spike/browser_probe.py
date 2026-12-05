@@ -187,12 +187,12 @@ class DemoScreenProbe(LiveServerTestCase):
         refresh_metrics(timezone.now())
         plan=[
             (None,['/login/','/signup/','/account/recover/']),
-            ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
+            ('demo_specialist',['/','/?kind=people','/?kind=work','/?kind=learning','/?kind=freelance','/for-you/','/guide/','/more/','/me/','/me/profile/','/listings/new/',f'/listings/{listing}/',
                 f'/agreements/{agreement}/thread/','/inbox/','/map/','/community/','/community/new/initiative/','/community/new/group/','/support/','/account/password/','/account/recovery-code/','/account/privacy/','/community/finance/','/community/budget/',review_url,profile_url,'/contacts/','/contacts/blocks/','/saved/','/membership/handover/','/learning/groups/','/learning/groups/?mode=mine','/learning/groups/new/',learning_url,'/moderation/mine/']),
             ('demo_employer',['/me/',f'/agreements/{agreement}/thread/',review_url,f'/listings/{listing}/edit/']),
             ('demo_teacher',[learning_url]),
             ('demo_rep',['/membership/','/membership/managed/']),
-            ('demo_admin',['/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/community/budget/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/',handoff_url,'/operations/metrics/']),
+            ('demo_admin',['/guide/','/operations/','/operations/rules/','/support/','/community/','/operations/privacy/','/operations/audit/','/operations/failures/','/community/finance/','/community/budget/','/operations/escalations/',review_url,review_content_url,'/membership/managed/','/membership/handover/',handoff_url,'/operations/metrics/']),
             ('demo_pending',['/membership/status/','/account/privacy/']),
         ]
         checks=0

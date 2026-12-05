@@ -31,7 +31,10 @@ def feed(request):
         try: subscribe(actor,**form.cleaned_data)
         except Rejected: form.add_error(None,'Не удалось создать подписку. Проверьте лимит и параметры.')
         else: return redirect('personal_feed')
-    try: data=personal_feed(actor)
+    try:
+        data=personal_feed(actor)
+        from .guide import guide
+        data['guide']=guide(actor)
     except Rejected: return denied()
     return render(request,'spike/personal_feed.html',{'form':form,**data})
 
