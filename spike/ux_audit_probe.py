@@ -115,6 +115,7 @@ class UXAudit(LiveServerTestCase):
         from .models import Agreement,Message
         from playwright.sync_api import expect
         creds=seed()
+        agreement=Agreement.objects.get(status='completed')
         output=Path('ux-audit-evidence')
         output.mkdir(exist_ok=True)
         with sync_playwright() as pw:
@@ -156,8 +157,6 @@ class UXAudit(LiveServerTestCase):
                         page.locator('#id_pay_min').fill('')
                         page.get_by_role('button',name='Сохранить и опубликовать').click()
                         expect(page.get_by_role('heading',name='Синтетический запрос UX v2')).to_be_visible()
-                        self.assertEqual(Listing.objects.filter(title='Синтетический запрос UX v2').count(),1)
-                        agreement=Agreement.objects.get(status='completed')
                         page.goto(self.live_server_url+f'/agreements/{agreement.pk}/thread/')
                         expect(page.get_by_role('heading',name='Сообщения')).to_be_visible()
                         expect(page.get_by_label('Сообщение')).to_be_visible()
@@ -165,9 +164,10 @@ class UXAudit(LiveServerTestCase):
                         page.get_by_label('Сообщение').fill('Синтетическая проверка UX v2')
                         page.get_by_role('button',name='Отправить',exact=True).click()
                         expect(page.get_by_text('Синтетическая проверка UX v2',exact=True)).to_be_visible()
-                        self.assertEqual(Message.objects.filter(agreement=agreement,body='Синтетическая проверка UX v2').count(),1)
                         page.screenshot(path=str(output/'v2-chat-mobile.png'),full_page=True)
                         self.assertFalse(page.evaluate(MEASURE)['overflow'])
                     finally: ctx.close()
             finally: browser.close()
+        self.assertEqual(Listing.objects.filter(title='Синтетический запрос UX v2').count(),1)
+        self.assertEqual(Message.objects.filter(agreement=agreement,body='Синтетическая проверка UX v2').count(),1)
         print('UX_CONTEXT_V2_FORM_CHAT_OPERATIONS_PASS',flush=True)
