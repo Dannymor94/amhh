@@ -8,7 +8,7 @@ from .models import Member,Listing
 
 MEASURE = """() => {
  const main=document.querySelector('main');
- const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && !e.disabled;
+ const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && !e.disabled && ![...e.parentElement.closest('details:not([open])')?[e.parentElement.closest('details:not([open])')]:[]].some(d=>e!==d.querySelector('summary')&&!d.querySelector('summary')?.contains(e));
  const controls=[...main.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary')].filter(visible);
  const label=e=>(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.name||e.tagName).trim().replace(/\\s+/g,' ');
  const nav=[...document.querySelectorAll('nav.nav a,nav.bottom a')].filter(visible).map(label);
@@ -66,6 +66,13 @@ class UXAudit(LiveServerTestCase):
                                 self.assertEqual(response.status,200,(user,path))
                                 data=page.evaluate(MEASURE)
                                 data.update(user=user,screen=name,width=width)
+                                self.assertFalse(data['overflow'],(user,name,width))
+                                if name=='more':
+                                    self.assertLessEqual(data['controls'],6,(user,width,data))
+                                if width==390 and name in ('work','learning'):
+                                    self.assertLessEqual(data['result_y'],650,(user,name,data))
+                                if width==390 and name=='workspace' and user=='demo_employer':
+                                    self.assertLessEqual(data['controls'],20,data)
                                 measurements.append(data)
                                 print('UX_MEASURE '+json.dumps({k:v for k,v in data.items() if k not in ('links','actions','headings')},ensure_ascii=False),flush=True)
                                 if name=='more' and width==1440:
@@ -73,6 +80,15 @@ class UXAudit(LiveServerTestCase):
                                 if user in ('demo_specialist','demo_admin') and name in ('home','work','learning','workspace','more'):
                                     page.screenshot(path=str(output/f'{user}-{name}-{width}.png'),full_page=True,animations='disabled')
                         page.set_viewport_size({'width':1440,'height':900})
+                        page.goto(self.live_server_url+'/more/')
+                        for summary in page.locator('.context-menu details > summary').all(): summary.click()
+                        self.assertEqual(page.locator('.context-menu a:visible').count(),21 if user=='demo_admin' else 19 if user=='demo_rep' else 17)
+                        page.goto(self.live_server_url+'/?kind=work')
+                        page.locator('.advanced-filters summary').first.click()
+                        self.assertEqual(page.locator('#market-format option').evaluate_all('(es)=>es.map(e=>e.value)'),['all','remote','onsite','hybrid','unspecified'])
+                        page.goto(self.live_server_url+'/?kind=learning')
+                        page.locator('.advanced-filters summary').first.click()
+                        self.assertEqual(page.locator('#market-format option').evaluate_all('(es)=>es.map(e=>e.value)'),['all','course','mentoring','unspecified'])
                         for name,navlabel,selector in [('create_job','Работа','a[href$="intent=seek_job"]'),('create_learning','Обучение','a[href$="intent=seek_learning"]'),('profile','Ещё','a[href="/me/profile/"]'),('groups','Обучение','a[href="/learning/groups/"]')]:
                             page.goto(self.live_server_url+'/for-you/')
                             page.locator('nav.nav').get_by_role('link',name=navlabel,exact=True).click()

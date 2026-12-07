@@ -31,6 +31,10 @@ jobs:
           python -m pip install -c requirements.lock playwright==1.65.3
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
+      - name: Server and existing browser regressions
+        run: |
+          python -m django test spike --settings=spike.settings -v 1
+          python -m django test spike.browser_probe --settings=spike.settings -v 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

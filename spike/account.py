@@ -4,7 +4,7 @@ from uuid import UUID,uuid4
 import hashlib,json
 from django import forms
 from django.db import transaction
-from django.db.models import Q,Exists,OuterRef,Count,F
+from django.db.models import Q, Exists, OuterRef, Count, F, Case, When, Value, IntegerField
 from django.utils import timezone
 from .models import Profile, Skill, Listing, Application, Agreement
 from .services import lock_members, Rejected,require_publication_room
@@ -197,7 +197,7 @@ def workspace(actor,domain='all',pages=None):
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
     incoming=lane('incoming',Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
-                  .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
+                  .annotate(available=Exists(available),reverse_open=Exists(reverse),pending_first=Case(When(status='pending',then=Value(0)),default=Value(1),output_field=IntegerField())).order_by('pending_first','-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).order_by('-pk')
                   .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
@@ -205,7 +205,8 @@ def workspace(actor,domain='all',pages=None):
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
-    return {'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
+    return {'outgoing_needs_action':outgoing_needs_action,'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 
