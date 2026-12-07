@@ -48,10 +48,11 @@ def guide(actor):
     add(unread,'Посмотреть уведомления','Есть непрочитанные сообщения системы.','inbox')
     add(draft,'Продолжить работу с черновиком','Проверьте условия перед публикацией.','workspace','#publications')
     add(ongoing,'Открыть сотрудничество','Проверьте актуальные договорённости и промежуточный прогресс.','workspace','#agreements')
+    current_actions=actions[:3]
     add(not has_profile or not has_skills,'Заполнить профиль','Укажите специализацию и навыки. Видимость и рекомендации включаются отдельно по желанию.','profile_edit')
     add(not active and not draft,'Создать потребность или предложение','Выберите направление или сначала изучите рынок.','guide','#goals')
     add(not has_watch,'Подписаться на интересующую тему','Подписка необязательна; её можно отключить.','personal_feed','#subscriptions')
     add(not recovery,'Подготовить резервный код','Сохраните новый код в безопасном месте, не отправляйте его другим людям.','recovery_issue')
-    return {'actions':actions[:6], 'more_actions':len(actions)>6, 'has_profile':has_profile,'has_skills':has_skills,'has_recovery':recovery,
+    return {'current_actions':current_actions,'actions':actions[:6], 'more_actions':len(actions)>6, 'has_profile':has_profile,'has_skills':has_skills,'has_recovery':recovery,
         'has_publication':active,'has_watch':has_watch,'goals':GOALS,'newcomer':not has_profile and not Listing.objects.filter(owner_id=actor).exists() and not Application.objects.filter(member_id=actor).exists(),
         'is_admin':member.role=='central_admin','is_rep':member.role=='unit_representative'}
