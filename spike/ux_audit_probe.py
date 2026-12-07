@@ -134,7 +134,7 @@ class UXAudit(LiveServerTestCase):
                             expect(page.get_by_role('link',name='Правила автоматизации')).to_be_hidden()
                             page.get_by_text('Управление и отчёты',exact=True).press('Enter')
                             expect(page.get_by_role('link',name='Правила автоматизации')).to_be_visible()
-                            self.assertEqual(page.locator('main a[href]').count(),8)
+                            self.assertEqual(page.locator('.context-menu a[href]').count(),8)
                             page.screenshot(path=str(output/'v2-operations-mobile.png'),full_page=True)
                             continue
                         page.goto(self.live_server_url+'/listings/new/?intent=seek_learning')
@@ -147,7 +147,8 @@ class UXAudit(LiveServerTestCase):
                         page.get_by_label('Описание и условия').fill('Проверка формы')
                         page.get_by_text('Оплата и бюджет',exact=True).press('Enter')
                         expect(page.locator('#id_pay_min')).to_be_visible()
-                        page.locator('#id_pay_min').fill('-1')
+                        page.locator('#id_pay_mode').select_option('unspecified')
+                        page.locator('#id_pay_min').fill('1')
                         page.get_by_role('button',name='Сохранить и опубликовать').click()
                         expect(page.locator('#id_pay_min')).to_be_visible()
                         expect(page.locator('#id_title')).to_have_value('Синтетический запрос UX v2')
