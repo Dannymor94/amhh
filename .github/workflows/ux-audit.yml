@@ -1,7 +1,7 @@
 name: RC2 UX audit (synthetic only)
 on:
   push:
-    branches: ['audit/ux-playwright-rc2','ux/context-v1']
+    branches: ['audit/ux-playwright-rc2','ux/context-v1','ux/context-v2']
 permissions:
   contents: read
 jobs:
