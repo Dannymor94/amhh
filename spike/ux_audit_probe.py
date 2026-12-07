@@ -171,3 +171,73 @@ class UXAudit(LiveServerTestCase):
         self.assertEqual(Listing.objects.filter(title='Синтетический запрос UX v2').count(),1)
         self.assertEqual(Message.objects.filter(agreement=agreement,body='Синтетическая проверка UX v2').count(),1)
         print('UX_CONTEXT_V2_FORM_CHAT_OPERATIONS_PASS',flush=True)
+
+    def test_context_v2_replies_and_membership(self):
+        from .models import Application,MembershipDecision
+        from .membership import issue,register
+        from playwright.sync_api import expect
+        creds=seed()
+        specialist=Member.objects.get(user__username='demo_specialist')
+        rep=Member.objects.get(user__username='demo_rep')
+        pending=Member.objects.get(user__username='demo_pending')
+        rejected=register(issue(rep.pk,2),'synthetic_reject_v2',creds['password'])
+        outside=register(issue(Member.objects.get(user__username='demo_admin').pk,3),'synthetic_other_unit_v2',creds['password'])
+        listings=[Listing.objects.get(title=title) for title in ('Создание макета (демо)','Практикум Python (демо)')]
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                for username in ('demo_specialist','demo_rep','demo_pending'):
+                    ctx=browser.new_context(viewport={'width':390,'height':844})
+                    try:
+                        page=ctx.new_page()
+                        page.goto(self.live_server_url+'/login/')
+                        page.locator('#id_username').fill(username)
+                        page.locator('#id_password').fill(creds['password'])
+                        page.get_by_role('button',name='Войти',exact=True).click()
+                        if username=='demo_specialist':
+                            for i,listing in enumerate(listings):
+                                page.goto(self.live_server_url+f'/listings/{listing.pk}/')
+                                expect(page.locator('#reply-body')).to_be_hidden()
+                                if i:
+                                    page.get_by_text('Добавить сообщение (необязательно)',exact=True).press('Enter')
+                                    page.locator('#reply-body').fill('Синтетическое сообщение к отклику')
+                                else:
+                                    page.screenshot(path=str(output/'v2-reply-mobile.png'),full_page=True)
+                                page.get_by_role('button',name='Откликнуться',exact=True).click()
+                                expect(page.get_by_text('Отклик отправлен.',exact=True)).to_be_visible()
+                            self.assertEqual(page.request.get(self.live_server_url+'/membership/').status,404)
+                        elif username=='demo_rep':
+                            page.goto(self.live_server_url+'/membership/')
+                            expect(page.get_by_role('heading',name='Ожидают подтверждения')).to_be_visible()
+                            expect(page.get_by_label('Номер юнита')).to_be_hidden()
+                            expect(page.get_by_text('synthetic_other_unit_v2',exact=True)).to_have_count(0)
+                            page.screenshot(path=str(output/'v2-membership-mobile.png'),full_page=True)
+                            card=page.locator('article').filter(has=page.get_by_role('heading',name='demo_pending',exact=True))
+                            card.get_by_role('button',name='Подтвердить',exact=True).click()
+                            expect(page.get_by_role('heading',name='demo_pending',exact=True)).to_have_count(0)
+                            card=page.locator('article').filter(has=page.get_by_role('heading',name='synthetic_reject_v2',exact=True))
+                            expect(card.get_by_role('button',name='Отклонить',exact=True)).to_have_count(0)
+                            card.get_by_text('Отклонить заявку',exact=True).press('Enter')
+                            card.get_by_role('button',name='Отклонить',exact=True).click()
+                            expect(page.get_by_text('Нет заявок, ожидающих подтверждения.')).to_be_visible()
+                            expect(page.get_by_label('Номер юнита')).to_be_visible()
+                        else:
+                            self.assertEqual(page.request.get(self.live_server_url+'/').status,200)
+                            self.assertEqual(page.request.get(self.live_server_url+'/membership/').status,404)
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                    finally: ctx.close()
+            finally: browser.close()
+        self.assertEqual(Application.objects.filter(member=specialist,listing=listings[0]).count(),1)
+        self.assertEqual(Application.objects.filter(member=specialist,listing=listings[1]).count(),1)
+        pending.refresh_from_db()
+        rejected.refresh_from_db()
+        outside.refresh_from_db()
+        self.assertTrue(pending.active)
+        self.assertFalse(rejected.active)
+        self.assertFalse(outside.active)
+        self.assertTrue(MembershipDecision.objects.get(member=pending).approved)
+        self.assertFalse(MembershipDecision.objects.get(member=rejected).approved)
+        self.assertFalse(MembershipDecision.objects.filter(member=outside).exists())
+        print('UX_CONTEXT_V2_REPLY_MEMBERSHIP_PASS quick_reply_clicks=1 approval_clicks=1 rejection_clicks=2',flush=True)

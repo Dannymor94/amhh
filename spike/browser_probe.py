@@ -265,6 +265,7 @@ class MarketThemeProbe(LiveServerTestCase):
                 owner.get_by_role('button',name='Сохранить').click()
                 expect(owner.get_by_role('heading',name='Синтетический запрос Python')).to_be_visible()
                 responder.goto(owner.url)
+                responder.get_by_text('Добавить сообщение (необязательно)',exact=True).click()
                 responder.get_by_label('Сообщение к отклику (необязательно)').fill('Могу обучить')
                 responder.get_by_role('button',name='Откликнуться').click()
                 owner.goto(self.live_server_url+'/me/?domain=learning')
