@@ -199,7 +199,7 @@ def workspace(actor,domain='all',pages=None):
     incoming=lane('incoming',Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
                   .annotate(available=Exists(available),reverse_open=Exists(reverse),pending_first=Case(When(status='pending',then=Value(0)),default=Value(1),output_field=IntegerField())).order_by('pending_first','-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
-    outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).order_by('-pk')
+    outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),default=Value(2),output_field=IntegerField())).order_by('action_first','-pk')
                   .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')

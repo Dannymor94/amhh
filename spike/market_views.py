@@ -1,5 +1,6 @@
 from django import forms
 from django.shortcuts import render,redirect
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_POST
@@ -30,7 +31,7 @@ def feed(request):
     if request.method=='POST' and form.is_valid():
         try: subscribe(actor,**form.cleaned_data)
         except Rejected: form.add_error(None,'Не удалось создать подписку. Проверьте лимит и параметры.')
-        else: return redirect('personal_feed')
+        else: return redirect(reverse('personal_feed')+'#subscriptions')
     try:
         data=personal_feed(actor)
         from .guide import guide
@@ -46,7 +47,7 @@ def delete_watch(request,pk):
     if actor is None: return denied()
     try: unsubscribe(actor,pk)
     except Rejected: return denied()
-    return redirect('personal_feed')
+    return redirect(reverse('personal_feed')+'#subscriptions')
 
 @never_cache
 @csrf_protect

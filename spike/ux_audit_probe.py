@@ -8,7 +8,13 @@ from .models import Member,Listing
 
 MEASURE = """() => {
  const main=document.querySelector('main');
- const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && !e.disabled && ![...e.parentElement.closest('details:not([open])')?[e.parentElement.closest('details:not([open])')]:[]].some(d=>e!==d.querySelector('summary')&&!d.querySelector('summary')?.contains(e));
+ const visible=e=>{
+   if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden'||e.disabled)return false;
+   for(let d=e.closest('details:not([open])');d;d=d.parentElement.closest('details:not([open])')){
+     if(!d.querySelector(':scope > summary')?.contains(e))return false;
+   }
+   return true;
+ };
  const controls=[...main.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary')].filter(visible);
  const label=e=>(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.name||e.tagName).trim().replace(/\\s+/g,' ');
  const nav=[...document.querySelectorAll('nav.nav a,nav.bottom a')].filter(visible).map(label);
@@ -52,7 +58,7 @@ class UXAudit(LiveServerTestCase):
                             statuses={path:page.request.get(self.live_server_url+path).status for path in ['/','/more/','/operations/','/membership/','/membership/status/']}
                             print('UX_SCOPE '+json.dumps({'user':user,'status':statuses}),flush=True)
                             self.assertEqual(statuses['/membership/status/'],200)
-                            self.assertEqual(statuses['/'],404)
+                            self.assertTrue(all(statuses[path]==404 for path in ('/','/more/','/operations/','/membership/')))
                             continue
                         for path in ['/operations/','/membership/']:
                             status=page.request.get(self.live_server_url+path).status
@@ -93,7 +99,9 @@ class UXAudit(LiveServerTestCase):
                             page.goto(self.live_server_url+'/for-you/')
                             page.locator('nav.nav').get_by_role('link',name=navlabel,exact=True).click()
                             page.locator('main').locator(selector).first.click()
-                            clicks.append({'user':user,'task':name,'clicks':2,'end':page.url.split(self.live_server_url)[-1]})
+                            expected={'create_job':'/listings/new/?intent=seek_job','create_learning':'/listings/new/?intent=seek_learning','profile':'/me/profile/','groups':'/learning/groups/'}[name]
+                            self.assertEqual(page.url.split(self.live_server_url)[-1],expected)
+                            clicks.append({'user':user,'task':name,'clicks':2,'end':expected})
                         page.goto(self.live_server_url+'/for-you/')
                         page.locator('nav.nav').get_by_role('link',name='Мои дела',exact=True).click()
                         clicks.append({'user':user,'task':'workspace','clicks':1,'end':page.url.split(self.live_server_url)[-1]})
