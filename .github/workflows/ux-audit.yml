@@ -29,6 +29,8 @@ jobs:
         run: |
           python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
           python -m pip install -c requirements.lock playwright==1.65.3
+      - name: Focused UX fix regression
+        run: python -m django test spike.ux_audit_probe.UXAudit.test_final_fix_theme_edit_and_history --settings=spike.settings -v 2
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
       - name: Server and existing browser regressions

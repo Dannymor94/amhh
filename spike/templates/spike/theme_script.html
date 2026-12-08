@@ -12,6 +12,10 @@ palette.value=choice.palette;mode.value=choice.mode;
 function save(){choice={palette:palette.value,mode:mode.value};apply();try{localStorage.setItem("amhh-appearance-v1",JSON.stringify(choice));}catch(e){}}
 palette.addEventListener("change",save);mode.addEventListener("change",save);
 if(media.addEventListener)media.addEventListener("change",apply);
+var control=palette.closest('details'),summary=control.querySelector('summary');
+function close(){control.open=false;summary.focus();}
+document.getElementById('appearance-close').addEventListener('click',close);
+control.addEventListener('keydown',function(e){if(e.key==='Escape'&&control.open){e.preventDefault();close();}});
 });
 })();
 </script>

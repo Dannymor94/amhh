@@ -58,7 +58,7 @@ def listing_new(request):
 def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    pages={name:request.GET.get(name,1) for name in ('publications','incoming','outgoing','agreements','finished')}
+    pages={name:request.GET.get(name,1) for name in ('publications','incoming','incoming_history','outgoing','agreements','finished')}
     try: data=workspace(actor,request.GET.get('domain','all'),pages)
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
@@ -119,4 +119,4 @@ def listing_edit(request,pk):
             form.add_error(None,'Не удалось сохранить: объявление изменилось, связано с инициативой или принятой договорённостью. Проверьте актуальные данные.')
             status=409
         else: return redirect('listing_detail',pk=pk)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать объявление','market_kind':initial['kind']},status=status)
+    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать объявление','market_kind':initial['kind'],'listing_editor':True,'editing_listing':True},status=status)

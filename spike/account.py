@@ -196,9 +196,12 @@ def workspace(actor,domain='all',pages=None):
     reverse=Agreement.objects.filter(status__in=['active','amending','disputed'],
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
-    incoming=lane('incoming',Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
-                  .annotate(available=Exists(available),reverse_open=Exists(reverse),pending_first=Case(When(status='pending',then=Value(0)),default=Value(1),output_field=IntegerField())).order_by('pending_first','-pk')
+    incoming_rows=Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
+    incoming=lane('incoming',incoming_rows.filter(status='pending')
+                  .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
+    incoming_history=lane('incoming_history',incoming_rows.exclude(status='pending').order_by('-pk')
+                  .values('id','listing__title','listing__kind','accepted','status','body','member_id'))
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),default=Value(2),output_field=IntegerField())).order_by('action_first','-pk')
                   .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
@@ -206,7 +209,7 @@ def workspace(actor,domain='all',pages=None):
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
-    return {'outgoing_needs_action':outgoing_needs_action,'own':own,'incoming':incoming,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    return {'outgoing_needs_action':outgoing_needs_action,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 
