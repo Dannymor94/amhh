@@ -241,3 +241,69 @@ class UXAudit(LiveServerTestCase):
         self.assertFalse(MembershipDecision.objects.get(member=rejected).approved)
         self.assertFalse(MembershipDecision.objects.filter(member=outside).exists())
         print('UX_CONTEXT_V2_REPLY_MEMBERSHIP_PASS quick_reply_clicks=1 approval_clicks=1 rejection_clicks=2',flush=True)
+
+    def test_context_v2_mobile_theme_matrix(self):
+        from .models import Agreement
+        from playwright.sync_api import expect
+        creds=seed()
+        agreement=Agreement.objects.get(status='completed')
+        listing=Listing.objects.get(title='Создание макета (демо)')
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        checks=[]
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                for username,routes in (
+                    ('demo_specialist',{'editor':'/listings/new/?intent=seek_learning','reply':f'/listings/{listing.pk}/','chat':f'/agreements/{agreement.pk}/thread/'}),
+                    ('demo_admin',{'operations':'/operations/','membership':'/membership/'}),
+                ):
+                    ctx=browser.new_context(viewport={'width':390,'height':844})
+                    try:
+                        page=ctx.new_page()
+                        page.goto(self.live_server_url+'/login/')
+                        page.locator('#id_username').fill(username)
+                        page.locator('#id_password').fill(creds['password'])
+                        page.get_by_role('button',name='Войти',exact=True).click()
+                        for palette in ('forest','ocean','plum','sand'):
+                            for mode in ('light','dark'):
+                                page.locator('.theme-control summary').click()
+                                page.locator('#appearance-palette').select_option(palette)
+                                page.locator('#appearance-mode').select_option(mode)
+                                page.locator('.theme-control summary').click()
+                                for name,path in routes.items():
+                                    response=page.goto(self.live_server_url+path)
+                                    self.assertEqual(response.status,200)
+                                    self.assertEqual(page.locator('html').get_attribute('data-palette'),palette)
+                                    self.assertEqual(page.locator('html').get_attribute('data-mode'),mode)
+                                    for width,height in ((360,800),(390,844),(1440,900)):
+                                        page.set_viewport_size({'width':width,'height':height})
+                                        result=page.evaluate("""() => {
+                                            const mobile=innerWidth<=720,nav=document.querySelector(mobile?'nav.bottom':'nav.nav');
+                                            const links=[...nav.querySelectorAll('a')],ids=[...document.querySelectorAll('[id]')].map(e=>e.id);
+                                            const sizes=links.map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)});
+                                            return {overflow:document.documentElement.scrollWidth>innerWidth,active:nav.querySelectorAll('[aria-current=page]').length,duplicates:ids.length!==new Set(ids).size,count:links.length,min:Math.min(...sizes)};
+                                        }""")
+                                        self.assertFalse(result['overflow'],(name,width,palette,mode,result))
+                                        self.assertFalse(result['duplicates'],(name,width,palette,mode,result))
+                                        self.assertEqual(result['active'],1,(name,width,palette,mode,result))
+                                        self.assertEqual(result['count'],5)
+                                        self.assertGreaterEqual(result['min'],44)
+                                        checks.append({'screen':name,'width':width,'palette':palette,'mode':mode,**result})
+                                        if width==390 and palette in ('forest','plum'):
+                                            page.screenshot(path=str(output/f'v2-{name}-{palette}-{mode}.png'),full_page=True,animations='disabled')
+                                    page.set_viewport_size({'width':390,'height':844})
+                        page.goto(self.live_server_url+'/more/')
+                        nav=page.locator('nav.bottom')
+                        nav.get_by_role('link',name='Работа',exact=True).focus()
+                        page.keyboard.press('Enter')
+                        self.assertTrue(page.url.endswith('/?kind=work'))
+                        expect(nav.get_by_role('link',name='Работа',exact=True)).to_have_attribute('aria-current','page')
+                        page.locator('.mobilebrand').click()
+                        self.assertTrue(page.url.endswith('/for-you/'))
+                        expect(nav.get_by_role('link',name='Главная',exact=True)).to_have_attribute('aria-current','page')
+                    finally: ctx.close()
+            finally: browser.close()
+        self.assertEqual(len(checks),120)
+        (output/'v2-theme-matrix.json').write_text(json.dumps(checks,ensure_ascii=False,indent=2),encoding='utf-8')
+        print(f'UX_CONTEXT_V2_THEME_MATRIX_PASS checks={len(checks)}',flush=True)
