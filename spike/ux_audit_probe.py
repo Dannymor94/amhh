@@ -501,6 +501,8 @@ class UXAudit(LiveServerTestCase):
                     card.get_by_text('Управление вакансией',exact=True).click()
                     card.get_by_role('button',name='Продлить вакансию').click()
                     expect(page).to_have_url(expected)
+                    expect(card.locator('input[name=revision]').first).to_have_value('2')
+                    expect(card.locator('details.vacancy-lifecycle')).not_to_have_attribute('open','')
                     expect(card.get_by_text('Управление вакансией',exact=True)).to_be_visible()
                     card.get_by_text('Управление вакансией',exact=True).click()
                     card.get_by_text('Архивировать вакансию',exact=True).click()
