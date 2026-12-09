@@ -3,7 +3,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
-from .account import ProfileForm, ListingForm, profile_initial, save_profile, publish, workspace, StaleProfile
+from .account import ProfileForm, ListingForm, VacancyForm, vacancy_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
 
@@ -43,14 +43,27 @@ def listing_new(request):
         except Rejected: return denied()
         if initial.pop('moderation_hidden',False): return denied()
         initial.pop('revision',None)
-    form=ListingForm(request.POST if request.method=='POST' else None,initial=initial)
-    if request.method=='POST' and form.is_valid():
+
+    vacancy=intent=='hire' or (request.method=='GET' and bool(request.GET.get('copy')) and initial.get('intent')=='hire')
+    form=(VacancyForm if vacancy else ListingForm)(request.POST if request.method=='POST' else None,initial=initial)
+    if request.method=='POST':
         action=request.POST.get('action','publish')
-        if action not in {'publish','draft'}: return denied()
-        try: listing=publish(actor,form.cleaned_data,draft=action=='draft')
-        except Rejected:
-            form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
-        else: return redirect('listing_detail',pk=listing.pk)
+        if action not in ({'publish','draft','preview','edit'} if vacancy else {'publish','draft'}): return denied()
+        if action!='edit' and form.is_valid():
+            if action=='preview':
+                from .market_metadata import label as compensation_label
+                try: payload,skills=publication_payload(form.cleaned_data)
+                except Rejected: form.add_error(None,'Проверьте параметры вакансии.')
+                else:
+                    preview=payload|{'skills':skills,'pay_label':compensation_label(payload),'format_label':dict(form.fields['format'].choices).get(payload['format'],'')}
+                    return render(request,'spike/vacancy_preview.html',{'form':form,'preview':preview,'market_kind':'work'})
+            else:
+                try: listing=publish(actor,form.cleaned_data,draft=action=='draft')
+                except Rejected:
+                    form.add_error(None,'Не удалось опубликовать объявление: проверьте параметры, лимит или откройте новую форму.')
+                else: return redirect('listing_detail',pk=listing.pk)
+    if vacancy:
+        return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Создать вакансию','market_kind':'work'})
     return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление','market_kind':form['kind'].value(),'listing_editor':True})
 
 @never_cache
@@ -58,8 +71,13 @@ def listing_new(request):
 def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    pages={name:request.GET.get(name,1) for name in ('publications','incoming','incoming_history','outgoing','agreements','finished')}
-    try: data=workspace(actor,request.GET.get('domain','all'),pages)
+    pages={name:request.GET.get(name,1) for name in ('publications','vacancies','incoming','incoming_history','outgoing','agreements','finished')}
+    raw=request.GET.get('vacancy')
+    vacancy_id=None
+    if raw is not None:
+        if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807: return denied()
+        vacancy_id=int(raw)
+    try: data=workspace(actor,'work' if vacancy_id is not None else request.GET.get('domain','all'),pages,vacancy_id=vacancy_id)
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 
@@ -112,6 +130,8 @@ def listing_edit(request,pk):
     try: initial=listing_initial(actor,pk)
     except Rejected: return denied()
     form=ListingEditForm(request.POST if request.method=='POST' else None,initial=initial)
+    vacancy=initial['intent']=='hire'
+    if vacancy: vacancy_fields(form)
     status=200
     if request.method=='POST' and form.is_valid():
         try: update_listing(actor,pk,form.cleaned_data)
@@ -119,4 +139,6 @@ def listing_edit(request,pk):
             form.add_error(None,'Не удалось сохранить: объявление изменилось, связано с инициативой или принятой договорённостью. Проверьте актуальные данные.')
             status=409
         else: return redirect('listing_detail',pk=pk)
+    if vacancy:
+        return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True},status=status)
     return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать объявление','market_kind':initial['kind'],'listing_editor':True,'editing_listing':True},status=status)

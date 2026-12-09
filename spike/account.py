@@ -76,6 +76,28 @@ class ListingForm(forms.Form):
         except ValueError: self.add_error('pay_mode','Для суммы укажите единицу и корректный диапазон; для других условий оставьте суммы пустыми.')
         return data
 
+def vacancy_fields(form):
+    """Same publication fields and validation; contextual labels only."""
+    labels={'title':'Название должности','description':'Описание вакансии','capacity':'Количество сотрудников','skills':'Навыки через запятую',
+        'pay_mode':'Условия зарплаты','pay_unit':'Период оплаты','pay_min':'Зарплата от, ₽','pay_max':'Зарплата до, ₽',
+        'price_text':'Дополнительные условия оплаты','duration_text':'График и сроки'}
+    for key,label in labels.items(): form.fields[key].label=label
+    form.fields['format'].choices=[(key,label) for key,label in form.fields['format'].choices if key in FORMATS['work']]
+    form.fields['description'].widget.attrs['placeholder']='Задачи, требования к кандидату, условия работы'
+    return form
+
+class VacancyForm(ListingForm):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        vacancy_fields(self)
+        self.fields['kind'].widget=forms.HiddenInput()
+        self.fields['intent'].widget=forms.HiddenInput()
+    def clean(self):
+        data=super().clean()
+        if data.get('kind')!='work' or data.get('intent')!='hire':
+            raise forms.ValidationError('Эта форма предназначена только для вакансий.')
+        return data
+
 @transaction.atomic
 def profile_initial(actor):
     lock_members(actor)
@@ -170,7 +192,7 @@ def publish(actor,data,draft=False):
     return item
 
 @transaction.atomic
-def workspace(actor,domain='all',pages=None):
+def workspace(actor,domain='all',pages=None,vacancy_id=None):
     from django.core.paginator import Paginator
     if domain not in {'all','work','learning'}: raise Rejected('invalid workspace direction')
     kinds=['work','freelance'] if domain=='work' else ['learning'] if domain=='learning' else list(DOMAINS)
@@ -179,6 +201,10 @@ def workspace(actor,domain='all',pages=None):
     from .search import available_listings
     available=available_listings(now).filter(pk=OuterRef('listing_id'))
     pages=pages or {}
+    selected_vacancy=None
+    if vacancy_id is not None:
+        selected_vacancy=Listing.objects.filter(pk=vacancy_id,owner_id=actor,kind='work',intent='hire').values('id','title').first()
+        if selected_vacancy is None or domain!='work': raise Rejected('not found')
     navigation={}
     def lane(name,rows):
         # Page each lane independently so completed history cannot bury open work.
@@ -193,10 +219,21 @@ def workspace(actor,domain='all',pages=None):
     for item in own:
         item['is_demand']=INTENTS[item['intent']][1]=='demand'
         item['free']=max(0,item['capacity']-item['reserved'])
+    vacancy_rows=Listing.objects.filter(owner_id=actor,kind='work',intent='hire') if domain!='learning' else Listing.objects.none()
+    vacancies=lane('vacancies',vacancy_rows.annotate(
+        replies_count=Count('application',filter=Q(application__member__active=True),distinct=True),
+        pending_count=Count('application',filter=Q(application__member__active=True,application__status='pending'),distinct=True),
+        ongoing_count=Count('application',filter=Q(application__member__active=True,application__agreement__status__in=['active','amending','disputed']),distinct=True)
+    ).order_by('-pk').values('id','title','status','moderation_hidden','expires_at','pay_mode','pay_unit','pay_min','pay_max','price_text','replies_count','pending_count','ongoing_count'))
+    from .market_metadata import label as compensation_label
+    for vacancy in vacancies:
+        vacancy['pay_label']=compensation_label(vacancy)
+        vacancy['expired']=vacancy['expires_at']<=now
     reverse=Agreement.objects.filter(status__in=['active','amending','disputed'],
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
     incoming_rows=Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
+    if selected_vacancy: incoming_rows=incoming_rows.filter(listing_id=selected_vacancy['id'])
     incoming=lane('incoming',incoming_rows.filter(status='pending')
                   .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
@@ -209,7 +246,7 @@ def workspace(actor,domain='all',pages=None):
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
-    return {'outgoing_needs_action':outgoing_needs_action,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 

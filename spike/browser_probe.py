@@ -252,7 +252,7 @@ class MarketThemeProbe(LiveServerTestCase):
                     page.get_by_role('button',name='Войти').click()
                 owner.get_by_role('link',name='Первые шаги · выбрать, что вам нужно').click()
                 expect(owner.get_by_role('heading',name='Первые шаги и мои действия')).to_be_visible()
-                for label,intent in [('Ищу работу','seek_job'),('Ищу сотрудника','hire'),('Ищу исполнителя','seek_service'),('Предлагаю услуги','offer_service'),('Хочу научиться','seek_learning'),('Могу научить','teach')]:
+                for label,intent in [('Ищу работу','seek_job'),('Создать вакансию','hire'),('Ищу исполнителя','seek_service'),('Предлагаю услуги','offer_service'),('Хочу научиться','seek_learning'),('Могу научить','teach')]:
                     owner.get_by_role('link',name=label,exact=True).click()
                     expect(owner.locator('#id_intent')).to_have_value(intent)
                     owner.goto(self.live_server_url+'/guide/')

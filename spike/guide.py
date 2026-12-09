@@ -8,7 +8,7 @@ from .services import lock_members
 from .search import available_listings
 
 GOALS=(
-    ('Работа','seek_job','Ищу работу','hire','Ищу сотрудника','work'),
+    ('Работа','seek_job','Ищу работу','hire','Создать вакансию','work'),
     ('Фриланс и услуги','seek_service','Ищу исполнителя','offer_service','Предлагаю услуги','freelance'),
     ('Обучение','seek_learning','Хочу научиться','teach','Могу научить','learning'),
 )
