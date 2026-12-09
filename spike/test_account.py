@@ -257,3 +257,38 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(pending.status,'withdrawn')
         self.client.force_login(self.other.user)
         self.assertEqual(self.client.post(f'/applications/{pending.pk}/decision/',{'action':'withdraw','return_to':'outgoing'}).status_code,404)
+
+    def test_freelance_context_and_scoped_decisions(self):
+        from .account import publish
+        from .services import apply
+        self.client.force_login(self.owner.user)
+        url='/listings/new/?intent=seek_service'
+        self.assertContains(self.client.get(url),'Название заказа')
+        data={'kind':'freelance','intent':'seek_service','title':'Synthetic order','description':'Result','capacity':1,'publish_nonce':uuid4()}
+        self.assertEqual(self.client.post(url,data|{'intent':'offer_service'}).status_code,200)
+        self.assertEqual(Listing.objects.count(),0)
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        order=Listing.objects.get()
+        offer=publish(self.worker.pk,{'kind':'freelance','intent':'offer_service','title':'Synthetic service','description':'Terms','capacity':1})
+        vacancy=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Other vacancy','description':'Terms','capacity':1})
+        app=apply(order.pk,self.worker.pk)
+        other=apply(vacancy.pk,self.worker.pk)
+        target=f'/me/?domain=freelance&freelance={order.pk}'
+        page=self.client.get(target)
+        self.assertEqual([r['id'] for r in page.context['incoming']],[app.pk])
+        self.assertEqual(self.client.get(f'/me/?freelance={offer.pk}').status_code,404)
+        self.assertEqual(self.client.get(f'/me/?freelance={vacancy.pk}').status_code,404)
+        self.assertEqual(self.client.get(f'/me/?freelance={order.pk}&vacancy={vacancy.pk}').status_code,404)
+        self.assertEqual(self.client.post(f'/applications/{app.pk}/accept/',{'content_revision':0,'return_to':'freelance'}).url,target+'#incoming')
+        page=self.client.get(target)
+        self.assertEqual(len(page.context['ongoing']),1)
+        self.assertEqual(page.context['incoming_history'][0]['status'],'accepted')
+        self.assertEqual(Agreement.objects.get().owner_role,'client')
+        self.assertEqual(Agreement.objects.get().applicant_role,'provider')
+        self.client.force_login(self.worker.user)
+        self.assertEqual(self.client.get(target).status_code,404)
+        page=self.client.get('/me/?domain=freelance&outgoing=1')
+        self.assertEqual([r['id'] for r in page.context['outgoing']],[app.pk])
+        self.assertContains(page,'Открыть договорённость')
+        other.refresh_from_db()
+        self.assertEqual(other.status,'pending')

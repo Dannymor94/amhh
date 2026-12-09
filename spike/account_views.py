@@ -4,7 +4,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
-from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, vacancy_fields, job_search_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
+from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, FreelanceForm, vacancy_fields, job_search_fields, freelance_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
 
@@ -45,10 +45,13 @@ def listing_new(request):
         if initial.pop('moderation_hidden',False): return denied()
         initial.pop('revision',None)
 
-    vacancy=intent=='hire' or (request.method=='GET' and bool(request.GET.get('copy')) and initial.get('intent')=='hire')
-    job_search=intent=='seek_job' or (request.method=='GET' and bool(request.GET.get('copy')) and initial.get('intent')=='seek_job')
-    if job_search: vacancy=False
-    form=(VacancyForm if vacancy else JobSearchForm if job_search else ListingForm)(request.POST if request.method=='POST' else None,initial=initial)
+    contextual_intent=initial.get('intent') if request.method=='GET' and request.GET.get('copy') else intent
+    vacancy=contextual_intent=='hire'
+    job_search=contextual_intent=='seek_job'
+    freelance_intent=contextual_intent if contextual_intent in {'seek_service','offer_service'} else ''
+    kwargs={'initial':initial}
+    if freelance_intent: kwargs['freelance_intent']=freelance_intent
+    form=(VacancyForm if vacancy else JobSearchForm if job_search else FreelanceForm if freelance_intent else ListingForm)(request.POST if request.method=='POST' else None,**kwargs)
     if request.method=='POST':
         action=request.POST.get('action','publish')
         if action not in ({'publish','draft','preview','edit'} if vacancy else {'publish','draft'}): return denied()
@@ -67,7 +70,7 @@ def listing_new(request):
                 else: return redirect('listing_detail',pk=listing.pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Создать вакансию','market_kind':'work'})
-    return render(request,'spike/editor.html',{'form':form,'heading':'Ищу работу — объявление' if job_search else 'Новое объявление','market_kind':form['kind'].value(),'listing_editor':True,'job_search':job_search})
+    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Создать заказ','offer_service':'Предложить услугу'}.get(freelance_intent,'Ищу работу — объявление' if job_search else 'Новое объявление'),'market_kind':form['kind'].value(),'listing_editor':True,'job_search':job_search,'freelance_intent':freelance_intent})
 
 @never_cache
 @require_GET
@@ -75,12 +78,15 @@ def workspace_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
     pages={name:request.GET.get(name,1) for name in ('publications','vacancies','incoming','incoming_history','outgoing','agreements','finished')}
-    raw=request.GET.get('vacancy')
-    vacancy_id=None
-    if raw is not None:
-        if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807: return denied()
-        vacancy_id=int(raw)
-    try: data=workspace(actor,'work' if vacancy_id is not None else request.GET.get('domain','all'),pages,vacancy_id=vacancy_id)
+    ids={}
+    for key in ('vacancy','freelance'):
+        raw=request.GET.get(key)
+        if raw is not None:
+            if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807: return denied()
+            ids[key]=int(raw)
+    if len(ids)>1: return denied()
+    domain='work' if 'vacancy' in ids else 'freelance' if 'freelance' in ids else request.GET.get('domain','all')
+    try: data=workspace(actor,domain,pages,vacancy_id=ids.get('vacancy'),freelance_id=ids.get('freelance'))
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 
@@ -95,8 +101,8 @@ def application_accept(request,pk):
         if not raw.isascii() or not raw.isdecimal() or len(raw)>19: return denied()
         agreement=accept(pk,actor,int(raw))
     except (Rejected,Application.DoesNotExist): return denied()
-    if request.POST.get('return_to')=='vacancy':
-        return vacancy_reply_redirect(actor,agreement.application.listing_id)
+    if request.POST.get('return_to') in {'vacancy','freelance'}:
+        return publication_reply_redirect(actor,agreement.application.listing_id)
     return redirect('workspace')
 
 from .lifecycle import transition
@@ -129,21 +135,23 @@ def application_decision(request,pk):
         action=request.POST.get('action')
         app=decide_application(pk,actor,action)
     except (Rejected,Application.DoesNotExist): return denied()
-    if action=='reject' and request.POST.get('return_to')=='vacancy':
-        return vacancy_reply_redirect(actor,app.listing_id)
+    if action=='reject' and request.POST.get('return_to') in {'vacancy','freelance'}:
+        return publication_reply_redirect(actor,app.listing_id)
     if action=='withdraw' and request.POST.get('return_to')=='outgoing':
         domain=request.POST.get('domain','all')
-        if domain not in {'all','work','learning'}: domain='all'
+        if domain not in {'all','work','freelance','learning'}: domain='all'
         page=request.POST.get('outgoing_page','1')
         if not page.isascii() or not page.isdecimal() or len(page)>9 or int(page)<1: page='1'
         return redirect(reverse('workspace')+f'?domain={domain}&outgoing={int(page)}#outgoing')
     return redirect('workspace')
 
-def vacancy_reply_redirect(actor,listing_id):
+def publication_reply_redirect(actor,listing_id):
     # Derive destination from the already-authorized application, never from a client URL or vacancy ID.
     from .models import Listing
     if Listing.objects.filter(pk=listing_id,owner_id=actor,kind='work',intent='hire').exists():
         return redirect(reverse('workspace')+f'?domain=work&vacancy={listing_id}#incoming')
+    if Listing.objects.filter(pk=listing_id,owner_id=actor,kind='freelance').exists():
+        return redirect(reverse('workspace')+f'?domain=freelance&freelance={listing_id}#incoming')
     return redirect('workspace')
 
 
@@ -161,6 +169,8 @@ def listing_edit(request,pk):
     if vacancy: vacancy_fields(form)
     job_search=initial['intent']=='seek_job'
     if job_search: job_search_fields(form)
+    freelance_intent=initial['intent'] if initial['kind']=='freelance' else ''
+    if freelance_intent: freelance_fields(form,freelance_intent)
     status=200
     if request.method=='POST' and form.is_valid():
         try: update_listing(actor,pk,form.cleaned_data)
@@ -170,4 +180,4 @@ def listing_edit(request,pk):
         else: return redirect('listing_detail',pk=pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True},status=status)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать поиск работы' if job_search else 'Редактировать объявление','market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search},status=status)
+    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Редактировать заказ','offer_service':'Редактировать услугу'}.get(freelance_intent,'Редактировать поиск работы' if job_search else 'Редактировать объявление'),'market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search,'freelance_intent':freelance_intent},status=status)

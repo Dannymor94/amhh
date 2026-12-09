@@ -119,6 +119,34 @@ class JobSearchForm(ListingForm):
             raise forms.ValidationError('Эта форма предназначена для поиска работы.')
         return data
 
+def freelance_fields(form,intent):
+    request=intent=='seek_service'
+    labels={'title':'Название заказа' if request else 'Название услуги',
+        'description':'Задача и ожидаемый результат' if request else 'Что я предлагаю и какой результат',
+        'capacity':'Количество исполнителей' if request else 'Количество доступных заказов',
+        'skills':'Необходимые навыки через запятую' if request else 'Мои навыки через запятую',
+        'pay_mode':'Условия бюджета' if request else 'Условия оплаты',
+        'pay_unit':'Единица оплаты','pay_min':'Бюджет от, ₽' if request else 'Стоимость от, ₽',
+        'pay_max':'Бюджет до, ₽' if request else 'Стоимость до, ₽',
+        'price_text':'Дополнительные условия оплаты','duration_text':'Сроки выполнения'}
+    for key,label in labels.items(): form.fields[key].label=label
+    form.fields['format'].choices=[(key,label) for key,label in form.fields['format'].choices if key in FORMATS['freelance']]
+    form.fields['description'].widget.attrs['placeholder']='Что нужно сделать, какой результат ожидается, требования' if request else 'Что умею, что входит в услугу, примеры опыта'
+    return form
+
+class FreelanceForm(ListingForm):
+    def __init__(self,*args,freelance_intent,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.freelance_intent=freelance_intent
+        freelance_fields(self,freelance_intent)
+        self.fields['kind'].widget=forms.HiddenInput()
+        self.fields['intent'].widget=forms.HiddenInput()
+    def clean(self):
+        data=super().clean()
+        if data.get('kind')!='freelance' or data.get('intent')!=self.freelance_intent:
+            raise forms.ValidationError('Тип объявления не соответствует выбранному сценарию фриланса.')
+        return data
+
 @transaction.atomic
 def profile_initial(actor):
     lock_members(actor)
@@ -213,10 +241,10 @@ def publish(actor,data,draft=False):
     return item
 
 @transaction.atomic
-def workspace(actor,domain='all',pages=None,vacancy_id=None):
+def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None):
     from django.core.paginator import Paginator
-    if domain not in {'all','work','learning'}: raise Rejected('invalid workspace direction')
-    kinds=['work','freelance'] if domain=='work' else ['learning'] if domain=='learning' else list(DOMAINS)
+    if domain not in {'all','work','freelance','learning'}: raise Rejected('invalid workspace direction')
+    kinds=['work','freelance'] if domain=='work' else [domain] if domain in {'learning','freelance'} else list(DOMAINS)
     lock_members(actor)
     now=timezone.now()
     from .search import available_listings, listings as visible_listings
@@ -227,6 +255,11 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
     if vacancy_id is not None:
         selected_vacancy=Listing.objects.filter(pk=vacancy_id,owner_id=actor,kind='work',intent='hire').values('id','title').first()
         if selected_vacancy is None or domain!='work': raise Rejected('not found')
+    selected_freelance=None
+    if freelance_id is not None:
+        selected_freelance=Listing.objects.filter(pk=freelance_id,owner_id=actor,kind='freelance').values('id','title','intent').first()
+        if selected_freelance is None or domain!='freelance' or selected_vacancy: raise Rejected('not found')
+    selected=selected_vacancy or selected_freelance
     navigation={}
     def lane(name,rows):
         # Page each lane independently so completed history cannot bury open work.
@@ -241,7 +274,7 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
     for item in own:
         item['is_demand']=INTENTS[item['intent']][1]=='demand'
         item['free']=max(0,item['capacity']-item['reserved'])
-    vacancy_rows=Listing.objects.filter(owner_id=actor,kind='work',intent='hire') if domain!='learning' else Listing.objects.none()
+    vacancy_rows=Listing.objects.filter(owner_id=actor,kind='work',intent='hire') if domain in {'all','work'} else Listing.objects.none()
     vacancies=lane('vacancies',vacancy_rows.annotate(
         reserved=Count('application',filter=Q(application__accepted=True),distinct=True),
         replies_count=Count('application',filter=Q(application__member__active=True),distinct=True),
@@ -257,13 +290,13 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))
     incoming_rows=Application.objects.filter(listing__owner_id=actor,member__active=True,listing__kind__in=kinds)
-    if selected_vacancy: incoming_rows=incoming_rows.filter(listing_id=selected_vacancy['id'])
+    if selected: incoming_rows=incoming_rows.filter(listing_id=selected['id'])
     incoming=lane('incoming',incoming_rows.filter(status='pending')
                   .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
     incoming_history=lane('incoming_history',incoming_rows.exclude(status='pending').order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id'))
-    if selected_vacancy:
+    if selected:
         # Match existing profile_detail read policy; no private fields or usernames.
         candidate_ids={item['member_id'] for item in incoming+incoming_history}
         profiles={row['member_id']:row for row in Profile.objects.filter(
@@ -277,11 +310,11 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
                   .values('id','listing_id','listing__title','listing__kind','listing__intent','accepted','status','body','listing_content_revision','listing__content_revision','listing_visible','listing_available','agreement__id','agreement__status'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')
-    if selected_vacancy: agreements=agreements.filter(application__listing_id=selected_vacancy['id'])
+    if selected: agreements=agreements.filter(application__listing_id=selected['id'])
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
-    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'selected_freelance':selected_freelance,'selected_publication':selected,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 
