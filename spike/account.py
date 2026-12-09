@@ -239,10 +239,19 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
     incoming_history=lane('incoming_history',incoming_rows.exclude(status='pending').order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id'))
+    if selected_vacancy:
+        # Match existing profile_detail read policy; no private fields or usernames.
+        candidate_ids={item['member_id'] for item in incoming+incoming_history}
+        profiles={row['member_id']:row for row in Profile.objects.filter(
+            member_id__in=candidate_ids,member__active=True,discoverable=True,moderation_hidden=False
+        ).values('id','member_id','headline')}
+        for item in incoming+incoming_history:
+            item['candidate_profile']=profiles.get(item['member_id'])
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),default=Value(2),output_field=IntegerField())).order_by('action_first','-pk')
                   .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')
+    if selected_vacancy: agreements=agreements.filter(application__listing_id=selected_vacancy['id'])
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()

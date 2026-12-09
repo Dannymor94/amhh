@@ -129,3 +129,44 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(len(page.context['incoming']),0)
         self.assertEqual(len(page.context['incoming_history']),1)
         self.assertEqual(page.context['vacancies'][0]['ongoing_count'],1)
+
+    def test_vacancy_context_decisions_and_profiles(self):
+        from .account import publish
+        from .services import apply, accept
+        from django.urls import reverse
+        a=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Vacancy A','description':'Terms','capacity':2})
+        b=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Vacancy B','description':'Terms','capacity':1})
+        visible=Profile.objects.create(member=self.worker,headline='Visible candidate',discoverable=True)
+        Profile.objects.create(member=self.other,headline='Private candidate',discoverable=False)
+        app=apply(a.pk,self.worker.pk)
+        hidden=apply(a.pk,self.other.pk)
+        other_app=apply(b.pk,self.worker.pk)
+        other_agreement=accept(other_app.pk,self.owner.pk)
+        url=f'/me/?domain=work&vacancy={a.pk}'
+        self.client.force_login(self.owner.user)
+        page=self.client.get(url)
+        self.assertContains(page,'Visible candidate')
+        self.assertContains(page,reverse('profile_detail',args=[visible.pk]))
+        self.assertNotContains(page,'Private candidate')
+        self.assertEqual(len(page.context['incoming']),2)
+        self.assertEqual(page.context['ongoing'],[])
+        visible.moderation_hidden=True
+        visible.save(update_fields=['moderation_hidden'])
+        self.assertNotContains(self.client.get(url),'Visible candidate')
+        visible.moderation_hidden=False
+        visible.save(update_fields=['moderation_hidden'])
+        response=self.client.post(f'/applications/{app.pk}/accept/',{'content_revision':0,'return_to':'vacancy','vacancy':b.pk})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(response.url,url+'#incoming')
+        page=self.client.get(url)
+        self.assertEqual(len(page.context['ongoing']),1)
+        self.assertNotEqual(page.context['ongoing'][0]['id'],other_agreement.pk)
+        self.assertContains(page,'Открыть договорённость')
+        response=self.client.post(f'/applications/{hidden.pk}/decision/',{'action':'reject','return_to':'vacancy'})
+        self.assertEqual(response.url,url+'#incoming')
+        page=self.client.get(url)
+        self.assertEqual(page.context['incoming'],[])
+        self.assertEqual({row['status'] for row in page.context['incoming_history']},{'accepted','rejected'})
+        self.client.force_login(self.worker.user)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(self.client.post(f'/applications/{hidden.pk}/decision/',{'action':'reject','return_to':'vacancy'}).status_code,404)

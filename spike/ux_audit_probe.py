@@ -444,6 +444,15 @@ class UXAudit(LiveServerTestCase):
                     expect(page.locator('#incoming article')).to_have_count(1)
                     expect(page.locator('#incoming').get_by_text(existing.title,exact=True)).to_have_count(0)
                     self.assertEqual(candidate.request.get(page.url).status,404)
+                    expect(page.locator('#incoming').get_by_role('link',name='Демонстрационный специалист')).to_be_visible()
+                    scoped_url=page.url
+                    page.locator('#incoming').get_by_role('button',name='Принять отклик').click()
+                    expect(page).to_have_url(scoped_url)
+                    expect(page.locator('#incoming article')).to_have_count(0)
+                    expect(page.locator('#agreements').get_by_role('link',name='Открыть договорённость')).to_be_visible()
+                    page.locator('#incoming_history summary').click()
+                    expect(page.locator('#incoming_history').get_by_text('Принят',exact=True)).to_be_visible()
+                    page.screenshot(path=str(output/'vacancy-accepted-mobile.png'),full_page=True)
                     for width in (320,390,1440):
                         page.set_viewport_size({'width':width,'height':844})
                         self.assertFalse(page.evaluate(MEASURE)['overflow'])

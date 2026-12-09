@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
@@ -90,8 +91,10 @@ def application_accept(request,pk):
     try:
         raw=request.POST.get('content_revision','0')
         if not raw.isascii() or not raw.isdecimal() or len(raw)>19: return denied()
-        accept(pk,actor,int(raw))
+        agreement=accept(pk,actor,int(raw))
     except (Rejected,Application.DoesNotExist): return denied()
+    if request.POST.get('return_to')=='vacancy':
+        return vacancy_reply_redirect(actor,agreement.application.listing_id)
     return redirect('workspace')
 
 from .lifecycle import transition
@@ -115,8 +118,19 @@ def listing_transition(request,pk):
 def application_decision(request,pk):
     actor=actor_id(request)
     if actor is None: return denied()
-    try: decide_application(pk,actor,request.POST.get('action'))
+    try:
+        action=request.POST.get('action')
+        app=decide_application(pk,actor,action)
     except (Rejected,Application.DoesNotExist): return denied()
+    if action=='reject' and request.POST.get('return_to')=='vacancy':
+        return vacancy_reply_redirect(actor,app.listing_id)
+    return redirect('workspace')
+
+def vacancy_reply_redirect(actor,listing_id):
+    # Derive destination from the already-authorized application, never from a client URL or vacancy ID.
+    from .models import Listing
+    if Listing.objects.filter(pk=listing_id,owner_id=actor,kind='work',intent='hire').exists():
+        return redirect(reverse('workspace')+f'?domain=work&vacancy={listing_id}#incoming')
     return redirect('workspace')
 
 
