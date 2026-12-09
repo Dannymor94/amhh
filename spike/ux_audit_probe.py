@@ -773,3 +773,43 @@ class UXAudit(LiveServerTestCase):
         self.assertEqual(GroupInterest.objects.filter(group=group,state='enrolled').count(),1)
         self.assertEqual(Listing.objects.get(title='Синтетическое обучение UX').intent,'teach')
         print('UX_LEARNING_PASS checks=9',flush=True)
+
+    def test_unified_market_and_owner_scope(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        own=Listing.objects.get(title='Ищу работу Python-разработчиком (демо)')
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_specialist')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    expect(page.locator('.identity')).to_have_text('demo_specialist')
+                    for width in (320,390,1440):
+                        page.set_viewport_size({'width':width,'height':844})
+                        for kind in ('work','freelance','learning'):
+                            page.goto(self.live_server_url+'/?kind='+kind)
+                            data=page.evaluate(MEASURE)
+                            self.assertFalse(data['overflow'],(width,kind,data))
+                            if width==390: self.assertLessEqual(data['result_y'],650,data)
+                            actions=page.locator('.market-primary-actions a')
+                            self.assertEqual(actions.count(),4)
+                            expect(actions.nth(2)).to_have_text('Мои отклики')
+                            for action in actions.all():
+                                self.assertGreaterEqual(action.bounding_box()['height'],44)
+                            if width==390:
+                                page.screenshot(path=str(output/f'unified-{kind}-mobile.png'),full_page=True)
+                            print(f'UX_UNIFIED_MEASURE width={width} kind={kind} result_y={data["result_y"]}',flush=True)
+                    page.goto(self.live_server_url+f'/listings/{own.pk}/')
+                    page.get_by_role('link',name='Смотреть отклики').click()
+                    expect(page.get_by_role('heading',name='Отклики на объявление')).to_be_visible()
+                    expect(page).to_have_url(self.live_server_url+f'/me/?domain=work&publication={own.pk}#incoming')
+                finally: ctx.close()
+            finally: browser.close()
+        print('UX_UNIFIED_PASS checks=9',flush=True)

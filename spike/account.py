@@ -267,7 +267,7 @@ def publish(actor,data,draft=False):
     return item
 
 @transaction.atomic
-def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None):
+def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,publication_id=None):
     from django.core.paginator import Paginator
     if domain not in {'all','work','freelance','learning'}: raise Rejected('invalid workspace direction')
     kinds=['work','freelance'] if domain=='work' else [domain] if domain in {'learning','freelance'} else list(DOMAINS)
@@ -285,7 +285,11 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None):
     if freelance_id is not None:
         selected_freelance=Listing.objects.filter(pk=freelance_id,owner_id=actor,kind='freelance').values('id','title','intent').first()
         if selected_freelance is None or domain!='freelance' or selected_vacancy: raise Rejected('not found')
-    selected=selected_vacancy or selected_freelance
+    selected_other=None
+    if publication_id is not None:
+        selected_other=Listing.objects.filter(pk=publication_id,owner_id=actor,intent__in=['seek_job','seek_learning','teach'],kind__in=kinds).values('id','title','intent','kind').first()
+        if selected_other is None or domain!=selected_other['kind'] or selected_vacancy or selected_freelance: raise Rejected('not found')
+    selected=selected_vacancy or selected_freelance or selected_other
     navigation={}
     def lane(name,rows):
         # Page each lane independently so completed history cannot bury open work.
@@ -340,7 +344,7 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None):
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
     outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
-    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'selected_freelance':selected_freelance,'selected_publication':selected,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'selected_freelance':selected_freelance,'selected_other':selected_other,'selected_publication':selected,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 

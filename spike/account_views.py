@@ -81,14 +81,14 @@ def workspace_page(request):
     if actor is None: return denied()
     pages={name:request.GET.get(name,1) for name in ('publications','vacancies','incoming','incoming_history','outgoing','agreements','finished')}
     ids={}
-    for key in ('vacancy','freelance'):
+    for key in ('vacancy','freelance','publication'):
         raw=request.GET.get(key)
         if raw is not None:
             if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807: return denied()
             ids[key]=int(raw)
     if len(ids)>1: return denied()
     domain='work' if 'vacancy' in ids else 'freelance' if 'freelance' in ids else request.GET.get('domain','all')
-    try: data=workspace(actor,domain,pages,vacancy_id=ids.get('vacancy'),freelance_id=ids.get('freelance'))
+    try: data=workspace(actor,domain,pages,vacancy_id=ids.get('vacancy'),freelance_id=ids.get('freelance'),publication_id=ids.get('publication'))
     except Rejected: return denied()
     return render(request,'spike/workspace.html',data)
 
@@ -103,7 +103,7 @@ def application_accept(request,pk):
         if not raw.isascii() or not raw.isdecimal() or len(raw)>19: return denied()
         agreement=accept(pk,actor,int(raw))
     except (Rejected,Application.DoesNotExist): return denied()
-    if request.POST.get('return_to') in {'vacancy','freelance'}:
+    if request.POST.get('return_to') in {'vacancy','freelance','publication'}:
         return publication_reply_redirect(actor,agreement.application.listing_id)
     return redirect('workspace')
 
@@ -137,7 +137,7 @@ def application_decision(request,pk):
         action=request.POST.get('action')
         app=decide_application(pk,actor,action)
     except (Rejected,Application.DoesNotExist): return denied()
-    if action=='reject' and request.POST.get('return_to') in {'vacancy','freelance'}:
+    if action=='reject' and request.POST.get('return_to') in {'vacancy','freelance','publication'}:
         return publication_reply_redirect(actor,app.listing_id)
     if action=='withdraw' and request.POST.get('return_to')=='outgoing':
         domain=request.POST.get('domain','all')
@@ -154,6 +154,9 @@ def publication_reply_redirect(actor,listing_id):
         return redirect(reverse('workspace')+f'?domain=work&vacancy={listing_id}#incoming')
     if Listing.objects.filter(pk=listing_id,owner_id=actor,kind='freelance').exists():
         return redirect(reverse('workspace')+f'?domain=freelance&freelance={listing_id}#incoming')
+    kind=Listing.objects.filter(pk=listing_id,owner_id=actor,intent__in=['seek_job','seek_learning','teach']).values_list('kind',flat=True).first()
+    if kind in {'work','learning'}:
+        return redirect(reverse('workspace')+f'?domain={kind}&publication={listing_id}#incoming')
     return redirect('workspace')
 
 

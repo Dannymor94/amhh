@@ -317,3 +317,23 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(self.client.post(f'/applications/{app.pk}/accept/',{'content_revision':0,'return_to':'freelance'}).url,dest)
         agreement=Agreement.objects.get(application=app)
         self.assertEqual((agreement.owner_role,agreement.applicant_role),('provider','client'))
+
+    def test_unified_remaining_publication_scopes(self):
+        from .account import publish
+        from .services import apply
+        self.client.force_login(self.owner.user)
+        for intent,kind in [('seek_job','work'),('seek_learning','learning'),('teach','learning')]:
+            listing=publish(self.owner.pk,{'kind':kind,'intent':intent,'title':'Unified '+intent,'description':'Terms','capacity':1})
+            app=apply(listing.pk,self.worker.pk)
+            scope=f'/me/?domain={kind}&publication={listing.pk}'
+            self.assertContains(self.client.get(f'/listings/{listing.pk}/'),'Смотреть отклики')
+            self.assertEqual([r['id'] for r in self.client.get(scope).context['incoming']],[app.pk])
+            wrong='learning' if kind=='work' else 'work'
+            self.assertEqual(self.client.get(f'/me/?domain={wrong}&publication={listing.pk}').status_code,404)
+            self.assertEqual(self.client.get(scope+f'&freelance={listing.pk}').status_code,404)
+            self.client.force_login(self.worker.user)
+            self.assertEqual(self.client.get(scope).status_code,404)
+            self.client.force_login(self.owner.user)
+            response=self.client.post(f'/applications/{app.pk}/decision/',{'action':'reject','return_to':'publication'})
+            self.assertEqual(response.url,scope+'#incoming')
+            self.assertEqual(self.client.get(scope).context['incoming_history'][0]['status'],'rejected')
