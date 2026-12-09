@@ -1,0 +1,9 @@
+# UX-FINAL-AUDIT / scope freeze
+Verified candidate c80b18a893572e29360919cbee43407713928cba, UX CI 48381662704 success: 198 server tests, 12 UX browser methods, 4 legacy browser methods, 248 theme checks, 60 comparisons, 30 routes. Unified first-result top at widths 320/390/1440: work 553/553/502, freelance 594/553/502, learning 565/565/500. Measurements are synthetic Chromium, not physical-device acceptance. Compared to RC2 e715a02: 22 commits ahead, 38 changed files, no migrations/runtime dependency changes. Draft PR 1 still points to RC2, not this UX branch.
+## Findings and correction
+- UXF-01 P2: dashboard counts all open tickets >=24h, but escalations page only showed worker-marked rows. Read-only queue now includes overdue unmarked items, with explicit pending-mark label; no content or assignment change; administrator check retained.
+- UXF-02 P2: expired processing lease linked to failed-event queue even though no failed item yet. Separate explanatory notice; failed-event link still present, manual retry scope unchanged.
+- REL-01 release evidence gap: only UX workflow ran on c80b18a; architecture workflow was triggered by spike branch only. Enable existing architecture workflow on ux/context-v2, no changes to its job definitions or permissions. Both exact-head results required.
+- UAT-01 open: visual/physical smartphone acceptance and safe local launcher update; no local Mac access.
+## Admission
+No new feature development; defect corrections only. This is a self-review of code/evidence, not independent security sign-off or a pentest. Targeted ownership and visibility checks reviewed; no confirmed critical finding in reviewed subset. Actual host/DBA, off-host restore, monitoring, privacy retention/minimization and governance requirements in rc2-acceptance.md remain open. No merge/deploy. No real data. Exact CI after fixes pending.

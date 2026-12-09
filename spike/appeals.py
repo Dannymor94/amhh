@@ -1,6 +1,7 @@
 """Independent second-look intake; no automatic reversal of agreement or sanctions."""
 from datetime import timedelta
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from .models import SupportTicket,TicketAppeal
 from .services import lock_members,Rejected
@@ -46,4 +47,7 @@ def escalate_due(now,limit=50):
 @transaction.atomic
 def escalation_queue(actor,page=1):
     if lock_members(actor)[actor].role!='central_admin': raise Rejected('not authorized')
-    return page_rows(SupportTicket.objects.filter(status='open',escalated_at__isnull=False).order_by('escalated_at','pk').values('id','category','created_at','escalated_at','assignee_id'),50,page)
+    # Read-only visibility of already overdue items must not depend on worker progress.
+    cutoff=timezone.now()-timedelta(hours=24)
+    rows=SupportTicket.objects.filter(status='open').filter(Q(escalated_at__isnull=False)|Q(created_at__lte=cutoff))
+    return page_rows(rows.order_by('created_at','pk').values('id','category','created_at','escalated_at','assignee_id'),50,page)

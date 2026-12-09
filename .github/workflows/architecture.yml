@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - spike/architecture-v03
+      - ux/context-v2
   workflow_dispatch:
 permissions:
   contents: read
