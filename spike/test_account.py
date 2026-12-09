@@ -292,3 +292,28 @@ class AccountTests(TransactionTestCase):
         self.assertContains(page,'Открыть договорённость')
         other.refresh_from_db()
         self.assertEqual(other.status,'pending')
+
+    def test_learning_context_and_reverse_service(self):
+        from .account import publish
+        from .services import apply,accept
+        self.client.force_login(self.owner.user)
+        url='/listings/new/?intent=seek_learning'
+        self.assertContains(self.client.get(url),'Чему хочу научиться')
+        data={'kind':'learning','intent':'seek_learning','title':'Synthetic learning need','description':'Goal','capacity':1,'format':'course','publish_nonce':uuid4()}
+        self.assertEqual(self.client.post(url,data|{'intent':'teach'}).status_code,200)
+        self.assertEqual(Listing.objects.count(),0)
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        request=Listing.objects.get()
+        self.assertEqual(request.intent,'seek_learning')
+        self.assertContains(self.client.get(f'/listings/{request.pk}/edit/'),'Редактировать запрос на обучение')
+        url='/listings/new/?intent=teach'
+        self.assertContains(self.client.get(url),'Название обучения')
+        self.assertEqual(self.client.post(url,data|{'intent':'teach','title':'Synthetic teaching','publish_nonce':uuid4()}).status_code,302)
+        self.assertEqual(Listing.objects.filter(intent='teach').count(),1)
+        offer=publish(self.worker.pk,{'kind':'freelance','intent':'offer_service','title':'Reverse synthetic service','description':'Terms','capacity':1})
+        app=apply(offer.pk,self.owner.pk)
+        self.client.force_login(self.worker.user)
+        dest=f'/me/?domain=freelance&freelance={offer.pk}#incoming'
+        self.assertEqual(self.client.post(f'/applications/{app.pk}/accept/',{'content_revision':0,'return_to':'freelance'}).url,dest)
+        agreement=Agreement.objects.get(application=app)
+        self.assertEqual((agreement.owner_role,agreement.applicant_role),('provider','client'))

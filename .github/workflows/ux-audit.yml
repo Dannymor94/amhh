@@ -39,6 +39,8 @@ jobs:
         run: python -m django test spike.ux_audit_probe.UXAudit.test_work_market_compact --settings=spike.settings -v 2
       - name: Freelance flow
         run: python -m django test spike.ux_audit_probe.UXAudit.test_freelance_flow spike.test_account.AccountTests.test_freelance_context_and_scoped_decisions --settings=spike.settings -v 2
+      - name: Learning flow
+        run: python -m django test spike.ux_audit_probe.UXAudit.test_learning_market_and_group_flow spike.test_account.AccountTests.test_learning_context_and_reverse_service --settings=spike.settings -v 2
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
       - name: Server and existing browser regressions

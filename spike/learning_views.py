@@ -29,12 +29,17 @@ def new(request):
         data=skill_map(actor)
         if not any(r['group_candidate'] and r['name']==supplied for r in data['rows']): return denied()
         topic=supplied
-    form=GroupForm(request.POST if request.method=='POST' else None,initial={'topic':topic})
+    from .rules import rules
+    minimum=max(2,rules().group_min)
+    form=GroupForm(request.POST if request.method=='POST' else None,initial={'topic':topic,'capacity':max(10,minimum)})
+    form.fields['capacity'].min_value=minimum
+    form.fields['capacity'].widget.attrs['min']=minimum
+    form.fields['capacity'].help_text=f'Минимум для старта группы: {minimum} участников.'
     if request.method=='POST' and form.is_valid():
         try: group=create(actor,**form.cleaned_data)
         except Rejected: form.add_error(None,'Проверьте даты, минимальный размер группы и число активных групп.')
         else: return redirect('learning_detail',pk=group.pk)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Новая учебная группа'})
+    return render(request,'spike/editor.html',{'form':form,'heading':'Новая учебная группа','market_kind':'learning'})
 
 @never_cache
 @require_GET

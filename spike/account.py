@@ -147,6 +147,32 @@ class FreelanceForm(ListingForm):
             raise forms.ValidationError('Тип объявления не соответствует выбранному сценарию фриланса.')
         return data
 
+def learning_fields(form,intent):
+    request=intent=='seek_learning'
+    labels={'title':'Чему хочу научиться' if request else 'Название обучения',
+        'description':'Цель обучения и пожелания' if request else 'Программа и результат обучения',
+        'capacity':'Количество возможных договорённостей' if request else 'Количество учеников',
+        'skills':'Темы и навыки через запятую',
+        'pay_mode':'Условия оплаты','pay_unit':'Единица оплаты','pay_min':'Сумма от, ₽',
+        'pay_max':'Сумма до, ₽','price_text':'Дополнительные условия оплаты','duration_text':'График и длительность'}
+    for key,label in labels.items(): form.fields[key].label=label
+    form.fields['format'].choices=[(key,label) for key,label in form.fields['format'].choices if key in FORMATS['learning']]
+    form.fields['description'].widget.attrs['placeholder']='Что хотите освоить и какой результат нужен' if request else 'Для кого обучение, программа, формат, ожидаемый результат'
+    return form
+
+class LearningListingForm(ListingForm):
+    def __init__(self,*args,learning_intent,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.learning_intent=learning_intent
+        learning_fields(self,learning_intent)
+        self.fields['kind'].widget=forms.HiddenInput()
+        self.fields['intent'].widget=forms.HiddenInput()
+    def clean(self):
+        data=super().clean()
+        if data.get('kind')!='learning' or data.get('intent')!=self.learning_intent:
+            raise forms.ValidationError('Тип объявления не соответствует выбранному сценарию обучения.')
+        return data
+
 @transaction.atomic
 def profile_initial(actor):
     lock_members(actor)

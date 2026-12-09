@@ -4,7 +4,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
-from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, FreelanceForm, vacancy_fields, job_search_fields, freelance_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
+from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, FreelanceForm, LearningListingForm, vacancy_fields, job_search_fields, freelance_fields, learning_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
 
@@ -49,9 +49,11 @@ def listing_new(request):
     vacancy=contextual_intent=='hire'
     job_search=contextual_intent=='seek_job'
     freelance_intent=contextual_intent if contextual_intent in {'seek_service','offer_service'} else ''
+    learning_intent=contextual_intent if contextual_intent in {'seek_learning','teach'} else ''
     kwargs={'initial':initial}
     if freelance_intent: kwargs['freelance_intent']=freelance_intent
-    form=(VacancyForm if vacancy else JobSearchForm if job_search else FreelanceForm if freelance_intent else ListingForm)(request.POST if request.method=='POST' else None,**kwargs)
+    if learning_intent: kwargs['learning_intent']=learning_intent
+    form=(VacancyForm if vacancy else JobSearchForm if job_search else FreelanceForm if freelance_intent else LearningListingForm if learning_intent else ListingForm)(request.POST if request.method=='POST' else None,**kwargs)
     if request.method=='POST':
         action=request.POST.get('action','publish')
         if action not in ({'publish','draft','preview','edit'} if vacancy else {'publish','draft'}): return denied()
@@ -70,7 +72,7 @@ def listing_new(request):
                 else: return redirect('listing_detail',pk=listing.pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Создать вакансию','market_kind':'work'})
-    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Создать заказ','offer_service':'Предложить услугу'}.get(freelance_intent,'Ищу работу — объявление' if job_search else 'Новое объявление'),'market_kind':form['kind'].value(),'listing_editor':True,'job_search':job_search,'freelance_intent':freelance_intent})
+    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Создать заказ','offer_service':'Предложить услугу','seek_learning':'Запрос на обучение','teach':'Предложить обучение'}.get(freelance_intent or learning_intent,'Ищу работу — объявление' if job_search else 'Новое объявление'),'market_kind':form['kind'].value(),'listing_editor':True,'job_search':job_search,'freelance_intent':freelance_intent,'learning_intent':learning_intent})
 
 @never_cache
 @require_GET
@@ -171,6 +173,8 @@ def listing_edit(request,pk):
     if job_search: job_search_fields(form)
     freelance_intent=initial['intent'] if initial['kind']=='freelance' else ''
     if freelance_intent: freelance_fields(form,freelance_intent)
+    learning_intent=initial['intent'] if initial['kind']=='learning' else ''
+    if learning_intent: learning_fields(form,learning_intent)
     status=200
     if request.method=='POST' and form.is_valid():
         try: update_listing(actor,pk,form.cleaned_data)
@@ -180,4 +184,4 @@ def listing_edit(request,pk):
         else: return redirect('listing_detail',pk=pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True},status=status)
-    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Редактировать заказ','offer_service':'Редактировать услугу'}.get(freelance_intent,'Редактировать поиск работы' if job_search else 'Редактировать объявление'),'market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search,'freelance_intent':freelance_intent},status=status)
+    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Редактировать заказ','offer_service':'Редактировать услугу','seek_learning':'Редактировать запрос на обучение','teach':'Редактировать предложение обучения'}.get(freelance_intent or learning_intent,'Редактировать поиск работы' if job_search else 'Редактировать объявление'),'market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search,'freelance_intent':freelance_intent,'learning_intent':learning_intent},status=status)
