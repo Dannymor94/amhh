@@ -19,7 +19,7 @@ MEASURE = """() => {
  const label=e=>(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.name||e.tagName).trim().replace(/\\s+/g,' ');
  const nav=[...document.querySelectorAll('nav.nav a,nav.bottom a')].filter(visible).map(label);
  const body=controls.filter(e=>!e.closest('header'));
- const first=[...main.querySelectorAll('h2')].find(e=>e.textContent.trim()==='Объявления');
+ const first=main.querySelector('#market-results')||[...main.querySelectorAll('h2')].find(e=>e.textContent.trim()==='Объявления');
  const result=first&&first.nextElementSibling;
  const options=id=>[...(document.getElementById(id)?.options||[])].map(e=>e.value);
  return {nav,controls:body.length,first_view:body.filter(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}).length,
@@ -575,3 +575,59 @@ class UXAudit(LiveServerTestCase):
             finally: browser.close()
         self.assertEqual(Listing.objects.get(title='Синтетический поиск работы').intent,'seek_job')
         print('JOBSEEKER_FLOW_PASS',flush=True)
+
+    def test_work_market_compact(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_specialist')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    expect(page.locator('.identity')).to_have_text('demo_specialist')
+                    for width in (320,360,390,1440):
+                        page.set_viewport_size({'width':width,'height':844})
+                        for side in ('all','offer','demand'):
+                            page.goto(self.live_server_url+'/?kind=work&side='+side)
+                            data=page.evaluate(MEASURE)
+                            self.assertFalse(data['overflow'],(width,side,data))
+                            self.assertIsNotNone(data['result_y'])
+                            if width==390: self.assertLessEqual(data['result_y'],650,(width,side,data))
+                            menu=page.locator('.market-directions')
+                            expect(menu).not_to_have_attribute('open','')
+                            for label in ('Ищу работу','Создать вакансию','Мои отклики','Мои вакансии'):
+                                target=page.get_by_role('link',name=label,exact=True)
+                                expect(target).to_be_visible()
+                                self.assertGreaterEqual(target.bounding_box()['height'],44)
+                            tabs=page.locator('.work-side-tabs')
+                            expect(tabs.locator('[aria-current=page]')).to_have_count(1)
+                            for target in tabs.locator('a').all(): self.assertGreaterEqual(target.bounding_box()['height'],44)
+                            summary=menu.locator('summary')
+                            self.assertGreaterEqual(summary.bounding_box()['height'],44)
+                            summary.press('Enter')
+                            expect(menu.get_by_role('link',name='Фриланс',exact=True)).to_be_visible()
+                            self.assertEqual(menu.locator('a:visible').count(),5)
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                            summary.press('Enter')
+                            expect(menu.get_by_role('link',name='Фриланс',exact=True)).to_be_hidden()
+                            if width==390:
+                                page.screenshot(path=str(output/f'compact-work-{side}-390.png'),full_page=True,animations='disabled')
+                            print(f'UX_COMPACT_MEASURE width={width} side={side} result_y={data["result_y"]}',flush=True)
+                    page.set_viewport_size({'width':390,'height':844})
+                    page.goto(self.live_server_url+'/?kind=work&side=offer&q=Python&format=remote')
+                    page.locator('.work-side-tabs').get_by_role('link',name='Ищут работу').click()
+                    expect(page.locator('#q')).to_have_value('Python')
+                    expect(page.locator('#market-format')).to_have_value('remote')
+                    page.locator('.market-directions summary').click()
+                    page.locator('.market-directions').get_by_role('link',name='Фриланс',exact=True).click()
+                    expect(page).to_have_url(self.live_server_url+'/?kind=freelance')
+                finally: ctx.close()
+            finally: browser.close()
+        print('UX_COMPACT_WORK_PASS checks=12',flush=True)
