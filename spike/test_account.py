@@ -224,3 +224,36 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(completed.status,'active')
         self.assertEqual(Agreement.objects.count(),2)
         self.assertEqual(self.client.post(reverse('listing_transition',args=[draft.pk]),{'revision':draft.revision,'action':'archive','return_to':'vacancies'}).status_code,404)
+
+    def test_jobseeker_publication_and_reply_tracking(self):
+        from .account import publish
+        from .services import apply, accept
+        from .lifecycle import transition
+        self.client.force_login(self.worker.user)
+        url='/listings/new/?intent=seek_job'
+        self.assertContains(self.client.get(url),'Желаемая должность')
+        data={'kind':'work','intent':'seek_job','title':'Synthetic job search','description':'Experience','capacity':1,'publish_nonce':uuid4()}
+        self.assertEqual(self.client.post(url,data|{'intent':'hire'}).status_code,200)
+        self.assertEqual(Listing.objects.count(),0)
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        own=Listing.objects.get()
+        self.assertEqual((own.owner_id,own.intent),(self.worker.pk,'seek_job'))
+        self.assertFalse(Profile.objects.filter(member=self.worker).exists())
+        a=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Accepted vacancy','description':'Terms','capacity':1})
+        b=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Archived vacancy','description':'Terms','capacity':1})
+        agreement=accept(apply(a.pk,self.worker.pk).pk,self.owner.pk)
+        pending=apply(b.pk,self.worker.pk)
+        transition(self.owner.pk,b.pk,b.revision,'archive')
+        page=self.client.get('/me/?domain=work&outgoing=1')
+        rows={r['listing_id']:r for r in page.context['outgoing']}
+        self.assertEqual(rows[a.pk]['agreement__id'],agreement.pk)
+        self.assertFalse(rows[b.pk]['listing_visible'])
+        self.assertContains(page,'Публикация недоступна')
+        self.assertContains(page,'Открыть договорённость')
+        self.assertNotContains(page,f'href="/listings/{b.pk}/"')
+        response=self.client.post(f'/applications/{pending.pk}/decision/',{'action':'withdraw','return_to':'outgoing','domain':'work','outgoing_page':'1'})
+        self.assertEqual(response.url,'/me/?domain=work&outgoing=1#outgoing')
+        pending.refresh_from_db()
+        self.assertEqual(pending.status,'withdrawn')
+        self.client.force_login(self.other.user)
+        self.assertEqual(self.client.post(f'/applications/{pending.pk}/decision/',{'action':'withdraw','return_to':'outgoing'}).status_code,404)

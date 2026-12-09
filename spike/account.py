@@ -98,6 +98,27 @@ class VacancyForm(ListingForm):
             raise forms.ValidationError('Эта форма предназначена только для вакансий.')
         return data
 
+def job_search_fields(form):
+    labels={'title':'Желаемая должность','description':'О себе и желаемой работе','capacity':'Количество возможных договорённостей','skills':'Мои навыки через запятую',
+        'pay_mode':'Ожидания по оплате','pay_unit':'Период оплаты','pay_min':'Желаемая зарплата от, ₽','pay_max':'Желаемая зарплата до, ₽',
+        'price_text':'Дополнительные условия оплаты','duration_text':'График и сроки'}
+    for key,label in labels.items(): form.fields[key].label=label
+    form.fields['format'].choices=[(key,label) for key,label in form.fields['format'].choices if key in FORMATS['work']]
+    form.fields['description'].widget.attrs['placeholder']='Опыт, задачи, которые готовы выполнять, пожелания к работе'
+    return form
+
+class JobSearchForm(ListingForm):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        job_search_fields(self)
+        self.fields['kind'].widget=forms.HiddenInput()
+        self.fields['intent'].widget=forms.HiddenInput()
+    def clean(self):
+        data=super().clean()
+        if data.get('kind')!='work' or data.get('intent')!='seek_job':
+            raise forms.ValidationError('Эта форма предназначена для поиска работы.')
+        return data
+
 @transaction.atomic
 def profile_initial(actor):
     lock_members(actor)
@@ -198,8 +219,9 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
     kinds=['work','freelance'] if domain=='work' else ['learning'] if domain=='learning' else list(DOMAINS)
     lock_members(actor)
     now=timezone.now()
-    from .search import available_listings
+    from .search import available_listings, listings as visible_listings
     available=available_listings(now).filter(pk=OuterRef('listing_id'))
+    visible=visible_listings(now).filter(pk=OuterRef('listing_id'))
     pages=pages or {}
     selected_vacancy=None
     if vacancy_id is not None:
@@ -249,8 +271,10 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
         ).values('id','member_id','headline')}
         for item in incoming+incoming_history:
             item['candidate_profile']=profiles.get(item['member_id'])
-    outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),default=Value(2),output_field=IntegerField())).order_by('action_first','-pk')
-                  .values('id','listing_id','listing__title','listing__kind','accepted','status','body','listing_content_revision','listing__content_revision'))
+    outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(
+        listing_visible=Exists(visible),listing_available=Exists(available),
+        action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),When(status='accepted',agreement__status__in=['active','amending','disputed'],then=Value(2)),default=Value(3),output_field=IntegerField())).order_by('action_first','-pk')
+                  .values('id','listing_id','listing__title','listing__kind','listing__intent','accepted','status','body','listing_content_revision','listing__content_revision','listing_visible','listing_available','agreement__id','agreement__status'))
     agreements=Agreement.objects.filter(Q(application__member_id=actor)|Q(application__listing__owner_id=actor),
         application__listing__kind__in=kinds).order_by('-pk').values('id','status','revision','application__listing__title','application__listing__kind')
     if selected_vacancy: agreements=agreements.filter(application__listing_id=selected_vacancy['id'])

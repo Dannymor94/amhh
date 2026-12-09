@@ -4,7 +4,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 from .views import actor_id, denied
-from .account import ProfileForm, ListingForm, VacancyForm, vacancy_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
+from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, vacancy_fields, job_search_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
 
@@ -46,7 +46,9 @@ def listing_new(request):
         initial.pop('revision',None)
 
     vacancy=intent=='hire' or (request.method=='GET' and bool(request.GET.get('copy')) and initial.get('intent')=='hire')
-    form=(VacancyForm if vacancy else ListingForm)(request.POST if request.method=='POST' else None,initial=initial)
+    job_search=intent=='seek_job' or (request.method=='GET' and bool(request.GET.get('copy')) and initial.get('intent')=='seek_job')
+    if job_search: vacancy=False
+    form=(VacancyForm if vacancy else JobSearchForm if job_search else ListingForm)(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST':
         action=request.POST.get('action','publish')
         if action not in ({'publish','draft','preview','edit'} if vacancy else {'publish','draft'}): return denied()
@@ -65,7 +67,7 @@ def listing_new(request):
                 else: return redirect('listing_detail',pk=listing.pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Создать вакансию','market_kind':'work'})
-    return render(request,'spike/editor.html',{'form':form,'heading':'Новое объявление','market_kind':form['kind'].value(),'listing_editor':True})
+    return render(request,'spike/editor.html',{'form':form,'heading':'Ищу работу — объявление' if job_search else 'Новое объявление','market_kind':form['kind'].value(),'listing_editor':True,'job_search':job_search})
 
 @never_cache
 @require_GET
@@ -129,6 +131,12 @@ def application_decision(request,pk):
     except (Rejected,Application.DoesNotExist): return denied()
     if action=='reject' and request.POST.get('return_to')=='vacancy':
         return vacancy_reply_redirect(actor,app.listing_id)
+    if action=='withdraw' and request.POST.get('return_to')=='outgoing':
+        domain=request.POST.get('domain','all')
+        if domain not in {'all','work','learning'}: domain='all'
+        page=request.POST.get('outgoing_page','1')
+        if not page.isascii() or not page.isdecimal() or len(page)>9 or int(page)<1: page='1'
+        return redirect(reverse('workspace')+f'?domain={domain}&outgoing={int(page)}#outgoing')
     return redirect('workspace')
 
 def vacancy_reply_redirect(actor,listing_id):
@@ -151,6 +159,8 @@ def listing_edit(request,pk):
     form=ListingEditForm(request.POST if request.method=='POST' else None,initial=initial)
     vacancy=initial['intent']=='hire'
     if vacancy: vacancy_fields(form)
+    job_search=initial['intent']=='seek_job'
+    if job_search: job_search_fields(form)
     status=200
     if request.method=='POST' and form.is_valid():
         try: update_listing(actor,pk,form.cleaned_data)
@@ -160,4 +170,4 @@ def listing_edit(request,pk):
         else: return redirect('listing_detail',pk=pk)
     if vacancy:
         return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True},status=status)
-    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать объявление','market_kind':initial['kind'],'listing_editor':True,'editing_listing':True},status=status)
+    return render(request,'spike/editor.html',{'form':form,'heading':'Редактировать поиск работы' if job_search else 'Редактировать объявление','market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search},status=status)
