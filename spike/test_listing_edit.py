@@ -32,7 +32,10 @@ class ListingEditTests(TransactionTestCase):
     def test_owner_edit_and_archived_detail(self):
         self.client.force_login(self.owner.user)
         url=f'/listings/{self.listing.pk}/edit/'
-        self.assertContains(self.client.get(url),'Редактировать объявление')
+        response=self.client.get(url)
+        self.assertEqual(self.listing.intent,'seek_service')
+        self.assertContains(response,'<h1>Редактировать заказ</h1>',html=True)
+        self.assertContains(response,'Название заказа')
         self.assertEqual(self.client.post(url,self.data|{'skills':'python'}).status_code,302)
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.title,'New')
