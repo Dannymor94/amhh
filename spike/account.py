@@ -221,14 +221,16 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None):
         item['free']=max(0,item['capacity']-item['reserved'])
     vacancy_rows=Listing.objects.filter(owner_id=actor,kind='work',intent='hire') if domain!='learning' else Listing.objects.none()
     vacancies=lane('vacancies',vacancy_rows.annotate(
+        reserved=Count('application',filter=Q(application__accepted=True),distinct=True),
         replies_count=Count('application',filter=Q(application__member__active=True),distinct=True),
         pending_count=Count('application',filter=Q(application__member__active=True,application__status='pending'),distinct=True),
         ongoing_count=Count('application',filter=Q(application__member__active=True,application__agreement__status__in=['active','amending','disputed']),distinct=True)
-    ).order_by('-pk').values('id','title','status','moderation_hidden','expires_at','pay_mode','pay_unit','pay_min','pay_max','price_text','replies_count','pending_count','ongoing_count'))
+    ).order_by('-pk').values('id','title','status','moderation_hidden','expires_at','pay_mode','pay_unit','pay_min','pay_max','price_text','revision','capacity','reserved','replies_count','pending_count','ongoing_count'))
     from .market_metadata import label as compensation_label
     for vacancy in vacancies:
         vacancy['pay_label']=compensation_label(vacancy)
         vacancy['expired']=vacancy['expires_at']<=now
+        vacancy['free']=max(0,vacancy['capacity']-vacancy['reserved'])
     reverse=Agreement.objects.filter(status__in=['active','amending','disputed'],
         application__member_id=actor,application__listing__owner_id=OuterRef('member_id'),
         application__listing__kind=OuterRef('listing__kind')).exclude(application__listing__intent=OuterRef('listing__intent'))

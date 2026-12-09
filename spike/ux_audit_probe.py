@@ -461,3 +461,63 @@ class UXAudit(LiveServerTestCase):
         vacancy=Listing.objects.get(title='Синтетическая вакансия UX')
         self.assertEqual((vacancy.intent,vacancy.pay_min,vacancy.pay_max),('hire',80000,120000))
         print('VACANCY_EMPLOYER_E2E_PASS',flush=True)
+
+    def test_vacancy_lifecycle_browser(self):
+        from playwright.sync_api import expect
+        from .account import publish
+        from .models import Member
+        creds=seed()
+        employer=Member.objects.get(user__username='demo_employer')
+        draft=publish(employer.pk,{'kind':'work','intent':'hire','title':'Черновик вакансии UX','description':'Синтетическое описание','capacity':1},draft=True)
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                owner=browser.new_context(viewport={'width':390,'height':844})
+                worker=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=owner.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_employer')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    page.goto(self.live_server_url+'/me/?domain=work#vacancies')
+                    card=page.locator(f'#vacancy-{draft.pk}')
+                    expect(card.get_by_text('Черновик',exact=True)).to_be_visible()
+                    viewer=worker.new_page()
+                    viewer.goto(self.live_server_url+'/login/')
+                    viewer.locator('#id_username').fill('demo_specialist')
+                    viewer.locator('#id_password').fill(creds['password'])
+                    viewer.get_by_role('button',name='Войти',exact=True).click()
+                    expect(viewer.locator('.identity')).to_have_text('demo_specialist')
+                    detail=self.live_server_url+f'/listings/{draft.pk}/'
+                    self.assertEqual(viewer.request.get(detail).status,404)
+                    card.get_by_role('button',name='Опубликовать черновик',exact=True).click()
+                    expected=self.live_server_url+f'/me/?domain=work&vacancies=1#vacancy-{draft.pk}'
+                    expect(page).to_have_url(expected)
+                    expect(card.get_by_text('Активна',exact=True)).to_be_visible()
+                    self.assertEqual(viewer.request.get(detail).status,200)
+                    card.get_by_text('Управление вакансией',exact=True).click()
+                    card.get_by_role('button',name='Продлить вакансию').click()
+                    expect(page).to_have_url(expected)
+                    expect(card.get_by_text('Управление вакансией',exact=True)).to_be_visible()
+                    card.get_by_text('Управление вакансией',exact=True).click()
+                    card.get_by_text('Архивировать вакансию',exact=True).click()
+                    expect(card.get_by_text('Вакансия исчезнет с рынка.',exact=False)).to_be_visible()
+                    page.screenshot(path=str(output/'vacancy-lifecycle-mobile.png'),full_page=True)
+                    card.get_by_role('button',name='В архив',exact=True).click()
+                    expect(card.get_by_text('В архиве',exact=True)).to_be_visible()
+                    self.assertEqual(viewer.request.get(detail).status,404)
+                    card.get_by_role('button',name='Возобновить вакансию').click()
+                    expect(card.get_by_text('Активна',exact=True)).to_be_visible()
+                    self.assertEqual(viewer.request.get(detail).status,200)
+                    for width in (320,390,1440):
+                        page.set_viewport_size({'width':width,'height':844})
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                finally: owner.close();worker.close()
+            finally: browser.close()
+        draft.refresh_from_db()
+        self.assertEqual(draft.status,'active')
+        self.assertEqual(draft.revision,4)
+        print('VACANCY_LIFECYCLE_BROWSER_PASS',flush=True)

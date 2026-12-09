@@ -32,7 +32,7 @@ jobs:
       - name: Focused UX fix regression
         run: python -m django test spike.ux_audit_probe.UXAudit.test_final_fix_theme_edit_and_history --settings=spike.settings -v 2
       - name: Vacancy employer flow
-        run: python -m django test spike.ux_audit_probe.UXAudit.test_vacancy_employer_end_to_end spike.test_account.AccountTests.test_vacancy_preview_roundtrip_and_scoped_replies --settings=spike.settings -v 2
+        run: python -m django test spike.ux_audit_probe.UXAudit.test_vacancy_employer_end_to_end spike.test_account.AccountTests.test_vacancy_preview_roundtrip_and_scoped_replies spike.test_account.AccountTests.test_vacancy_lifecycle_context_and_guards spike.ux_audit_probe.UXAudit.test_vacancy_lifecycle_browser --settings=spike.settings -v 2
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
       - name: Server and existing browser regressions

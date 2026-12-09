@@ -170,3 +170,57 @@ class AccountTests(TransactionTestCase):
         self.client.force_login(self.worker.user)
         self.assertEqual(self.client.get(url).status_code,404)
         self.assertEqual(self.client.post(f'/applications/{hidden.pk}/decision/',{'action':'reject','return_to':'vacancy'}).status_code,404)
+
+    def test_vacancy_lifecycle_context_and_guards(self):
+        from .account import publish
+        from .services import apply, accept
+        from django.utils import timezone
+        from datetime import timedelta
+        from django.urls import reverse
+        draft=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Draft vacancy','description':'Terms','capacity':2},draft=True)
+        other=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Full vacancy','description':'Terms','capacity':1})
+        completed=accept(apply(other.pk,self.worker.pk).pk,self.owner.pk)
+        hidden=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Hidden vacancy','description':'Terms','capacity':1},draft=True)
+        Listing.objects.filter(pk=hidden.pk).update(moderation_hidden=True)
+        c=Client(enforce_csrf_checks=True)
+        c.force_login(self.owner.user)
+        page=c.get('/me/?domain=work')
+        rows={v['id']:v for v in page.context['vacancies']}
+        self.assertEqual(rows[other.pk]['free'],0)
+        self.assertEqual(rows[draft.pk]['free'],2)
+        token=c.cookies['csrftoken'].value
+        def action(listing,verb,revision=None,**extra):
+            return c.post(reverse('listing_transition',args=[listing.pk]),{'revision':listing.revision if revision is None else revision,'action':verb,'return_to':'vacancies','vacancy_page':'1'}|extra,HTTP_X_CSRFTOKEN=token)
+        dest=f'/me/?domain=work&vacancies=1#vacancy-{draft.pk}'
+        url=reverse('listing_detail',args=[draft.pk])
+        self.client.force_login(self.worker.user)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(c.post(reverse('listing_transition',args=[draft.pk]),{'revision':draft.revision,'action':'publish'}).status_code,403)
+        self.assertEqual(action(hidden,'publish').status_code,404)
+        self.assertEqual(action(other,'renew').status_code,404)
+        old=draft.revision
+        self.assertEqual(action(draft,'publish').url,dest)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status,'active')
+        self.assertEqual(self.client.get(url).status_code,200)
+        self.assertEqual(action(draft,'archive',revision=old).status_code,404)
+        application=apply(draft.pk,self.worker.pk)
+        agreement=accept(application.pk,self.owner.pk)
+        self.assertEqual(action(draft,'archive').url,dest)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status,'archived')
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(action(draft,'renew',vacancy_page='https://invalid.example').url,dest)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status,'active')
+        self.assertEqual(self.client.get(url).status_code,200)
+        Listing.objects.filter(pk=draft.pk).update(expires_at=timezone.now()-timedelta(days=1))
+        self.assertEqual(action(draft,'renew').url,dest)
+        draft.refresh_from_db()
+        self.assertGreater(draft.expires_at,timezone.now())
+        agreement.refresh_from_db()
+        completed.refresh_from_db()
+        self.assertEqual(agreement.status,'active')
+        self.assertEqual(completed.status,'active')
+        self.assertEqual(Agreement.objects.count(),2)
+        self.assertEqual(self.client.post(reverse('listing_transition',args=[draft.pk]),{'revision':draft.revision,'action':'archive','return_to':'vacancies'}).status_code,404)

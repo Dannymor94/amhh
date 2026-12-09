@@ -108,8 +108,13 @@ def listing_transition(request,pk):
     try:
         revision=int(request.POST.get('revision',''))
         if revision<0: raise ValueError()
-        transition(actor,pk,revision,request.POST.get('action'))
+        listing=transition(actor,pk,revision,request.POST.get('action'))
     except (ValueError,Rejected): return denied()
+    if request.POST.get('return_to')=='vacancies' and listing.intent=='hire':
+        # Only a validated local page number, never a caller-supplied redirect URL.
+        page=request.POST.get('vacancy_page','1')
+        if not page.isascii() or not page.isdecimal() or len(page)>9 or int(page)<1: page='1'
+        return redirect(reverse('workspace')+f'?domain=work&vacancies={int(page)}#vacancy-{listing.pk}')
     return redirect('workspace')
 
 @never_cache
