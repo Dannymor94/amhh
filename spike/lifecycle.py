@@ -16,6 +16,8 @@ def transition(actor,pk,expected_revision,action):
     if action=='archive' and row.status in {'active','draft'}:
         row.status='archived'
     elif ((action=='renew' and row.status in {'active','archived'}) or (action=='publish' and row.status=='draft')) and not row.moderation_hidden:
+        from .account import require_city
+        require_city(row.format,row.region)
         if Application.objects.filter(listing=row,accepted=True).count()>=row.capacity:
             raise Rejected('capacity exhausted')
         require_publication_room(actor,now,exclude_listing=row.pk)

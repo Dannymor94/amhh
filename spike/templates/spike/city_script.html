@@ -1,0 +1,3 @@
+<script>
+(function(){var format=document.getElementById('id_format')||document.getElementById('id_work_format'),city=document.getElementById('id_region');if(!format||!city)return;var draft={% if allow_missing_city %}true{% else %}false{% endif %};function sync(){var required=['onsite','hybrid'].includes(format.value);city.required=required&&!draft;var section=city.closest('details');if(required&&section)section.open=true;}format.addEventListener('change',sync);document.getElementById('id_kind')?.addEventListener('change',sync);sync();})();
+</script>

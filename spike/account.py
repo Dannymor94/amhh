@@ -53,11 +53,12 @@ class ProfileForm(forms.Form):
         return data
 
 class ListingForm(forms.Form):
+    allow_missing_city=False
     publish_nonce=forms.UUIDField(widget=forms.HiddenInput,initial=uuid4)
     kind=forms.ChoiceField(choices=list(LABELS.items()),label='Направление')
     intent=forms.ChoiceField(choices=[('', 'По умолчанию для направления'),*INTENT_LABELS.items()],required=False,label='Тип объявления')
     format=forms.ChoiceField(choices=[('unspecified','Не указан'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид'),('course','Курс'),('mentoring','Наставничество')],required=False,label='Формат')
-    region=forms.CharField(max_length=120,required=False,label='Город или регион (необязательно, без адреса)')
+    region=forms.CharField(max_length=120,required=False,label='Город (для очной работы и гибрида обязателен)')
     pay_mode=forms.ChoiceField(choices=list(MODES.items()),required=False,label='Условия оплаты')
     pay_unit=forms.ChoiceField(choices=list(UNITS.items()),required=False,label='Единица оплаты')
     pay_min=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма от, ₽')
@@ -80,6 +81,8 @@ class ListingForm(forms.Form):
             except ValueError: self.add_error('intent','Тип не соответствует направлению.')
             if (data.get('format') or 'unspecified') not in FORMATS[kind]:
                 self.add_error('format','Формат не соответствует направлению.')
+        if not self.allow_missing_city and data.get('format') in {'onsite','hybrid'} and not data.get('region','').strip():
+            self.add_error('region','Укажите город для очного или гибридного формата.')
         try: metadata(data)
         except ValueError: self.add_error('pay_mode','Для суммы укажите единицу и корректный диапазон; для других условий оставьте суммы пустыми.')
         return data
@@ -255,6 +258,9 @@ def publication_payload(data):
     except ValueError as exc: raise Rejected('invalid compensation or region') from exc
     return payload,skills
 
+def require_city(fmt,region):
+    if fmt in {'onsite','hybrid'} and not region.strip(): raise Rejected('city required')
+
 @transaction.atomic
 def publish(actor,data,draft=False):
     lock_members(actor)
@@ -274,6 +280,7 @@ def publish(actor,data,draft=False):
         if existing:
             if existing.publish_digest!=digest: raise Rejected('publication nonce conflict')
             return existing
+    if not draft: require_city(payload['format'],payload['region'])
     # Guard accidental or abusive mass publication; existing records are not deleted.
     now=timezone.now()
     if draft:
@@ -386,7 +393,7 @@ def listing_initial(actor,pk):
     lock_members(actor)
     item=Listing.objects.filter(pk=pk,owner_id=actor).first()
     if not item: raise Rejected('not found')
-    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text','company_name',*KEYS)}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
+    return {k:getattr(item,k) for k in ('moderation_hidden','status','revision','kind','intent','format','title','description','capacity','price_text','duration_text','company_name',*KEYS)}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def update_listing(actor,pk,data):
@@ -401,6 +408,7 @@ def update_listing(actor,pk,data):
     if Initiative.objects.filter(listing=item).exists():
         raise Rejected('initiative task immutable')
     payload,skills=publication_payload(data|{'kind':item.kind,'intent':item.intent})
+    if item.status!='draft': require_city(payload['format'],payload['region'])
     previous=list(item.skills.order_by('name').values_list('name',flat=True))
     if all(getattr(item,k)==v for k,v in payload.items()) and previous==skills:
         return item

@@ -97,6 +97,7 @@ def listing_new(request):
     form=(VacancyForm if vacancy else JobSearchForm if job_search else FreelanceForm if freelance_intent else LearningListingForm if learning_intent else ListingForm)(request.POST if request.method=='POST' else None,**kwargs)
     if request.method=='POST':
         action=request.POST.get('action','publish')
+        form.allow_missing_city=action=='draft'
         if action not in ({'publish','draft','preview','edit'} if vacancy else {'publish','draft'}): return denied()
         if action!='edit' and form.is_valid():
             if action=='preview':
@@ -213,6 +214,7 @@ def listing_edit(request,pk):
     try: initial=listing_initial(actor,pk)
     except Rejected: return denied()
     form=ListingEditForm(request.POST if request.method=='POST' else None,initial=initial)
+    form.allow_missing_city=initial['status']=='draft'
     vacancy=initial['intent']=='hire'
     if vacancy: vacancy_fields(form)
     job_search=initial['intent']=='seek_job'
@@ -229,5 +231,5 @@ def listing_edit(request,pk):
             status=409
         else: return redirect('listing_detail',pk=pk)
     if vacancy:
-        return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True},status=status)
-    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Редактировать заказ','offer_service':'Редактировать услугу','seek_learning':'Редактировать запрос на обучение','teach':'Редактировать предложение обучения'}.get(freelance_intent or learning_intent,'Редактировать поиск работы' if job_search else 'Редактировать объявление'),'market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search,'freelance_intent':freelance_intent,'learning_intent':learning_intent},status=status)
+        return render(request,'spike/vacancy_editor.html',{'form':form,'heading':'Редактировать вакансию','market_kind':'work','editing_listing':True,'allow_missing_city':initial['status']=='draft'},status=status)
+    return render(request,'spike/editor.html',{'form':form,'heading':{'seek_service':'Редактировать заказ','offer_service':'Редактировать услугу','seek_learning':'Редактировать запрос на обучение','teach':'Редактировать предложение обучения'}.get(freelance_intent or learning_intent,'Редактировать поиск работы' if job_search else 'Редактировать объявление'),'market_kind':initial['kind'],'listing_editor':True,'editing_listing':True,'job_search':job_search,'freelance_intent':freelance_intent,'learning_intent':learning_intent,'allow_missing_city':initial['status']=='draft'},status=status)
