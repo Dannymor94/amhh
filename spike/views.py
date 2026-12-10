@@ -61,10 +61,10 @@ def opportunities(request):
         return denied()
     q = request.GET.get('q','').strip()
     kind = request.GET.get('kind','all')
-    side = request.GET.get('side','all')
+    side = request.GET.get('side',{'work':'offer','freelance':'demand','learning':'offer'}.get(kind,'all'))
     fmt = request.GET.get('format','all')
     try:
-        from .search import search_filters
+        from .search import search_filters,DIRECTORIES
         q,kind,side,fmt=search_filters(q,kind,side,fmt)
         from .market_metadata import metadata,MODES,UNITS
         extra=metadata(request.GET,search=True)
@@ -73,7 +73,7 @@ def opportunities(request):
         return denied()
     except ValueError:
         return render(request,'spike/search_error.html',status=400)
-    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,'extra':extra,'pay_modes':MODES,'pay_units':UNITS,**results})
+    return render(request,'spike/opportunities.html',{'q':q,'kind':kind,'side':side,'fmt':fmt,'extra':extra,'pay_modes':MODES,'pay_units':UNITS,'directory':kind in DIRECTORIES,**results})
 
 @never_cache
 @require_GET

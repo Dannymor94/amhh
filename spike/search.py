@@ -14,6 +14,7 @@ SYNONYM_GROUPS = (
     ('программист','разработчик'),
     ('видеомонтаж','монтаж видео'),
 )
+DIRECTORIES={'people','open','candidates','providers','teachers'}
 MAX_QUERY = 120
 LIMIT = 30
 FORMAT_LABELS={'unspecified':'','remote':'Удалённо','onsite':'Очно','hybrid':'Гибрид','course':'Курс','mentoring':'Наставничество'}
@@ -45,10 +46,10 @@ def available_listings(now=None):
     return listings(now).annotate(reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).filter(reserved__lt=F('capacity'))
 
 def search_filters(q,kind,side,fmt):
-    if not isinstance(q,str) or len(q)>MAX_QUERY or kind not in {'all','people','open',*DOMAINS}: raise ValueError('invalid search')
+    if not isinstance(q,str) or len(q)>MAX_QUERY or kind not in {'all',*DIRECTORIES,*DOMAINS}: raise ValueError('invalid search')
     if side not in {'all','demand','offer'}: raise ValueError('invalid side')
     if fmt not in {'all',*FORMAT_LABELS}: raise ValueError('invalid format')
-    if kind in {'people','open'}: side,fmt='all','all'
+    if kind in DIRECTORIES: side,fmt='all','all'
     elif kind=='learning' and fmt not in {'all','course','mentoring','unspecified'}: fmt='all'
     elif kind in {'work','freelance'} and fmt in {'course','mentoring'}: fmt='all'
     return q.strip(),kind,side,fmt
@@ -64,6 +65,9 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
     if kind in DOMAINS:
         qs = qs.filter(kind=kind)
     profiles = Profile.objects.filter(member__active=True,discoverable=True,moderation_hidden=False)
+    if kind in {'providers','teachers'}:
+        intent='offer_service' if kind=='providers' else 'teach'
+        profiles=profiles.filter(member_id__in=available_listings().filter(intent=intent).values('owner_id'))
     if extra['region']: profiles=profiles.filter(region__iexact=extra['region'])
     now=timezone.now()
     if kind=='open': profiles=profiles.filter(open_until__gt=now)
@@ -79,13 +83,15 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary','experience','education','portfolio','display_name','resume_experience','resume_education','resume_projects',config='russian')).filter(Q(document=query)|skill_filter).distinct()
-    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','employer_linked','owner_id',*KEYS),LIMIT,listing_page)
+    rows,listing_pager=([],None) if kind in DIRECTORIES else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','employer_linked','owner_id',*KEYS),LIMIT,listing_page)
     people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region','display_name','work_format'),LIMIT,profile_page)
     decorate(rows)
     decorate_market_identity(rows,actor)
     from .avatars import public_ids
     photo_ids=public_ids(actor,[p['id'] for p in people],'person')
-    for p in people: p['avatar_id']=p['id'] if p['id'] in photo_ids else None
+    for p in people:
+        p['avatar_id']=p['id'] if p['id'] in photo_ids else None
+        p['format_label']=FORMAT_LABELS.get(p['work_format'],'')
     saved=set(FavoriteListing.objects.filter(member_id=actor,listing_id__in=[r['id'] for r in rows]).values_list('listing_id',flat=True))
     for row in rows:
         row['favorite']=row['id'] in saved
