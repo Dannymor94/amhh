@@ -95,11 +95,11 @@ class UXAudit(LiveServerTestCase):
                         page.goto(self.live_server_url+'/?kind=learning')
                         page.locator('.advanced-filters summary').first.click()
                         self.assertEqual(page.locator('#market-format option').evaluate_all('(es)=>es.map(e=>e.value)'),['all','course','mentoring','unspecified'])
-                        for name,navlabel,selector in [('create_job','Работа','a[href$="intent=seek_job"]'),('create_learning','Обучение','a[href$="intent=seek_learning"]'),('profile','Ещё','a[href="/me/profile/"]'),('groups','Обучение','a[href="/learning/groups/"]')]:
+                        for name,navlabel,selector in [('create_resume','Работа','a[href="/me/resume/"]'),('create_learning','Обучение','a[href$="intent=seek_learning"]'),('profile','Ещё','a[href="/me/profile/"]'),('groups','Обучение','a[href="/learning/groups/"]')]:
                             page.goto(self.live_server_url+'/for-you/')
                             page.locator('nav.nav').get_by_role('link',name=navlabel,exact=True).click()
                             page.locator('main').locator(selector).first.click()
-                            expected={'create_job':'/listings/new/?intent=seek_job','create_learning':'/listings/new/?intent=seek_learning','profile':'/me/profile/','groups':'/learning/groups/'}[name]
+                            expected={'create_resume':'/me/resume/','create_learning':'/listings/new/?intent=seek_learning','profile':'/me/profile/','groups':'/learning/groups/'}[name]
                             self.assertEqual(page.url.split(self.live_server_url)[-1],expected)
                             clicks.append({'user':user,'task':name,'clicks':2,'end':expected})
                         page.goto(self.live_server_url+'/for-you/')
@@ -1157,5 +1157,42 @@ class UXAudit(LiveServerTestCase):
                     expect(page.get_by_alt_text('Текущее изображение')).to_have_count(0)
                     self.assertEqual(page.request.get(self.live_server_url+'/me/avatar/person/image/').status,404)
                     print('UX_RELEASE_AVATAR_PASS upload=1 reject=1 delete=1',flush=True)
+                finally: ctx.close()
+            finally: browser.close()
+
+    def test_release_market_directories(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_specialist')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    for market,heading,tab,directory in [('Работа','Вакансии','Кандидаты','candidates'),('Фриланс','Заказы','Исполнители','providers'),('Обучение','Предложения обучения','Преподаватели','teachers')]:
+                        page.goto(self.live_server_url+'/for-you/')
+                        page.locator('nav.bottom').get_by_role('link',name=market,exact=True).click()
+                        expect(page.get_by_role('heading',name=heading,exact=True)).to_be_visible()
+                        page.locator('.work-side-tabs').get_by_role('link',name=tab,exact=True).click()
+                        expect(page).to_have_url(self.live_server_url+'/?kind='+directory)
+                        expect(page.get_by_role('heading',name=tab,exact=True)).to_be_visible()
+                        expect(page.locator('nav.bottom').get_by_role('link',name=market,exact=True)).to_have_attribute('aria-current','page')
+                        expect(page.locator('.work-side-tabs [aria-current=page]')).to_have_count(1)
+                        for width in (320,390,1440):
+                            page.set_viewport_size({'width':width,'height':844})
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'],(directory,width))
+                        page.set_viewport_size({'width':390,'height':844})
+                        page.screenshot(path=str(output/f'release-directory-{directory}.png'),full_page=True)
+                        page.get_by_label('Поиск',exact=True).fill('Python')
+                        page.get_by_role('button',name='Найти',exact=True).click()
+                        expect(page.get_by_role('heading',name=tab,exact=True)).to_be_visible()
+                        expect(page.locator('input[name=kind]')).to_have_value(directory)
+                    print('UX_RELEASE_DIRECTORIES_PASS markets=3 layouts=9',flush=True)
                 finally: ctx.close()
             finally: browser.close()

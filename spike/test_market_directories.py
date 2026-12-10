@@ -28,3 +28,8 @@ class MarketDirectoryTests(TransactionTestCase):
         self.assertContains(self.client.get('/?kind=providers'),'Исполнители')
         self.assertContains(self.client.get('/?kind=teachers'),'Преподаватели')
         self.assertContains(self.client.get('/?kind=candidates'),'Кандидаты')
+        for kind in ('candidates','providers','teachers'):
+            response=self.client.get('/?kind='+kind)
+            self.assertContains(response,'aria-label="Каталог направления"')
+            self.assertNotContains(response,'id="pay-mode"')
+            self.assertNotContains(response,'id="market-results"')
