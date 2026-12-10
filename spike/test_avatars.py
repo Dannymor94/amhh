@@ -68,6 +68,20 @@ class AvatarTests(TransactionTestCase):
         self.assertEqual(self.client.get(company).status_code,404)
         schema()
 
+    def test_release_body_gate_and_http_rejection(self):
+        from django.test import RequestFactory
+        from django.http import HttpResponse
+        from .request_budget import BodyLimit
+        gate=BodyLimit(lambda request:HttpResponse('ok'))
+        factory=RequestFactory()
+        body=urlencode({'action':'save','version':'','pixels':self.pixels})
+        self.assertEqual(gate(factory.post('/me/avatar/person/',body,content_type='application/x-www-form-urlencoded')).status_code,200)
+        self.assertEqual(gate(factory.post('/me/avatar/person/',body+'x'*10000,content_type='application/x-www-form-urlencoded')).status_code,413)
+        self.assertEqual(gate(factory.post('/me/avatar/person/',{'pixels':self.pixels})).status_code,415)
+        self.client.force_login(self.a.user)
+        self.assertEqual(self.client.post('/me/avatar/person/',urlencode({'action':'save','version':'','pixels':'<svg/>'}),content_type='application/x-www-form-urlencoded').status_code,400)
+        self.assertFalse(Avatar.objects.exists())
+
     def test_http_upload_and_public_surfaces(self):
         from .account import publish
         from .services import apply,accept

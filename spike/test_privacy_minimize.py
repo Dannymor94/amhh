@@ -91,6 +91,22 @@ class MinimizeTests(TransactionTestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic(): m.Member.objects.filter(pk=self.a.pk).update(active=True)
 
+    def test_avatar_minimization_inventory_and_revision(self):
+        from .avatars import change,SIZE
+        from base64 import urlsafe_b64encode
+        pixels=urlsafe_b64encode(bytes([1,2,3])*(SIZE*SIZE)).decode()
+        change(self.a.pk,'person','','save',pixels)
+        change(self.b.pk,'person','','save',pixels)
+        plan=_minimize(self.request.pk)
+        self.assertEqual(plan['counts']['avatars'],1)
+        old=m.Avatar.objects.get(member=self.a,kind='person')
+        change(self.a.pk,'person',str(old.version),'save',pixels)
+        with self.assertRaises(Rejected): _minimize(self.request.pk,plan['confirmation'])
+        plan=_minimize(self.request.pk)
+        self.assertEqual(_minimize(self.request.pk,plan['confirmation'])['status'],'minimized')
+        self.assertFalse(m.Avatar.objects.filter(member=self.a).exists())
+        self.assertTrue(m.Avatar.objects.filter(member=self.b).exists())
+
     def test_shared_contract_blocks_without_mutation(self):
         listing=m.Listing.objects.create(owner=self.b,expires_at=timezone.now()+timedelta(days=2))
         agreement=accept(apply(listing.pk,self.a.pk).pk,self.b.pk)

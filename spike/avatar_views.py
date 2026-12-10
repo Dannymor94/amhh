@@ -19,7 +19,8 @@ def edit(request,kind):
     except Rejected: return denied()
     error=''
     if request.method=='POST':
-        if request.content_type!='application/x-www-form-urlencoded' or len(request.body)>65536: return HttpResponse(status=413)
+        if request.content_type!='application/x-www-form-urlencoded': return HttpResponse(status=415)
+        if len(request.body)>65536: return HttpResponse(status=413)
         try:
             avatars.change(actor,kind,request.POST.get('version'),request.POST.get('action'),request.POST.get('pixels',''))
             return redirect('avatar_edit',kind=kind)
