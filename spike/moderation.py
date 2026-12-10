@@ -63,6 +63,9 @@ def inspect(actor,pk):
     return {'appeal_exists':appeal_exists,'item':item,'ticket':ticket,'kind':kind,'revision':obj.revision,'public':public,
         'title':(obj.title if kind=='listing' else obj.headline) if public else '',
         'description':(obj.description if kind=='listing' else obj.summary) if public else '',
+        'employer_name':(obj.company_name if kind=='listing' else obj.employer_name) if public else '',
+        'employer_about':obj.employer_about if public and kind=='profile' else '',
+        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests')]] if public and kind=='profile' else [],
         'can_decide':ticket.status=='open' and not item.decision,'can_restore':item.decision=='hide' and not item.restored_at and obj.moderation_hidden and not appeal_exists}
 
 @transaction.atomic

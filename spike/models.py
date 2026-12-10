@@ -130,6 +130,8 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    employer_name=models.CharField(max_length=120,blank=True,default='')
+    employer_about=models.TextField(blank=True,default='')
     reputation_opt_in=models.BooleanField(default=False)
     display_name=models.CharField(max_length=120,blank=True,default='')
     education=models.TextField(blank=True,default='')

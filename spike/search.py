@@ -118,13 +118,15 @@ def decorate_market_identity(rows):
     # Only public profile data on already-authorized listing results.
     if not rows: return
     owners={r['owner_id'] for r in rows}
-    profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline')}
+    profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline','employer_name')}
     counts={p['listing_id']:p['n'] for p in Application.objects.filter(listing_id__in=[r['id'] for r in rows],member__active=True).values('listing_id').annotate(n=Count('pk'))}
     from .professional import public_ratings
     ratings=public_ratings(owners)
     for r in rows:
         owner=r.pop('owner_id')
-        r['author_profile']=profiles.get(owner)
+        p=profiles.get(owner)
+        r['author_profile']=p
+        r['company_profile_id']=p['id'] if p and r['intent']=='hire' and r['company_name'] and r['company_name']==p['employer_name'] else None
         r['rating']=ratings.get(owner,{}).get(INTENTS[r['intent']][2])
         r['replies_count']=counts.get(r['id'],0)
 

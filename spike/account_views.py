@@ -19,6 +19,34 @@ def profile_home(request):
     return render(request,'spike/professional.html',data)
 
 @never_cache
+@require_GET
+def company_page(request,pk):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    from .professional import employer_page
+    try: data=employer_page(actor,pk,request.GET.get('page',1))
+    except Rejected: return denied()
+    return render(request,'spike/company.html',data)
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def company_edit(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    from .professional import EmployerCardForm,employer_initial,save_employer_card
+    try:
+        form=EmployerCardForm(request.POST if request.method=='POST' else None,initial=employer_initial(actor))
+        if request.method=='POST' and form.is_valid():
+            try: person=save_employer_card(actor,form.cleaned_data)
+            except StaleProfile:
+                form.add_error(None,'Профиль изменён в другой сессии. Откройте свежую форму.')
+                return render(request,'spike/company_editor.html',{'form':form},status=409)
+            return redirect('company_page',pk=person.pk)
+    except Rejected: return denied()
+    return render(request,'spike/company_editor.html',{'form':form})
+
+@never_cache
 @csrf_protect
 @require_http_methods(['GET','POST'])
 def profile_edit(request):
@@ -57,6 +85,9 @@ def listing_new(request):
 
     contextual_intent=initial.get('intent') if request.method=='GET' and request.GET.get('copy') else intent
     vacancy=contextual_intent=='hire'
+    if vacancy and request.method=='GET' and not request.GET.get('copy'):
+        from .professional import employer_initial
+        initial['company_name']=employer_initial(actor).get('employer_name','')
     job_search=contextual_intent=='seek_job'
     freelance_intent=contextual_intent if contextual_intent in {'seek_service','offer_service'} else ''
     learning_intent=contextual_intent if contextual_intent in {'seek_learning','teach'} else ''
