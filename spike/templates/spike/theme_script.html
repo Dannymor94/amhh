@@ -13,6 +13,8 @@ function save(){choice={palette:palette.value,mode:mode.value};apply();try{local
 palette.addEventListener("change",save);mode.addEventListener("change",save);
 if(media.addEventListener)media.addEventListener("change",apply);
 var control=palette.closest('details'),summary=control.querySelector('summary');
+var account=document.querySelector('.account-menu');
+if(account){account.addEventListener('keydown',function(e){if(e.key==='Escape'&&account.open&&!e.defaultPrevented){e.preventDefault();account.open=false;account.querySelector('summary').focus();}});}
 function close(){control.open=false;summary.focus();}
 document.getElementById('appearance-close').addEventListener('click',close);
 control.addEventListener('keydown',function(e){if(e.key==='Escape'&&control.open){e.preventDefault();close();}});

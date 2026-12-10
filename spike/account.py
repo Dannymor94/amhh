@@ -283,7 +283,7 @@ def publish(actor,data,draft=False):
     return item
 
 @transaction.atomic
-def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,publication_id=None):
+def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,publication_id=None,publication_only=False):
     from django.core.paginator import Paginator
     if domain not in {'all','work','freelance','learning'}: raise Rejected('invalid workspace direction')
     kinds=[domain] if domain!='all' else list(DOMAINS)
@@ -314,7 +314,9 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,pu
             'previous':page.previous_page_number() if page.has_previous() else None,
             'next':page.next_page_number() if page.has_next() else None}
         return list(page.object_list)
-    own=lane('publications',Listing.objects.filter(owner_id=actor,kind__in=kinds).annotate(
+    own_rows=Listing.objects.filter(owner_id=actor,kind__in=kinds)
+    if publication_only: own_rows=own_rows.exclude(intent='hire')
+    own=lane('publications',own_rows.annotate(
         reserved=Count('application',filter=Q(application__accepted=True),distinct=True)).order_by('-pk').values(
         'id','title','kind','intent','status','moderation_hidden','revision','expires_at','capacity','reserved','recurrence__revision','recurrence__interval_days','recurrence__next_due'))
     for item in own:

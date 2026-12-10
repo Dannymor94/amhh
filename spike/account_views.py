@@ -117,7 +117,7 @@ def listing_new(request):
 
 @never_cache
 @require_GET
-def workspace_page(request):
+def workspace_page(request,section='legacy'):
     actor=actor_id(request)
     if actor is None: return denied()
     pages={name:request.GET.get(name,1) for name in ('publications','vacancies','incoming','incoming_history','outgoing','agreements','finished')}
@@ -127,11 +127,13 @@ def workspace_page(request):
         if raw is not None:
             if not raw.isascii() or not raw.isdecimal() or len(raw)>19 or not 1<=int(raw)<=9223372036854775807: return denied()
             ids[key]=int(raw)
-    if len(ids)>1: return denied()
+    if len(ids)>1 or (ids and section!='legacy'): return denied()
+    tab=request.GET.get('tab','incoming')
+    if section=='replies' and tab not in {'incoming','outgoing'}: return denied()
     domain='work' if 'vacancy' in ids else 'freelance' if 'freelance' in ids else request.GET.get('domain','all')
-    try: data=workspace(actor,domain,pages,vacancy_id=ids.get('vacancy'),freelance_id=ids.get('freelance'),publication_id=ids.get('publication'))
+    try: data=workspace(actor,domain,pages,vacancy_id=ids.get('vacancy'),freelance_id=ids.get('freelance'),publication_id=ids.get('publication'),publication_only=section=='publications')
     except Rejected: return denied()
-    return render(request,'spike/workspace.html',data)
+    return render(request,'spike/workspace.html',data|{'section':section,'reply_tab':tab})
 
 @never_cache
 @csrf_protect

@@ -107,7 +107,8 @@ class BrowserProbe(LiveServerTestCase):
                 rep.locator('#id_username').fill('synthetic_browser_rep')
                 rep.locator('#id_password').fill('Synthetic-test-only!63')
                 rep.get_by_role('button',name='Войти').click()
-                rep.locator('.mobile-more').click()
+                rep.locator('.account-menu > summary').click()
+                rep.get_by_role('link',name='Ещё и настройки',exact=True).click()
                 rep.locator('details').filter(has=rep.locator('summary',has_text='Управление')).locator('summary').click()
                 rep.get_by_role('link',name='Приглашения').click()
                 rep.get_by_label('Номер юнита').fill('3')
@@ -294,6 +295,7 @@ class MarketThemeProbe(LiveServerTestCase):
                 for palette in ['forest','ocean','plum','sand']:
                     for mode in ['light','dark']:
                         owner.goto(self.live_server_url+'/?kind=learning')
+                        owner.locator('.account-menu > summary').click()
                         owner.locator('.theme-control summary').click()
                         owner.locator('#appearance-palette').select_option(palette)
                         owner.locator('#appearance-mode').select_option(mode)

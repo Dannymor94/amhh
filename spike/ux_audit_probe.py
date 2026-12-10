@@ -268,6 +268,7 @@ class UXAudit(LiveServerTestCase):
                         page.get_by_role('button',name='Войти',exact=True).click()
                         for palette in ('forest','ocean','plum','sand'):
                             for mode in ('light','dark'):
+                                page.locator('.account-menu > summary').click()
                                 page.locator('.theme-control summary').click()
                                 page.locator('#appearance-palette').select_option(palette)
                                 page.locator('#appearance-mode').select_option(mode)
@@ -325,6 +326,7 @@ class UXAudit(LiveServerTestCase):
                     page.locator('#id_password').fill(creds['password'])
                     page.get_by_role('button',name='Войти',exact=True).click()
                     expect(page.locator('.identity')).to_have_text('demo_specialist')
+                    page.locator('.account-menu > summary').tap()
                     summary=page.locator('.theme-control summary')
                     panel=page.locator('.theme-panel')
                     for width in (320,360,390,720):

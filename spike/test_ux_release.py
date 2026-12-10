@@ -23,3 +23,43 @@ class UXReleaseTests(TransactionTestCase):
         self.assertContains(self.client.get('/?kind=freelance'),'Фриланс и услуги')
         self.assertContains(self.client.get('/me/?domain=work'),'Отклики и сотрудничество')
         self.assertNotContains(self.client.get('/me/?domain=work'),'Synthetic freelance')
+
+    def test_separate_personal_pages_and_message_scope(self):
+        from .models import Profile,Listing
+        from .services import accept
+        from .negotiation import send
+        from uuid import uuid4
+        def member(n,role='member'):
+            return Member.objects.create(active=True,unit=1,role=role,user=get_user_model().objects.create_user(username='synthetic_sections_'+n))
+        a,b,c=member('a'),member('b'),member('c','central_admin')
+        Profile.objects.create(member=a,headline='Employer',display_name='Имя владельца',discoverable=False)
+        listing=publish(a.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1})
+        app=apply(listing.pk,b.pk)
+        send(b.pk,app.pk,uuid4(),'PRIVATE')
+        self.client.force_login(a.user)
+        response=self.client.get('/me/replies/')
+        self.assertContains(response,'<h1>Отклики</h1>')
+        self.assertContains(response,'id="incoming"')
+        self.assertNotContains(response,'id="publications"')
+        self.assertNotContains(response,'id="agreements"')
+        self.assertContains(response,'Имя владельца')
+        self.assertNotContains(response,'synthetic_sections_a')
+        self.assertContains(self.client.get('/me/publications/'),'id="vacancies"')
+        self.assertNotContains(self.client.get('/me/publications/'),'id="incoming"')
+        self.assertNotContains(self.client.get('/me/cooperation/'),'id="incoming"')
+        self.assertContains(self.client.get('/messages/'),f'/applications/{app.pk}/conversation/')
+        self.assertNotContains(self.client.get('/messages/'),'PRIVATE')
+        self.client.force_login(b.user)
+        self.assertContains(self.client.get('/me/replies/?tab=outgoing'),'id="outgoing"')
+        self.assertNotContains(self.client.get('/me/replies/?tab=outgoing'),'id="incoming"')
+        self.assertContains(self.client.get('/messages/'),'Synthetic vacancy')
+        Listing.objects.filter(pk=listing.pk).update(moderation_hidden=True,title='HIDDEN')
+        self.assertNotContains(self.client.get('/messages/'),'HIDDEN')
+        Listing.objects.filter(pk=listing.pk).update(moderation_hidden=False)
+        agreement=accept(app.pk,a.pk)
+        self.assertContains(self.client.get('/messages/'),f'/agreements/{agreement.pk}/thread/')
+        self.client.force_login(c.user)
+        self.assertNotContains(self.client.get('/messages/'),'HIDDEN')
+        self.assertNotContains(self.client.get('/messages/'),f'/agreements/{agreement.pk}/thread/')
+        self.client.logout()
+        self.assertEqual(self.client.get('/messages/').status_code,404)
