@@ -1114,3 +1114,47 @@ class UXAudit(LiveServerTestCase):
         self.assertEqual(len(p.resume_projects),1)
         self.assertFalse(ResumeDraft.objects.filter(member=p.member).exists())
         print('UX_RELEASE_RESUME_PASS steps=5 layouts=5',flush=True)
+
+    def test_release_avatar_upload(self):
+        from playwright.sync_api import expect
+        from base64 import urlsafe_b64encode
+        from .avatars import encode_pixels,SIZE
+        from .models import Avatar,Profile
+        creds=seed()
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        png=encode_pixels(urlsafe_b64encode(bytes([20,120,180])*(SIZE*SIZE)).decode())
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_specialist')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    page.locator('.profile-entry').click()
+                    page.get_by_role('link',name='Изменить фотографию',exact=True).click()
+                    expect(page.get_by_role('heading',name='Фотография профиля')).to_be_visible()
+                    page.locator('#avatar-file').set_input_files({'name':'test.svg','mimeType':'image/svg+xml','buffer':b'<svg xmlns="http://www.w3.org/2000/svg"/>'})
+                    expect(page.locator('#avatar-status')).to_contain_text('Не удалось прочитать')
+                    expect(page.locator('#avatar-save')).to_be_disabled()
+                    page.locator('#avatar-file').set_input_files({'name':'synthetic.png','mimeType':'image/png','buffer':png})
+                    expect(page.locator('#avatar-save')).to_be_enabled()
+                    expect(page.locator('#avatar-preview')).to_be_visible()
+                    self.assertEqual(len(page.locator('#avatar-pixels').input_value()),57600)
+                    page.locator('#avatar-save').click()
+                    expect(page.get_by_alt_text('Текущее изображение')).to_be_visible()
+                    expect(page.locator('.avatar-header')).to_be_visible()
+                    self.assertTrue(page.get_by_alt_text('Текущее изображение').evaluate('(img)=>img.complete && img.naturalWidth===120'))
+                    self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                    page.screenshot(path=str(output/'release-avatar-mobile.png'),full_page=True)
+                    p=Profile.objects.get(member__user__username='demo_specialist')
+                    self.assertEqual(Avatar.objects.filter(member=p.member,kind='person').count(),1)
+                    page.get_by_role('button',name='Удалить фотографию',exact=True).click()
+                    expect(page.get_by_alt_text('Текущее изображение')).to_have_count(0)
+                    self.assertFalse(Avatar.objects.filter(member=p.member).exists())
+                    print('UX_RELEASE_AVATAR_PASS upload=1 reject=1 delete=1',flush=True)
+                finally: ctx.close()
+            finally: browser.close()

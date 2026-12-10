@@ -35,7 +35,9 @@ def page(actor,pk,number=1):
     messages,pager=page_rows(ApplicationMessage.objects.filter(application_id=pk).order_by('-pk').values('sender_id','body','created_at'),50,number)
     visible=row.listing.owner_id==actor or listings().filter(pk=row.listing_id).exists()
     agreement=Agreement.objects.filter(application_id=pk).values_list('pk',flat=True).first()
-    return {'application_id':pk,'actor':actor,'listing_id':row.listing_id,'listing_visible':visible,
+    from .avatars import for_member
+    counterpart=row.member_id if row.listing.owner_id==actor else row.listing.owner_id
+    return {'counterpart_avatar':for_member(actor,counterpart),'application_id':pk,'actor':actor,'listing_id':row.listing_id,'listing_visible':visible,
         'listing_title':row.listing.title if visible else '', 'status':row.status,'initial_reply':row.body,
         'stale':row.listing_content_revision!=row.listing.content_revision,
         'can_send':writable(row),'messages':list(reversed(messages)),'pager':pager,'agreement_id':agreement}

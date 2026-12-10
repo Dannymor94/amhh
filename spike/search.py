@@ -82,7 +82,10 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
     rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','employer_linked','owner_id',*KEYS),LIMIT,listing_page)
     people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region','display_name','work_format'),LIMIT,profile_page)
     decorate(rows)
-    decorate_market_identity(rows)
+    decorate_market_identity(rows,actor)
+    from .avatars import public_ids
+    photo_ids=public_ids(actor,[p['id'] for p in people],'person')
+    for p in people: p['avatar_id']=p['id'] if p['id'] in photo_ids else None
     saved=set(FavoriteListing.objects.filter(member_id=actor,listing_id__in=[r['id'] for r in rows]).values_list('listing_id',flat=True))
     for row in rows:
         row['favorite']=row['id'] in saved
@@ -100,7 +103,7 @@ def visible_listing(actor,pk):
     if row is None:
         raise Rejected('not found')
     owner=row['owner_id']
-    decorate_market_identity([row])
+    decorate_market_identity([row],actor)
     row['own']=owner==actor
     row['favorite']=FavoriteListing.objects.filter(member_id=actor,listing_id=pk).exists()
     own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('id','status','listing_content_revision').first()
@@ -115,12 +118,15 @@ def visible_listing(actor,pk):
     row['matches']=matches_for_listing(pk,actor) if row['free'] else []
     return row
 
-def decorate_market_identity(rows):
+def decorate_market_identity(rows,actor):
     # Only public profile data on already-authorized listing results.
     if not rows: return
     owners={r['owner_id'] for r in rows}
     profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline')}
     companies={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,employer_discoverable=True,moderation_hidden=False).exclude(employer_name='').values('id','member_id','employer_name')}
+    from .avatars import public_ids
+    photo_ids=public_ids(actor,[p['id'] for p in profiles.values()],'person')
+    logo_ids=public_ids(actor,[p['id'] for p in companies.values()],'company')
     counts={p['listing_id']:p['n'] for p in Application.objects.filter(listing_id__in=[r['id'] for r in rows],member__active=True).values('listing_id').annotate(n=Count('pk'))}
     from .professional import public_ratings
     ratings=public_ratings(owners)
@@ -130,6 +136,8 @@ def decorate_market_identity(rows):
         r['author_profile']=p
         company=companies.get(owner) if r['intent']=='hire' and r['employer_linked'] else None
         r['company_profile_id']=company['id'] if company else None
+        r['company_avatar_id']=company['id'] if company and company['id'] in logo_ids else None
+        r['author_avatar_id']=p['id'] if p and p['id'] in photo_ids else None
         r['current_company_name']=company['employer_name'] if company else ''
         r['rating']=ratings.get(owner,{}).get(INTENTS[r['intent']][2])
         r['replies_count']=counts.get(r['id'],0)

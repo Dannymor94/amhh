@@ -82,4 +82,5 @@ def employer_page(actor,pk,page=1):
     from .paging import page_rows
     rows,pager=page_rows(available_listings().filter(owner_id=person.member_id,intent='hire',employer_linked=True).order_by('-pk').values('id','title','format','price_text',*KEYS),30,page)
     decorate(rows)
-    return {'person':person,'own':person.member_id==actor,'representative_visible':person.member_id==actor or (person.discoverable and not person.moderation_hidden),'vacancies':rows,'pager':pager,'rating':public_ratings({person.member_id}).get(person.member_id,{}).get('employer')}
+    from .avatars import public_ids
+    return {'person':person,'avatar_id':person.pk if person.pk in public_ids(actor,[person.pk],'company') else None,'own':person.member_id==actor,'representative_visible':person.member_id==actor or (person.discoverable and not person.moderation_hidden),'vacancies':rows,'pager':pager,'rating':public_ratings({person.member_id}).get(person.member_id,{}).get('employer')}

@@ -1,4 +1,5 @@
 from base64 import urlsafe_b64encode,b64decode
+from urllib.parse import urlencode
 import struct,zlib
 from django.contrib.auth import get_user_model
 from django.test import TransactionTestCase,Client
@@ -61,8 +62,35 @@ class AvatarTests(TransactionTestCase):
         with self.assertRaises(Rejected): change(self.a.pk,'person',str(old),'delete')
         self.client.force_login(self.a.user)
         row=Avatar.objects.get(member=self.a,kind='person')
-        self.assertEqual(self.client.post('/me/avatar/person/',{'action':'delete','version':str(row.version)}).status_code,302)
+        self.assertEqual(self.client.post('/me/avatar/person/',urlencode({'action':'delete','version':str(row.version)}),content_type='application/x-www-form-urlencoded').status_code,302)
         self.assertEqual(self.client.get('/me/avatar/person/image/').status_code,404)
         self.client.logout()
         self.assertEqual(self.client.get(company).status_code,404)
         schema()
+
+    def test_http_upload_and_public_surfaces(self):
+        from .account import publish
+        from .services import apply,accept
+        self.client.force_login(self.a.user)
+        body=urlencode({'action':'save','version':'','pixels':self.pixels})
+        self.assertLess(len(body),65536)
+        self.assertEqual(self.client.post('/me/avatar/person/',body,content_type='application/x-www-form-urlencoded').status_code,302)
+        change(self.a.pk,'company','','save',self.pixels)
+        self.p.discoverable=True;self.p.save(update_fields=['discoverable'])
+        l=publish(self.a.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1,'company_name':'Company'})
+        app=apply(l.pk,self.b.pk)
+        person=f'/avatars/{self.p.pk}/person/';company=f'/avatars/{self.p.pk}/company/'
+        self.client.force_login(self.b.user)
+        self.assertContains(self.client.get(f'/profiles/{self.p.pk}/'),person)
+        self.assertContains(self.client.get(f'/companies/{self.p.pk}/'),company)
+        self.assertContains(self.client.get(f'/listings/{l.pk}/'),company)
+        self.assertContains(self.client.get('/?kind=people'),person)
+        self.assertContains(self.client.get(f'/applications/{app.pk}/conversation/'),person)
+        agreement=accept(app.pk,self.a.pk)
+        self.assertContains(self.client.get(f'/agreements/{agreement.pk}/thread/'),person)
+        self.p.discoverable=False;self.p.save(update_fields=['discoverable'])
+        self.assertNotContains(self.client.get(f'/agreements/{agreement.pk}/thread/'),person)
+        self.a.active=False;self.a.save(update_fields=['active'])
+        self.assertEqual(self.client.get(company).status_code,404)
+        self.client.logout()
+        self.assertEqual(self.client.get(person).status_code,404)
