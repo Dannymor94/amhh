@@ -14,6 +14,7 @@ class Member(models.Model):
         constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
 class Listing(models.Model):
+    employer_linked=models.BooleanField(default=False)
     company_name=models.CharField(max_length=120,blank=True,default='')
     moderation_hidden=models.BooleanField(default=False)
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
@@ -131,6 +132,7 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    employer_discoverable=models.BooleanField(default=False)
     employer_name=models.CharField(max_length=120,blank=True,default='')
     employer_about=models.TextField(blank=True,default='')
     reputation_opt_in=models.BooleanField(default=False)

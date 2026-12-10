@@ -79,7 +79,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
         profiles=profiles.annotate(document=SearchVector('headline','summary','experience','education','portfolio','display_name',config='russian')).filter(Q(document=query)|skill_filter).distinct()
-    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','owner_id',*KEYS),LIMIT,listing_page)
+    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','employer_linked','owner_id',*KEYS),LIMIT,listing_page)
     people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region','display_name','work_format'),LIMIT,profile_page)
     decorate(rows)
     decorate_market_identity(rows)
@@ -96,7 +96,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden','company_name',*KEYS).first()
+    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden','company_name','employer_linked',*KEYS).first()
     if row is None:
         raise Rejected('not found')
     owner=row['owner_id']
@@ -119,7 +119,8 @@ def decorate_market_identity(rows):
     # Only public profile data on already-authorized listing results.
     if not rows: return
     owners={r['owner_id'] for r in rows}
-    profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline','employer_name')}
+    profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline')}
+    companies={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,employer_discoverable=True,moderation_hidden=False).exclude(employer_name='').values('id','member_id','employer_name')}
     counts={p['listing_id']:p['n'] for p in Application.objects.filter(listing_id__in=[r['id'] for r in rows],member__active=True).values('listing_id').annotate(n=Count('pk'))}
     from .professional import public_ratings
     ratings=public_ratings(owners)
@@ -127,7 +128,9 @@ def decorate_market_identity(rows):
         owner=r.pop('owner_id')
         p=profiles.get(owner)
         r['author_profile']=p
-        r['company_profile_id']=p['id'] if p and r['intent']=='hire' and r['company_name'] and r['company_name']==p['employer_name'] else None
+        company=companies.get(owner) if r['intent']=='hire' and r['employer_linked'] else None
+        r['company_profile_id']=company['id'] if company else None
+        r['current_company_name']=company['employer_name'] if company else ''
         r['rating']=ratings.get(owner,{}).get(INTENTS[r['intent']][2])
         r['replies_count']=counts.get(r['id'],0)
 

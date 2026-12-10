@@ -49,13 +49,13 @@ class EmployerCardForm(forms.Form):
     revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
     employer_name=forms.CharField(max_length=120,label='Название компании')
     employer_about=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='О компании')
-    discoverable=forms.BooleanField(required=False,label='Показывать мой профиль и карточку компании подтверждённым участникам')
+    discoverable=forms.BooleanField(required=False,label='Показывать карточку компании подтверждённым участникам')
 
 @transaction.atomic
 def employer_initial(actor):
     lock_members(actor)
     person=Profile.objects.filter(member_id=actor).first()
-    return {'revision':person.revision,'employer_name':person.employer_name,'employer_about':person.employer_about,'discoverable':person.discoverable} if person else {'revision':0}
+    return {'revision':person.revision,'employer_name':person.employer_name,'employer_about':person.employer_about,'discoverable':person.employer_discoverable} if person else {'revision':0}
 
 @transaction.atomic
 def save_employer_card(actor,data):
@@ -68,24 +68,18 @@ def save_employer_card(actor,data):
     if not isinstance(name,str) or not name.strip() or len(name)>120 or not isinstance(about,str) or len(about)>2000 or type(visible) is not bool: raise Rejected('invalid employer card')
     if p is None: p=Profile(member_id=actor,headline='Работодатель',revision=1)
     else: p.revision+=1
-    suppress=p.discoverable and not visible
-    p.employer_name=' '.join(name.split());p.employer_about=about.strip();p.discoverable=visible
-    if not visible:
-        p.open_until=None;p.contact_opt_in=False;p.reputation_opt_in=False
+    p.employer_name=' '.join(name.split());p.employer_about=about.strip();p.employer_discoverable=visible
     p.save()
-    if suppress:
-        from .opportunity_map import suppress_snapshot
-        suppress_snapshot(profiles=True)
     return p
 
 @transaction.atomic
 def employer_page(actor,pk,page=1):
     lock_members(actor)
-    person=Profile.objects.filter(pk=pk,member__active=True).exclude(employer_name='').filter(Q(member_id=actor)|Q(discoverable=True,moderation_hidden=False)).first()
+    person=Profile.objects.filter(pk=pk,member__active=True).exclude(employer_name='').filter(Q(member_id=actor)|Q(employer_discoverable=True,moderation_hidden=False)).first()
     if person is None: raise Rejected('not found')
     from .search import available_listings,decorate
     from .market_metadata import KEYS
     from .paging import page_rows
-    rows,pager=page_rows(available_listings().filter(owner_id=person.member_id,intent='hire',company_name=person.employer_name).order_by('-pk').values('id','title','format','price_text',*KEYS),30,page)
+    rows,pager=page_rows(available_listings().filter(owner_id=person.member_id,intent='hire',employer_linked=True).order_by('-pk').values('id','title','format','price_text',*KEYS),30,page)
     decorate(rows)
-    return {'person':person,'own':person.member_id==actor,'vacancies':rows,'pager':pager,'rating':public_ratings({person.member_id}).get(person.member_id,{}).get('employer')}
+    return {'person':person,'own':person.member_id==actor,'representative_visible':person.member_id==actor or (person.discoverable and not person.moderation_hidden),'vacancies':rows,'pager':pager,'rating':public_ratings({person.member_id}).get(person.member_id,{}).get('employer')}

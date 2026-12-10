@@ -14,7 +14,7 @@ def target_model(kind):
     raise Rejected('invalid target')
 
 def visible(kind,obj):
-    return not obj.moderation_hidden and (obj.status=='active' and obj.expires_at>timezone.now() if kind=='listing' else obj.discoverable)
+    return not obj.moderation_hidden and (obj.status=='active' and obj.expires_at>timezone.now() if kind=='listing' else (obj.discoverable or (obj.employer_discoverable and obj.employer_name)))
 
 @transaction.atomic
 def report(actor,kind,pk,body):
@@ -58,14 +58,16 @@ def inspect(actor,pk):
     item=ContentReport.objects.get(pk=pk)
     kind,obj=target(row)
     # Withdrawn profiles / archived listings are not exposed through reports.
-    public=Member.objects.filter(pk=ticket.conflict_member_id,active=True).exists() and (visible(kind,obj) or (obj.moderation_hidden and item.decision=='hide' and item.restored_at is None and (obj.discoverable if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())))
+    public=Member.objects.filter(pk=ticket.conflict_member_id,active=True).exists() and (visible(kind,obj) or (obj.moderation_hidden and item.decision=='hide' and item.restored_at is None and ((obj.discoverable or (obj.employer_discoverable and obj.employer_name)) if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())))
+    resume_public=public and kind=='profile' and obj.discoverable
+    company_public=public and kind=='profile' and obj.employer_discoverable
     appeal_exists=ContentReport.objects.filter(pk=pk,contentappeal__isnull=False).exists()
     return {'appeal_exists':appeal_exists,'item':item,'ticket':ticket,'kind':kind,'revision':obj.revision,'public':public,
-        'title':(obj.title if kind=='listing' else obj.headline) if public else '',
-        'description':(obj.description if kind=='listing' else obj.summary) if public else '',
-        'employer_name':(obj.company_name if kind=='listing' else obj.employer_name) if public else '',
-        'employer_about':obj.employer_about if public and kind=='profile' else '',
-        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests')]] if public and kind=='profile' else [],
+        'title':obj.title if public and kind=='listing' else obj.headline if resume_public else 'Карточка компании' if company_public else '',
+        'description':obj.description if public and kind=='listing' else obj.summary if resume_public else '',
+        'employer_name':obj.company_name if public and kind=='listing' else obj.employer_name if company_public else '',
+        'employer_about':obj.employer_about if company_public else '',
+        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests')]] if resume_public else [],
         'can_decide':ticket.status=='open' and not item.decision,'can_restore':item.decision=='hide' and not item.restored_at and obj.moderation_hidden and not appeal_exists}
 
 @transaction.atomic

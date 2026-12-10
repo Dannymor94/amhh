@@ -276,7 +276,8 @@ def publish(actor,data,draft=False):
     if draft:
         if Listing.objects.filter(owner_id=actor,status='draft').count()>=50: raise Rejected('draft limit')
     else: require_publication_room(actor,now)
-    item=Listing.objects.create(owner_id=actor,**payload,status='draft' if draft else 'active',publish_nonce=nonce,publish_digest=digest if nonce else '',
+    linked=bool(payload['company_name'] and Profile.objects.filter(member_id=actor,employer_name=payload['company_name']).exists())
+    item=Listing.objects.create(owner_id=actor,**payload,employer_linked=linked,status='draft' if draft else 'active',publish_nonce=nonce,publish_digest=digest if nonce else '',
         expires_at=now+timedelta(days=rules().listing_days))
     item.skills.set([Skill.objects.get_or_create(name=x)[0] for x in skills])
     return item
@@ -402,10 +403,12 @@ def update_listing(actor,pk,data):
     # with accepted replies immutable. New scope goes in a new publication.
     if Application.objects.filter(listing=item,accepted=True).exists():
         raise Rejected('accepted agreements require immutable publication')
+    linked=item.employer_linked if payload['company_name']==item.company_name else bool(payload['company_name'] and Profile.objects.filter(member_id=actor,employer_name=payload['company_name']).exists())
     for key,value in payload.items(): setattr(item,key,value)
+    item.employer_linked=linked
     item.revision+=1
     item.content_revision+=1
-    item.save(update_fields=[*payload,'revision','content_revision'])
+    item.save(update_fields=[*payload,'employer_linked','revision','content_revision'])
     item.skills.set([Skill.objects.get_or_create(name=s)[0] for s in skills])
     from .opportunity_map import suppress_snapshot
     if item.status=='active': suppress_snapshot(markets=True)
