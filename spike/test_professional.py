@@ -18,7 +18,7 @@ class ProfessionalTests(TransactionTestCase):
         agreements=[]
         for i,member in enumerate(reviewers):
             agreement=accept(apply(listing.pk,member.pk).pk,owner.pk)
-            confirm(agreement.pk,owner.pk,1);confirm(agreement.pk,member.pk,1)
+            confirm(agreement.pk,owner.pk,1,'hired');confirm(agreement.pk,member.pk,1,'started')
             review(agreement.pk,member.pk,5-i%2,'PRIVATE-TEXT',aggregate_consent=i<3)
             if i!=2: review(agreement.pk,owner.pk,5,'PRIVATE-RECIPROCAL')
             agreements.append(agreement)
