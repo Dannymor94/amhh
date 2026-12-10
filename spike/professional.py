@@ -24,4 +24,22 @@ def personal_profile(actor):
         'vacancies_count':own.filter(intent='hire',status='active',moderation_hidden=False,expires_at__gt=timezone.now()).count(),
         'incoming_count':Application.objects.filter(listing__owner_id=actor,member__active=True,status='pending').count(),
         'outgoing_count':Application.objects.filter(member_id=actor).count(),
-        'completed_count':agreements.filter(status='completed').count(),'ratings':ratings}
+        'completed_count':agreements.filter(status='completed').count(),'ratings':ratings,'public_ratings':list(public_ratings({actor}).get(actor,{}).values())}
+
+def public_ratings(member_ids):
+    """Aggregates only, no text or identities; old private scores excluded."""
+    if not member_ids: return {}
+    eligible=Profile.objects.filter(member_id__in=member_ids,member__active=True,discoverable=True,moderation_hidden=False,reputation_opt_in=True).values('member_id')
+    owner='agreement__application__listing__owner_id'
+    applicant='agreement__application__member_id'
+    reviews=Review.objects.filter(agreement__status='completed',aggregate_consent=True,author__active=True).filter(
+        Q(author_id=F(owner))|Q(author_id=F(applicant))).annotate(
+        recipient=Case(When(author_id=F(owner),then=F(applicant)),default=F(owner)),
+        role=Case(When(author_id=F(owner),then=F('agreement__applicant_role')),default=F('agreement__owner_role'),output_field=CharField()))
+    mutual=Review.objects.filter(agreement_id=OuterRef('agreement_id'),author_id=OuterRef('recipient'))
+    rows=reviews.filter(recipient__in=eligible).filter(Exists(mutual)).values('recipient','role').annotate(count=Count('pk'),reviewers=Count('author_id',distinct=True),average=Avg('score')).filter(reviewers__gte=3).order_by('recipient','role')
+    result={}
+    for rating in rows:
+        rating['label']=ROLE_LABELS.get(rating['role'],'Сотрудничество')
+        result.setdefault(rating['recipient'],{})[rating['role']]={k:rating[k] for k in ('label','count','average')}
+    return result

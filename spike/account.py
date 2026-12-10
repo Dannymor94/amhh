@@ -37,6 +37,7 @@ class ProfileForm(forms.Form):
     contact_opt_in=forms.BooleanField(required=False,label='Разрешить личные запросы на знакомство')
     skills=forms.CharField(max_length=600,required=False,label='Навыки через запятую')
     discoverable=forms.BooleanField(required=False,label='Показывать профиль в поиске')
+    reputation_opt_in=forms.BooleanField(required=False,label='Показывать мои сводные оценки подтверждённым участникам')
     recommendations_opt_in=forms.BooleanField(required=False,label='Подбирать мне публикации по моим навыкам')
     open_to_opportunities=forms.BooleanField(required=False,label='Открыт к возможностям на 30 дней')
     def clean_skills(self):
@@ -183,7 +184,7 @@ def profile_initial(actor):
     lock_members(actor)
     p=Profile.objects.filter(member_id=actor).first()
     if not p: return {'revision':0}
-    return {'revision':p.revision,'display_name':p.display_name,'education':p.education,'portfolio':p.portfolio,'work_format':p.work_format,'headline':p.headline,'summary':p.summary,'experience':p.experience,'interests':p.interests,'region':p.region,'contact_opt_in':p.contact_opt_in,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
+    return {'revision':p.revision,'reputation_opt_in':p.reputation_opt_in,'display_name':p.display_name,'education':p.education,'portfolio':p.portfolio,'work_format':p.work_format,'headline':p.headline,'summary':p.summary,'experience':p.experience,'interests':p.interests,'region':p.region,'contact_opt_in':p.contact_opt_in,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
             'skills':', '.join(p.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
@@ -210,6 +211,7 @@ def save_profile(actor,data):
     work_format=data.get('work_format','')
     if work_format not in {'','remote','onsite','hybrid'}: raise Rejected('invalid work format')
     p.work_format=work_format
+    p.reputation_opt_in=bool(data.get('reputation_opt_in',False) and p.discoverable)
     p.contact_opt_in=bool(data.get('contact_opt_in',False) and p.discoverable)
     p.recommendations_opt_in=bool(data.get('recommendations_opt_in',False))
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None

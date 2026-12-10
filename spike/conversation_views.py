@@ -20,6 +20,7 @@ class ReviewForm(forms.Form):
 
     score=forms.TypedChoiceField(choices=[(n,str(n)) for n in range(1,6)],coerce=int,label='Оценка')
     body=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Отзыв')
+    aggregate_consent=forms.BooleanField(required=False,label='Разрешаю учитывать оценку в сводном рейтинге собеседника (без текста отзыва)')
 
 def page(request,pk,actor,message_form=None,review_form=None):
     try: data=thread(pk,actor,request.GET.get('page',1) if request.method=='GET' else 1)
@@ -56,6 +57,18 @@ def review_send(request,pk):
     form=ReviewForm(request.POST)
     if not form.is_valid(): return page(request,pk,actor,review_form=form)
     try: review(pk,actor,**form.cleaned_data)
+    except Rejected: return denied()
+    return redirect('thread',pk=pk)
+
+@never_cache
+@csrf_protect
+@require_POST
+def review_visibility(request,pk):
+    actor=actor_id(request)
+    action=request.POST.get('consent')
+    if actor is None or action not in {'allow','withdraw'}: return denied()
+    from .conversations import review_visibility as change
+    try: change(pk,actor,action=='allow')
     except Rejected: return denied()
     return redirect('thread',pk=pk)
 

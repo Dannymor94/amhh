@@ -58,6 +58,7 @@ urlpatterns = [
     path('agreements/<int:pk>/thread/',conversation_views.thread_page,name='thread'),
     path('agreements/<int:pk>/messages/',conversation_views.message_send,name='message_send'),
     path('agreements/<int:pk>/review/',conversation_views.review_send,name='review_send'),
+    path('agreements/<int:pk>/review/visibility/',conversation_views.review_visibility,name='review_visibility'),
     path('me/',account_views.workspace_page,name='workspace'),
     path('me/profile/',account_views.profile_edit,name='profile_edit'),
     path('me/professional/',account_views.profile_home,name='profile_home'),

@@ -25,7 +25,7 @@ def scope(pk,actor,write=False):
 def thread(pk,actor,page=1):
     row=scope(pk,actor)
     messages,pager=page_rows(Message.objects.filter(agreement=row).order_by('-pk').values('sender_id','body','created_at'),100,page)
-    reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body'))
+    reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body','aggregate_consent'))
     reviewed=any(r['author_id']==actor for r in reviews)
     both=parties(row)<=set(r['author_id'] for r in reviews)
     evidence=evidence_for_agreement(row,actor)
@@ -59,10 +59,22 @@ def send(pk,actor,nonce,body):
     return item
 
 @transaction.atomic
-def review(pk,actor,score,body):
+def review(pk,actor,score,body,aggregate_consent=False):
     row=scope(pk,actor,write=True)
-    if row.status!='completed' or type(score) is not int or not 1<=score<=5 or not isinstance(body,str) or len(body)>2000:
+    if row.status!='completed' or type(score) is not int or not 1<=score<=5 or not isinstance(body,str) or len(body)>2000 or type(aggregate_consent) is not bool:
         raise Rejected('not reviewable')
-    item,created=Review.objects.get_or_create(agreement=row,author_id=actor,defaults={'score':score,'body':body.strip()})
+    item,created=Review.objects.get_or_create(agreement=row,author_id=actor,defaults={'score':score,'body':body.strip(),'aggregate_consent':aggregate_consent})
     if not created and (item.score!=score or item.body!=body.strip()): raise Rejected('review already submitted')
+    return item
+
+@transaction.atomic
+def review_visibility(pk,actor,consent):
+    # Withdrawal remains possible when the counterpart is inactive.
+    if type(consent) is not bool: raise Rejected('invalid consent')
+    row=scope(pk,actor)
+    if row.status!='completed': raise Rejected('not reviewable')
+    item=Review.objects.select_for_update().filter(agreement_id=pk,author_id=actor).first()
+    if item is None: raise Rejected('not found')
+    item.aggregate_consent=consent
+    item.save(update_fields=['aggregate_consent'])
     return item

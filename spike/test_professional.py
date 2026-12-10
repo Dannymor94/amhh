@@ -1,0 +1,48 @@
+from django.contrib.auth import get_user_model
+from django.test import TransactionTestCase,Client
+from .models import Member,Profile,Listing,Review
+from .account import publish
+from .services import apply,accept,confirm
+from .conversations import review
+from .professional import public_ratings
+
+class ProfessionalTests(TransactionTestCase):
+    def member(self,n):
+        return Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_prof_'+str(n)))
+
+    def test_reputation_consent_role_threshold_and_revocation(self):
+        owner=self.member(1)
+        p=Profile.objects.create(member=owner,headline='Employer',discoverable=True,reputation_opt_in=True)
+        listing=publish(owner.pk,{'kind':'work','intent':'hire','title':'Vacancy','description':'Terms','capacity':4})
+        reviewers=[self.member(n) for n in range(2,6)]
+        agreements=[]
+        for i,member in enumerate(reviewers):
+            agreement=accept(apply(listing.pk,member.pk).pk,owner.pk)
+            confirm(agreement.pk,owner.pk,1);confirm(agreement.pk,member.pk,1)
+            review(agreement.pk,member.pk,5-i%2,'PRIVATE-TEXT',aggregate_consent=i<3)
+            if i!=2: review(agreement.pk,owner.pk,5,'PRIVATE-RECIPROCAL')
+            agreements.append(agreement)
+        self.assertEqual(public_ratings({owner.pk}),{})
+        review(agreements[2].pk,owner.pk,5,'PRIVATE-RECIPROCAL')
+        rating=public_ratings({owner.pk})[owner.pk]['employer']
+        self.assertEqual(rating['count'],3)
+        self.client.force_login(reviewers[3].user)
+        response=self.client.get(f'/profiles/{p.pk}/')
+        self.assertContains(response,'Оценок: 3')
+        self.assertNotContains(response,'PRIVATE-TEXT')
+        self.assertContains(self.client.get(f'/listings/{listing.pk}/'),'Оценок: 3')
+        self.assertEqual(self.client.post(f'/agreements/{agreements[0].pk}/review/visibility/',{'consent':'withdraw'}).status_code,404)
+        self.client.force_login(reviewers[0].user)
+        url=f'/agreements/{agreements[0].pk}/review/visibility/'
+        c=Client(enforce_csrf_checks=True);c.force_login(reviewers[0].user)
+        self.assertEqual(c.post(url,{'consent':'withdraw'}).status_code,403)
+        self.assertEqual(self.client.post(url,{'consent':'withdraw'}).status_code,302)
+        self.assertEqual(public_ratings({owner.pk}),{})
+        self.assertEqual(self.client.post(url,{'consent':'allow'}).status_code,302)
+        self.assertEqual(public_ratings({owner.pk})[owner.pk]['employer']['count'],3)
+        p.reputation_opt_in=False;p.save(update_fields=['reputation_opt_in'])
+        self.assertEqual(public_ratings({owner.pk}),{})
+        p.reputation_opt_in=True;p.save(update_fields=['reputation_opt_in'])
+        reviewers[1].active=False;reviewers[1].save(update_fields=['active'])
+        self.assertEqual(public_ratings({owner.pk}),{})
+        self.assertFalse(Review.objects.get(agreement=agreements[3],author=reviewers[3]).aggregate_consent)

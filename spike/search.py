@@ -120,8 +120,12 @@ def decorate_market_identity(rows):
     owners={r['owner_id'] for r in rows}
     profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline')}
     counts={p['listing_id']:p['n'] for p in Application.objects.filter(listing_id__in=[r['id'] for r in rows],member__active=True).values('listing_id').annotate(n=Count('pk'))}
+    from .professional import public_ratings
+    ratings=public_ratings(owners)
     for r in rows:
-        r['author_profile']=profiles.get(r.pop('owner_id'))
+        owner=r.pop('owner_id')
+        r['author_profile']=profiles.get(owner)
+        r['rating']=ratings.get(owner,{}).get(INTENTS[r['intent']][2])
         r['replies_count']=counts.get(r['id'],0)
 
 def matches_for_listing(pk,actor,now=None):

@@ -130,6 +130,7 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    reputation_opt_in=models.BooleanField(default=False)
     display_name=models.CharField(max_length=120,blank=True,default='')
     education=models.TextField(blank=True,default='')
     portfolio=models.TextField(blank=True,default='')
@@ -158,6 +159,7 @@ class Message(models.Model):
         constraints = [models.UniqueConstraint(fields=['agreement','sender','nonce'], name='one_message_per_nonce')]
 
 class Review(models.Model):
+    aggregate_consent=models.BooleanField(default=False)
     agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT)
     author = models.ForeignKey(Member, on_delete=models.PROTECT)
     score = models.PositiveSmallIntegerField()
