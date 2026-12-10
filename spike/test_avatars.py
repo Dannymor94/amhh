@@ -1,0 +1,68 @@
+from base64 import urlsafe_b64encode,b64decode
+import struct,zlib
+from django.contrib.auth import get_user_model
+from django.test import TransactionTestCase,Client
+from .models import Avatar,Member,Profile,ContactBlock
+from .avatars import change,encode_pixels,RAW_SIZE,SIZE
+from .services import Rejected
+from .privacy import export_section
+from .privacy_minimize import schema
+
+class AvatarTests(TransactionTestCase):
+    def setUp(self):
+        def member(n): return Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_avatar_'+n))
+        self.a,self.b=member('a'),member('b')
+        self.p=Profile.objects.create(member=self.a,headline='Candidate',employer_name='Company',discoverable=False,employer_discoverable=True)
+        self.pixels=urlsafe_b64encode(bytes([13,42,99])*(SIZE*SIZE)).decode()
+    def test_fixed_png_and_rejected_payload(self):
+        data=encode_pixels(self.pixels)
+        self.assertEqual(data[:8],b'\x89PNG\r\n\x1a\n')
+        offset=8;kinds=[]
+        while offset<len(data):
+            size=struct.unpack('>I',data[offset:offset+4])[0];kind=data[offset+4:offset+8];body=data[offset+8:offset+8+size]
+            self.assertEqual(zlib.crc32(kind+body)&0xffffffff,struct.unpack('>I',data[offset+8+size:offset+12+size])[0])
+            kinds.append(kind)
+            if kind==b'IHDR': self.assertEqual(struct.unpack('>IIBBBBB',body),(120,120,8,2,0,0,0))
+            if kind==b'IDAT': self.assertEqual(zlib.decompress(body),(b'\x00'+bytes([13,42,99])*SIZE)*SIZE)
+            offset+=size+12
+        self.assertEqual(kinds,[b'IHDR',b'IDAT',b'IEND'])
+        for value in ('<svg/>',self.pixels+'a',self.pixels[:-1],self.pixels[:-1]+'=', '!'*len(self.pixels)):
+            with self.assertRaises(Rejected): encode_pixels(value)
+    def test_visibility_export_replace_delete(self):
+        for kind in ('person','company'): change(self.a.pk,kind,'','save',self.pixels)
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/me/professional/'),'Моя фотография')
+        self.assertEqual(self.client.get('/me/avatar/person/image/').status_code,200)
+        c=Client(enforce_csrf_checks=True);c.force_login(self.a.user)
+        self.assertEqual(c.post('/me/avatar/person/',{'action':'delete','version':''}).status_code,403)
+        self.client.force_login(self.b.user)
+        person=f'/avatars/{self.p.pk}/person/';company=f'/avatars/{self.p.pk}/company/'
+        self.assertEqual(self.client.get(person).status_code,404)
+        response=self.client.get(company)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response['Content-Type'],'image/png')
+        self.assertIn('no-store',response['Cache-Control'])
+        self.p.discoverable=True;self.p.save(update_fields=['discoverable'])
+        self.assertEqual(self.client.get(person).status_code,200)
+        ContactBlock.objects.create(owner=self.a,target=self.b)
+        self.assertEqual(self.client.get(person).status_code,404)
+        self.assertEqual(self.client.get(company).status_code,404)
+        ContactBlock.objects.all().delete()
+        self.p.moderation_hidden=True;self.p.save(update_fields=['moderation_hidden'])
+        self.assertEqual(self.client.get(person).status_code,404)
+        self.assertEqual(self.client.get(company).status_code,404)
+        self.assertEqual(export_section(self.b.user_id,'avatars',0)['rows'],[])
+        own=export_section(self.a.user_id,'avatars',0)['rows']
+        self.assertEqual(len(own),2)
+        self.assertEqual(b64decode(own[0]['png']),encode_pixels(self.pixels))
+        self.assertNotIn('version',own[0])
+        old=Avatar.objects.get(member=self.a,kind='person').version
+        change(self.a.pk,'person',str(old),'save',self.pixels)
+        with self.assertRaises(Rejected): change(self.a.pk,'person',str(old),'delete')
+        self.client.force_login(self.a.user)
+        row=Avatar.objects.get(member=self.a,kind='person')
+        self.assertEqual(self.client.post('/me/avatar/person/',{'action':'delete','version':str(row.version)}).status_code,302)
+        self.assertEqual(self.client.get('/me/avatar/person/image/').status_code,404)
+        self.client.logout()
+        self.assertEqual(self.client.get(company).status_code,404)
+        schema()

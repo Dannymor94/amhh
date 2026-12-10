@@ -1,0 +1,18 @@
+{% extends "spike/base.html" %}{% block content %}
+<p><a href="{% url 'profile_home' %}">Мой профиль</a></p><h1>{% if kind == 'company' %}Логотип компании{% else %}Фотография профиля{% endif %}</h1>
+<p>Фотография необязательна. Сохраняется только квадратная миниатюра, без исходного файла и метаданных. Она видна другим участникам только при доступности соответствующего профиля. Замена действует сразу, отдельно от черновика резюме.</p>
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<article class="card">{% if row %}<img class="avatar-preview" src="{% url 'avatar_own_image' kind %}" alt="Текущее изображение" width="120" height="120">{% endif %}
+<form method="post" id="avatar-form">{% csrf_token %}<input type="hidden" name="version" value="{{ row.version|default:'' }}"><input type="hidden" name="pixels" id="avatar-pixels"><label for="avatar-file">Выберите JPEG, PNG или WebP до 5 МиБ</label><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><canvas id="avatar-preview" class="avatar-preview" width="120" height="120" hidden aria-label="Предпросмотр изображения"></canvas><p id="avatar-status" role="status" aria-live="polite"></p><button name="action" value="save" id="avatar-save" disabled>Сохранить фотографию</button></form>
+{% if row %}<form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ row.version }}"><button class="secondary" name="action" value="delete">Удалить фотографию</button></form>{% endif %}
+<noscript><p>Для подготовки фотографии требуется JavaScript. Остальные функции профиля доступны без него.</p></noscript></article>
+<script>(()=>{const file=document.getElementById('avatar-file'),canvas=document.getElementById('avatar-preview'),pixels=document.getElementById('avatar-pixels'),status=document.getElementById('avatar-status'),save=document.getElementById('avatar-save');let serial=0;
+file.addEventListener('change',async()=>{const token=++serial;save.disabled=true;pixels.value='';canvas.hidden=true;status.textContent='';const item=file.files[0];if(!item)return;
+let bitmap;try{if(item.size<12||item.size>5*1024*1024)throw Error();
+const h=new Uint8Array(await item.slice(0,12).arrayBuffer());
+const jpeg=h[0]===255&&h[1]===216&&h[2]===255,png=h.slice(0,8).every((v,i)=>v===[137,80,78,71,13,10,26,10][i]),webp=String.fromCharCode(...h.slice(0,4))==='RIFF'&&String.fromCharCode(...h.slice(8,12))==='WEBP';
+if(!jpeg&&!png&&!webp)throw Error();bitmap=await createImageBitmap(item);if(token!==serial)return;if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>16000000)throw Error();
+const ctx=canvas.getContext('2d',{alpha:false}),side=Math.min(bitmap.width,bitmap.height);ctx.fillStyle='#fff';ctx.fillRect(0,0,120,120);ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,120,120);
+const rgba=ctx.getImageData(0,0,120,120).data;let rgb='';for(let i=0;i<rgba.length;i+=4)rgb+=String.fromCharCode(rgba[i],rgba[i+1],rgba[i+2]);pixels.value=btoa(rgb).replaceAll('+','-').replaceAll('/','_');canvas.hidden=false;save.disabled=false;status.textContent='Предпросмотр готов. Нажмите «Сохранить фотографию».';
+}catch(e){if(token===serial)status.textContent='Не удалось прочитать изображение. Выберите JPEG, PNG или WebP до 5 МиБ и 16 мегапикселей.';}finally{if(bitmap)bitmap.close();}});
+})();</script>{% endblock %}

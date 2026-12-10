@@ -10,6 +10,7 @@ PAGE_SIZE=100
 # Explicit allowlist: never serialize auth hashes, code/nonce/digests, raw event
 # payloads, other people's messages/reviews, admin notes or session data.
 SECTIONS={
+    'avatars':(m.Avatar,'member_id',('id','kind','png','updated_at')),
     'resume_draft':(m.ResumeDraft,'member_id',('id','data','step','updated_at')),
     'profile':(m.Profile,'member_id',('id','resume_experience','resume_education','resume_projects','desired_salary','headline','summary','experience','interests','region','display_name','education','portfolio','work_format','employer_name','employer_about','employer_discoverable','reputation_opt_in','contact_opt_in','moderation_hidden','discoverable','recommendations_opt_in','open_until','revision')),
     'listings':(m.Listing,'owner_id',('id','kind','intent','format','title','description','company_name','employer_linked','price_text','duration_text','region','pay_mode','pay_unit','pay_min','pay_max','moderation_hidden','status','capacity','expires_at','revision')),
@@ -70,6 +71,9 @@ def export_section(user_id,section,after):
     rows=list(model.objects.filter(**{owner:member.pk},pk__gt=after).order_by('pk').values(*fields)[:PAGE_SIZE+1])
     more=len(rows)>PAGE_SIZE
     rows=rows[:PAGE_SIZE]
+    if section=='avatars':
+        from base64 import b64encode
+        for row in rows: row['png']=b64encode(bytes(row['png'])).decode('ascii')
     if section in {'profile','listings'}:
         relation='profile__pk' if section=='profile' else 'listing__pk'
         for row in rows:

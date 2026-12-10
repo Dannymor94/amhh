@@ -614,3 +614,15 @@ class ResumeDraft(models.Model):
     updated_at=models.DateTimeField(auto_now=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(step__gte=1,step__lte=5),name='valid_resume_step')]
+
+class Avatar(models.Model):
+    member=models.ForeignKey(Member,on_delete=models.PROTECT)
+    kind=models.CharField(max_length=8)
+    png=models.BinaryField(max_length=45000)
+    version=models.UUIDField(editable=False)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=('member','kind'),name='one_avatar_per_kind'),
+            models.CheckConstraint(condition=models.Q(kind__in=['person','company']),name='valid_avatar_kind'),
+        ]
