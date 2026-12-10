@@ -111,15 +111,20 @@ def save_step(actor,step,revision,profile_revision,post,action):
     state=load(actor)
     if revision!=state['revision'] or profile_revision!=state['profile_revision'] or state['stale']: raise StaleProfile('stale resume')
     if revision==0 and step!=1: raise Rejected('start with basics')
-    if action not in {'next','save','add','publish'} or (action=='publish')!=(step==5): raise Rejected('invalid action')
+    allowed={1:{'next','save'},2:{'next','save','add'},3:{'next','save','add'},4:{'next','save','add'},5:{'save','publish'}}
+    if action not in allowed.get(step,set()): raise Rejected('invalid action')
     form,fs,key=forms_for(step,state['data'],post)
     valid_form=form.is_valid() if form is not None else True
     valid_set=fs.is_valid() if fs is not None else True
+    if fs is not None and valid_set:
+        initial_count=len(state['data'].get(key,[]))
+        if fs.initial_form_count()!=initial_count or fs.total_form_count()<initial_count:
+            raise Rejected('invalid record count')
     if not valid_form or not valid_set: return state,form,fs,None
     data=dict(state['data'])
     if form is not None: data.update(form.cleaned_data)
     if fs is not None: data[key]=cleaned_rows(fs)
-    if step==5:
+    if step==5 and action=='publish':
         # Validate all sections before writing any public data.
         basic=Basics(data)
         if not basic.is_valid(): form.add_error(None,'Проверьте основные сведения (шаг 1).');return state,form,fs,None

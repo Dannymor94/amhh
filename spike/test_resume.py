@@ -57,3 +57,16 @@ class ResumeTests(TransactionTestCase):
         self.assertEqual(Profile.objects.get(member=a).headline,'Concurrent')
         self.assertEqual(self.client.post('/me/resume/discard/',{'revision':1}).status_code,302)
         self.assertFalse(ResumeDraft.objects.exists())
+
+    def test_record_count_and_private_final_save(self):
+        a=self.member('a')
+        self.client.force_login(a.user)
+        self.client.post('/me/resume/',{'revision':0,'profile_revision':0,'headline':'Draft','action':'next'})
+        data={'revision':1,'profile_revision':0,'action':'add','experience-TOTAL_FORMS':1,'experience-INITIAL_FORMS':0,'experience-0-company':'Firm','experience-0-position':'Engineer','experience-0-start':'2020-01','experience-0-current':'on'}
+        self.assertEqual(self.client.post('/me/resume/?step=2',data).status_code,302)
+        self.assertEqual(self.client.post('/me/resume/?step=2',{'revision':2,'profile_revision':0,'action':'next','experience-TOTAL_FORMS':0,'experience-INITIAL_FORMS':0}).status_code,404)
+        draft=ResumeDraft.objects.get(member=a)
+        self.assertEqual(len(draft.data['resume_experience']),1)
+        self.assertEqual(self.client.post('/me/resume/?step=5',{'revision':2,'profile_revision':0,'action':'save','discoverable':'on'}).status_code,302)
+        self.assertFalse(Profile.objects.filter(member=a).exists())
+        self.assertEqual(ResumeDraft.objects.get(member=a).step,5)
