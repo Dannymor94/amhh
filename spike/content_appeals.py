@@ -52,9 +52,15 @@ def lock_review(actor,pk):
 def inspect(actor,pk):
     case,ticket,source,kind,obj,members=lock_review(actor,pk)
     # Review current content only while owner has not independently withdrawn it.
-    public=ticket.status=='open' and not case.decision and source.restored_at is None and obj.moderation_hidden and members[ticket.author_id].active and (obj.discoverable if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())
-    return {'case':case,'ticket':ticket,'public':public,'title':(obj.title if kind=='listing' else obj.headline) if public else '',
-        'description':(obj.description if kind=='listing' else obj.summary) if public else '',
+    public=ticket.status=='open' and not case.decision and source.restored_at is None and obj.moderation_hidden and members[ticket.author_id].active and ((obj.discoverable or (obj.employer_discoverable and obj.employer_name)) if kind=='profile' else obj.status=='active' and obj.expires_at>timezone.now())
+    resume_public=public and kind=='profile' and obj.discoverable
+    company_public=public and kind=='profile' and obj.employer_discoverable
+    return {'case':case,'ticket':ticket,'public':public,
+        'title':obj.title if public and kind=='listing' else obj.headline if resume_public else 'Карточка компании' if company_public else '',
+        'description':obj.description if public and kind=='listing' else obj.summary if resume_public else '',
+        'employer_name':obj.company_name if public and kind=='listing' else obj.employer_name if company_public else '',
+        'employer_about':obj.employer_about if company_public else '',
+        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests')]] if resume_public else [],
         'revision':obj.revision,'open':ticket.status=='open' and not case.decision}
 
 @transaction.atomic

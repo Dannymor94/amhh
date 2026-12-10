@@ -3,7 +3,7 @@ from django.db import transaction
 from django.db.models import Q,F
 from django.utils import timezone
 from .models import (Profile,Listing,Application,Agreement,Notification,RecoveryCode,
-    MarketSubscription,ContactRequest,GroupInterest,CancellationProposal,TermsRevision,AgreementMilestone)
+    MarketSubscription,ContactRequest,GroupInterest,CancellationProposal,TermsRevision,AgreementMilestone,CandidateInvitation)
 from .services import lock_members
 from .search import available_listings
 
@@ -34,6 +34,7 @@ def guide(actor):
     decision=CancellationProposal.objects.filter(agreement__in=both_active,status='pending').exclude(proposed_by_id=actor).exists()
     decision=decision or TermsRevision.objects.filter(agreement__in=both_active,agreement__status='amending',status='pending').exclude(proposed_by_id=actor).exists()
     milestone=AgreementMilestone.objects.filter(agreement__in=both_active.filter(status='active').exclude(cancellationproposal__status='pending')).filter(Q(status='proposed')&~Q(proposed_by_id=actor)|Q(status='planned',responsible_id=actor)|Q(status='submitted')&~Q(responsible_id=actor)).exists()
+    invites=CandidateInvitation.objects.filter(candidate_id=actor,status='pending',listing__owner__active=True,listing__moderation_hidden=False,listing__status='active',listing__expires_at__gt=now,listing_content_revision=F('listing__content_revision')).filter(listing_id__in=available_listings(now).values('pk')).exists()
     contacts=ContactRequest.objects.filter(recipient_id=actor,sender__active=True,status='pending').exists()
     attendance=GroupInterest.objects.filter(member_id=actor,group__capacity__gt=0,state='attendance_offered').exists()
     actions=[]
@@ -44,6 +45,7 @@ def guide(actor):
     add(decision,'Рассмотреть предложение по договорённости','Проверьте предложенные изменения или взаимную отмену.','workspace','#agreements')
     add(attendance,'Подтвердить участие в обучении','Организатор предложил отметить ваше участие.','learning_catalog','?mode=mine')
     add(milestone,'Проверить этапы сотрудничества','Есть этапы, требующие согласования, выполнения или проверки.','workspace','#agreements')
+    add(invites,'Рассмотреть приглашения на вакансии','Проверьте условия и решите, хотите ли откликнуться.','hiring_invitations')
     add(contacts,'Рассмотреть знакомства','Ответьте, только если хотите продолжить общение.','contacts')
     add(unread,'Посмотреть уведомления','Есть непрочитанные сообщения системы.','inbox')
     add(draft,'Продолжить работу с черновиком','Проверьте условия перед публикацией.','workspace','#publications')

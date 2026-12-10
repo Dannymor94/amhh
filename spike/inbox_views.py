@@ -27,3 +27,14 @@ def read(request,pk):
     try: number=int(request.POST.get('page',1))
     except (ValueError,TypeError): number=1
     return redirect(reverse('inbox',query={'page':number}) if 1<number<=2147483647 else reverse('inbox'))
+
+@never_cache
+@csrf_protect
+@require_POST
+def read_all(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    from .notifications import mark_all_read
+    try: mark_all_read(actor)
+    except Rejected: return denied()
+    return redirect('inbox')

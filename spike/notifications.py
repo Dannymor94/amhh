@@ -27,3 +27,8 @@ def mark_read(actor,pk):
     row=Notification.objects.filter(pk=pk,member_id=actor).first()
     if row is None: raise Rejected('not found')
     Notification.objects.filter(pk=pk,member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
+
+@transaction.atomic
+def mark_all_read(actor):
+    lock_members(actor)
+    Notification.objects.filter(member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
