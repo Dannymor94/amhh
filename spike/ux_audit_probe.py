@@ -103,7 +103,7 @@ class UXAudit(LiveServerTestCase):
                             self.assertEqual(page.url.split(self.live_server_url)[-1],expected)
                             clicks.append({'user':user,'task':name,'clicks':2,'end':expected})
                         page.goto(self.live_server_url+'/for-you/')
-                        page.locator('nav.nav').get_by_role('link',name='Мои дела',exact=True).click()
+                        page.locator('nav.nav').get_by_role('link',name='Отклики',exact=True).click()
                         clicks.append({'user':user,'task':'workspace','clicks':1,'end':page.url.split(self.live_server_url)[-1]})
                     finally: ctx.close()
             finally: browser.close()
@@ -288,8 +288,8 @@ class UXAudit(LiveServerTestCase):
                                         }""")
                                         self.assertFalse(result['overflow'],(name,width,palette,mode,result))
                                         self.assertFalse(result['duplicates'],(name,width,palette,mode,result))
-                                        self.assertEqual(result['active'],1,(name,width,palette,mode,result))
-                                        self.assertEqual(result['count'],5)
+                                        self.assertEqual(result['active'],0 if width<=720 and name in {'operations','membership'} else 1,(name,width,palette,mode,result))
+                                        self.assertEqual(result['count'],5 if width<=720 else 6)
                                         self.assertGreaterEqual(result['min'],44)
                                         checks.append({'screen':name,'width':width,'palette':palette,'mode':mode,**result})
                                         if width==390 and palette in ('forest','plum'):
@@ -602,7 +602,7 @@ class UXAudit(LiveServerTestCase):
                             if width==390: self.assertLessEqual(data['result_y'],650,(width,side,data))
                             menu=page.locator('.market-directions')
                             expect(menu).not_to_have_attribute('open','')
-                            for label in ('Ищу работу','Создать вакансию','Мои отклики','Мои вакансии'):
+                            for label in ('Объявление о поиске работы','Создать вакансию','Мои отклики','Мои вакансии'):
                                 target=page.get_by_role('link',name=label,exact=True)
                                 expect(target).to_be_visible()
                                 self.assertGreaterEqual(target.bounding_box()['height'],44)

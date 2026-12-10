@@ -286,7 +286,7 @@ def publish(actor,data,draft=False):
 def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,publication_id=None):
     from django.core.paginator import Paginator
     if domain not in {'all','work','freelance','learning'}: raise Rejected('invalid workspace direction')
-    kinds=['work','freelance'] if domain=='work' else [domain] if domain in {'learning','freelance'} else list(DOMAINS)
+    kinds=[domain] if domain!='all' else list(DOMAINS)
     lock_members(actor)
     now=timezone.now()
     from .search import available_listings, listings as visible_listings
