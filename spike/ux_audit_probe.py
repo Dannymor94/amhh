@@ -964,3 +964,63 @@ class UXAudit(LiveServerTestCase):
         self.assertEqual(agreement.status,'completed')
         self.assertFalse(Review.objects.get(agreement=agreement,author_id=app.member_id).aggregate_consent)
         print('CORE_MARKET_BROWSER_PASS layouts=12',flush=True)
+
+    def test_release_personal_navigation(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        output=Path('ux-audit-evidence')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_employer')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    expect(page.locator('.identity')).to_have_text('demo_employer')
+                    checks=0
+                    for width in (320,390,768,1024,1440):
+                        page.set_viewport_size({'width':width,'height':900})
+                        page.goto(self.live_server_url+'/for-you/')
+                        nav=page.locator('nav.bottom' if width<=720 else 'nav.nav')
+                        for label,kind in [('Работа','work'),('Фриланс','freelance'),('Обучение','learning')]:
+                            nav.get_by_role('link',name=label,exact=True).click()
+                            expect(page).to_have_url(self.live_server_url+'/?kind='+kind)
+                            expect(nav.get_by_role('link',name=label,exact=True)).to_have_attribute('aria-current','page')
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                            checks+=1
+                        nav.get_by_role('link',name='Отклики',exact=True).click()
+                        expect(page.get_by_role('heading',name='Отклики',exact=True)).to_be_visible()
+                        expect(page.locator('#incoming')).to_be_visible()
+                        expect(page.locator('#publications')).to_have_count(0)
+                        page.get_by_role('link',name='Отправленные',exact=True).click()
+                        expect(page.locator('#outgoing')).to_be_visible()
+                        expect(page.locator('#incoming')).to_have_count(0)
+                        page.get_by_role('link',name='Приглашения',exact=True).click()
+                        expect(page.get_by_role('heading',name='Приглашения на вакансии')).to_be_visible()
+                        page.locator('.message-entry').click()
+                        expect(page.get_by_role('heading',name='Сообщения',exact=True)).to_be_visible()
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                        page.locator('.account-menu > summary').click()
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                        page.locator('.account-panel').get_by_role('link',name='Мои объявления',exact=True).click()
+                        expect(page.get_by_role('heading',name='Мои объявления',exact=True)).to_be_visible()
+                        expect(page.locator('#vacancies')).to_be_visible()
+                        expect(page.locator('#incoming')).to_have_count(0)
+                        page.locator('.account-menu > summary').click()
+                        page.locator('.account-panel').get_by_role('link',name='Сотрудничество',exact=True).click()
+                        expect(page.get_by_role('heading',name='Сотрудничество',exact=True).first).to_be_visible()
+                        expect(page.locator('#agreements')).to_be_visible()
+                        expect(page.locator('#publications')).to_have_count(0)
+                        page.locator('.profile-entry').click()
+                        expect(page.get_by_role('heading',name='Мой профиль',exact=True)).to_be_visible()
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                        if width in (390,1440):
+                            page.screenshot(path=str(output/f'release-profile-{width}.png'),full_page=True)
+                        checks+=6
+                    print(f'UX_RELEASE_NAV_PASS checks={checks}',flush=True)
+                finally: ctx.close()
+            finally: browser.close()
