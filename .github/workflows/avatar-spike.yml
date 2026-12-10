@@ -1,0 +1,38 @@
+name: Avatar dependency spike (synthetic only)
+on:
+  push:
+    branches: ['ux/avatar-spike']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Acquire hash-pinned candidate and inventory
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          mkdir "$work/wheels" "$work/mac"
+          cp requirements.lock "$work/core.lock"
+          echo 'Pillow==13.0.0' >> "$work/core.lock"
+          cp requirements.release-linux-x86_64-py313.lock "$work/hash.lock"
+          echo 'pillow==13.0.0 --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582' >> "$work/hash.lock"
+          python -m pip --isolated download --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --no-deps --require-hashes -r "$work/hash.lock" -d "$work/wheels"
+          echo 'pillow==13.0.0 --hash=sha256:f11a3c1358bb3c68012a7b1f41b223c3db9f7bfde90b481df028cfe1c3363313' > "$work/mac.lock"
+          python -m pip --isolated download --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --no-deps --require-hashes --platform macosx_11_0_arm64 --implementation cp --python-version 3.13 --abi cp313 -r "$work/mac.lock" -d "$work/mac"
+          python ops/wheel_inventory.py "$work/wheels" "$work/core.lock" requirements.demo.txt "$work/report"
+          python -m venv "$work/venv"
+          "$work/venv/bin/python" -m pip --isolated install --no-index --find-links "$work/wheels" --require-hashes -r "$work/report/runtime-wheel-candidate.lock"
+          "$work/venv/bin/python" -m pip check
+          "$work/venv/bin/python" ops/avatar_spike.py
+          python -m pip install pip-audit==2.10.1
+          python -m pip_audit --no-deps --disable-pip -r "$work/core.lock"
+          echo 'AVATAR_DEPENDENCY_CANDIDATE_PASS linux_hash=1 mac_arm64_hash=1'
