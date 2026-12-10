@@ -57,3 +57,16 @@ class RecruitmentTests(TransactionTestCase):
         self.assertFalse(Application.objects.exists())
         self.assertEqual(decide(self.candidate.pk,item.pk,'decline').status,'declined')
         with self.assertRaises(Rejected): decide(self.candidate.pk,item.pk,'accept')
+
+    def test_existing_closed_reply_disables_invitation_acceptance(self):
+        from .services import apply,decide_application
+        item=invite(self.owner.pk,self.profile.pk,self.listing.pk,0)
+        app=apply(self.listing.pk,self.candidate.pk)
+        decide_application(app.pk,self.candidate.pk,'withdraw')
+        self.client.force_login(self.candidate.user)
+        response=self.client.get('/me/hiring-invitations/')
+        self.assertContains(response,'Приглашение больше недоступно')
+        self.assertNotContains(response,'name="action" value="accept"')
+        with self.assertRaises(Rejected): decide(self.candidate.pk,item.pk,'accept')
+        self.assertEqual(Application.objects.count(),1)
+        self.assertFalse(Agreement.objects.exists())

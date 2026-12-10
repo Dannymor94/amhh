@@ -77,11 +77,14 @@ def page(actor,number=1):
     visible=set(listings().filter(pk__in=[r.listing_id for r in rows]).values_list('pk',flat=True))
     available=set(available_listings().filter(pk__in=visible).values_list('pk',flat=True))
     profiles={p.member_id:p for p in Profile.objects.filter(member_id__in=[r.candidate_id for r in rows],member__active=True,discoverable=True,moderation_hidden=False)}
+    existing={(a['listing_id'],a['member_id']):a for a in Application.objects.filter(listing_id__in=[r.listing_id for r in rows],member_id=actor).values('listing_id','member_id','status','listing_content_revision')}
     for r in rows:
+        app=existing.get((r.listing_id,r.candidate_id))
+        reply_ok=app is None or (app['status']=='pending' and app['listing_content_revision']==r.listing.content_revision)
         r.own=r.listing.owner_id==actor
         r.visible=r.own or r.listing_id in visible
         r.profile=profiles.get(r.candidate_id) if r.own else None
-        r.can_accept=not r.own and r.status=='pending' and r.listing_id in available and r.listing_content_revision==r.listing.content_revision and r.listing.owner.active and not blocked(r.listing.owner_id,actor) and bool(profiles.get(actor) and profiles[actor].contact_opt_in)
+        r.can_accept=reply_ok and not r.own and r.status=='pending' and r.listing_id in available and r.listing_content_revision==r.listing.content_revision and r.listing.owner.active and not blocked(r.listing.owner_id,actor) and bool(profiles.get(actor) and profiles[actor].contact_opt_in)
     return rows,pager
 
 @transaction.atomic

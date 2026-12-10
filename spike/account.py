@@ -346,7 +346,7 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,pu
         candidate_ids={item['member_id'] for item in incoming+incoming_history}
         profiles={row['member_id']:row for row in Profile.objects.filter(
             member_id__in=candidate_ids,member__active=True,discoverable=True,moderation_hidden=False
-        ).values('id','member_id','headline')}
+        ).values('id','member_id','headline','display_name')}
         for item in incoming+incoming_history:
             item['candidate_profile']=profiles.get(item['member_id'])
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(
