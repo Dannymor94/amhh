@@ -132,6 +132,10 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    resume_experience=models.JSONField(default=list,blank=True)
+    resume_education=models.JSONField(default=list,blank=True)
+    resume_projects=models.JSONField(default=list,blank=True)
+    desired_salary=models.PositiveIntegerField(null=True,blank=True)
     employer_discoverable=models.BooleanField(default=False)
     employer_name=models.CharField(max_length=120,blank=True,default='')
     employer_about=models.TextField(blank=True,default='')
@@ -600,3 +604,13 @@ class ApplicationMessage(models.Model):
     class Meta:
         constraints=[models.UniqueConstraint(fields=('application','sender','nonce'),name='one_application_message_nonce')]
         indexes=[models.Index(fields=('application','id'),name='app_message_thread_idx'),models.Index(fields=('sender','created_at'),name='app_message_sender_time')]
+
+class ResumeDraft(models.Model):
+    member=models.OneToOneField(Member,on_delete=models.PROTECT)
+    profile_revision=models.PositiveBigIntegerField(default=0)
+    revision=models.PositiveBigIntegerField(default=1)
+    step=models.PositiveSmallIntegerField(default=1)
+    data=models.JSONField(default=dict)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[models.CheckConstraint(condition=models.Q(step__gte=1,step__lte=5),name='valid_resume_step')]

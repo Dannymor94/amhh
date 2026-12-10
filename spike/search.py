@@ -78,7 +78,7 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
         skill_filter=Q()
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
-        profiles=profiles.annotate(document=SearchVector('headline','summary','experience','education','portfolio','display_name',config='russian')).filter(Q(document=query)|skill_filter).distinct()
+        profiles=profiles.annotate(document=SearchVector('headline','summary','experience','education','portfolio','display_name','resume_experience','resume_education','resume_projects',config='russian')).filter(Q(document=query)|skill_filter).distinct()
     rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','employer_linked','owner_id',*KEYS),LIMIT,listing_page)
     people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region','display_name','work_format'),LIMIT,profile_page)
     decorate(rows)

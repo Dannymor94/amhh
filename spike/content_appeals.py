@@ -60,7 +60,7 @@ def inspect(actor,pk):
         'description':obj.description if public and kind=='listing' else obj.summary if resume_public else '',
         'employer_name':obj.company_name if public and kind=='listing' else obj.employer_name if company_public else '',
         'employer_about':obj.employer_about if company_public else '',
-        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests')]] if resume_public else [],
+        'professional_fields':[(label,getattr(obj,key)) for label,key in [('Имя','display_name'),('Опыт','experience'),('Образование','education'),('Портфолио','portfolio'),('Интересы','interests'),('Записи опыта','resume_experience'),('Записи образования','resume_education'),('Проекты','resume_projects'),('Желаемая зарплата','desired_salary')]] if resume_public else [],
         'revision':obj.revision,'open':ticket.status=='open' and not case.decision}
 
 @transaction.atomic

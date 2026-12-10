@@ -46,6 +46,8 @@ class ProfileForm(forms.Form):
         data=super().clean()
         if data.get('open_to_opportunities') and not data.get('discoverable'):
             self.add_error('discoverable','Для этого статуса включите видимость профиля.')
+        if data.get('work_format') in {'onsite','hybrid'} and not data.get('region','').strip():
+            self.add_error('region','Укажите город для очной или гибридной работы.')
         if data.get('contact_opt_in') and not data.get('discoverable'):
             self.add_error('discoverable','Для запросов включите видимость профиля.')
         return data
@@ -210,6 +212,7 @@ def save_profile(actor,data):
         setattr(p,key,value.strip())
     work_format=data.get('work_format','')
     if work_format not in {'','remote','onsite','hybrid'}: raise Rejected('invalid work format')
+    if work_format in {'onsite','hybrid'} and not p.region: raise Rejected('city required')
     p.work_format=work_format
     p.reputation_opt_in=bool(data.get('reputation_opt_in',False) and p.discoverable)
     p.contact_opt_in=bool(data.get('contact_opt_in',False) and p.discoverable)

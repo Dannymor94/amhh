@@ -837,7 +837,8 @@ class UXAudit(LiveServerTestCase):
                     expect(page.locator('.identity')).to_have_text(username)
                     page.locator('.profile-entry').click()
                     expect(page.get_by_role('heading',name='Мой профиль',exact=True)).to_be_visible()
-                candidate.get_by_role('link',name='Редактировать резюме').click()
+                # Legacy full editor remains supported; wizard has its own regression.
+                candidate.goto(self.live_server_url+'/me/profile/')
                 candidate.locator('#id_display_name').fill('Синтетический кандидат UX')
                 candidate.locator('#id_headline').fill('Инженер автоматизации')
                 candidate.locator('#id_education').fill('Учебный пример образования')

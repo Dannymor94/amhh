@@ -14,8 +14,8 @@ from .services import Rejected
 
 MAX_ROWS=5000
 # Explicit schema coverage. Any added model or Member FK requires a new review.
-MODELS={'member','listing','application','agreement','confirmation','outboxevent','eventreceipt','recoveryaction','workerheartbeat','termsrevision','termsapproval','skill','profile','message','review','initiative','initiativevote','learninggroup','groupinterest','gratitude','supportticket','invitation','membershipdecision','notification','automationrules','agreementdispute','initiativedecision','marketsubscription','recurringneed','marketsnapshot','authattemptbucket','recoverycode','privacyrequest','adminaction','financereport','initiativereviewgrant','initiativeacceptance','ticketappeal','requestbudgetbucket','contactrequest','contentreport','contactblock','adminhandover','favoritelisting','savedsearch','cancellationproposal','agreementmilestone','tickethandoff','contentappeal','marketweek','budgetplan','financereview','candidateinvitation','applicationmessage'}
-PERSONAL={('favoritelisting','member'),('savedsearch','member'),('profile','member'),('listing','owner'),('marketsubscription','member'),('recoverycode','member'),('notification','member')}
+MODELS={'member','listing','application','agreement','confirmation','outboxevent','eventreceipt','recoveryaction','workerheartbeat','termsrevision','termsapproval','skill','profile','message','review','initiative','initiativevote','learninggroup','groupinterest','gratitude','supportticket','invitation','membershipdecision','notification','automationrules','agreementdispute','initiativedecision','marketsubscription','recurringneed','marketsnapshot','authattemptbucket','recoverycode','privacyrequest','adminaction','financereport','initiativereviewgrant','initiativeacceptance','ticketappeal','requestbudgetbucket','contactrequest','contentreport','contactblock','adminhandover','favoritelisting','savedsearch','cancellationproposal','agreementmilestone','tickethandoff','contentappeal','marketweek','budgetplan','financereview','candidateinvitation','applicationmessage','resumedraft'}
+PERSONAL={('resumedraft','member'),('favoritelisting','member'),('savedsearch','member'),('profile','member'),('listing','owner'),('marketsubscription','member'),('recoverycode','member'),('notification','member')}
 RETAIN={('invitation','used_by'),('membershipdecision','member'),('privacyrequest','member')}
 SHARED={('applicationmessage','sender'),('candidateinvitation','candidate'),('financereview','reviewer'),('budgetplan','author'),('budgetplan','reviewer'),('contentappeal','reviewer'),('tickethandoff','source'),('tickethandoff','target'),('agreementmilestone','proposed_by'),('agreementmilestone','responsible'),('cancellationproposal','proposed_by'),('adminhandover','source'),('adminhandover','target'),('contactblock','owner'),('contactblock','target'),('contactrequest','sender'),('contactrequest','recipient'),('application','member'),('confirmation','member'),('recoveryaction','actor'),('termsrevision','proposed_by'),('termsapproval','member'),('message','sender'),('review','author'),('initiative','author'),('initiativevote','member'),('learninggroup','organizer'),('groupinterest','member'),('gratitude','member'),('supportticket','author'),('supportticket','assignee'),('supportticket','conflict_member'),('invitation','issuer'),('membershipdecision','reviewer'),('agreementdispute','resolver'),('initiativedecision','reviewer'),('privacyrequest','acknowledged_by'),('adminaction','actor'),('financereport','publisher'),('initiativereviewgrant','grantor'),('initiativereviewgrant','reviewer'),('initiativeacceptance','reviewer'),('ticketappeal','reviewer')}
 
@@ -88,6 +88,7 @@ def _minimize(request_id,confirmation=None):
         if confirmation is not None: raise Rejected('shared records require separate approved policy')
         return base
     profiles=bounded_ids(m.Profile.objects.filter(member=member))
+    drafts=list(m.ResumeDraft.objects.filter(member=member).values_list('pk','revision'))
     watches=bounded_ids(m.MarketSubscription.objects.filter(member=member))
     skill_ids=set(bounded_ids(m.Skill.objects.filter(profile__pk__in=profiles).distinct()))
     skill_ids.update(bounded_ids(m.Skill.objects.filter(listing__pk__in=listing_ids).distinct()))
@@ -99,8 +100,8 @@ def _minimize(request_id,confirmation=None):
     sessions=collect_sessions(user.pk)
     recurring=bounded_ids(m.RecurringNeed.objects.filter(listing_id__in=listing_ids))
     recovery=bounded_ids(m.RecoveryCode.objects.filter(member=member))
-    counts={'profiles':len(profiles),'listings':len(listing_ids),'subscriptions':len(watches),'notifications':len(own_notices),'derived_listing_notifications':len(derived),'sessions':len(sessions),'recurrences':len(recurring),'recovery_codes':len(recovery),'candidate_unused_skills':len(skill_ids),'auth_accounts':1,'favorites_and_derived':len(favorites),'saved_searches':len(searches)}
-    token=plan_digest({'request':request.pk,'request_updated':request.updated_at,'member':member.pk,'user':user.pk,'reviewer':reviewer.pk,'ids':[profiles,listing_ids,watches,own_notices,derived,sessions,recurring,recovery,sorted(skill_ids),favorites,searches]})
+    counts={'resume_drafts':len(drafts),'profiles':len(profiles),'listings':len(listing_ids),'subscriptions':len(watches),'notifications':len(own_notices),'derived_listing_notifications':len(derived),'sessions':len(sessions),'recurrences':len(recurring),'recovery_codes':len(recovery),'candidate_unused_skills':len(skill_ids),'auth_accounts':1,'favorites_and_derived':len(favorites),'saved_searches':len(searches)}
+    token=plan_digest({'request':request.pk,'request_updated':request.updated_at,'member':member.pk,'user':user.pk,'reviewer':reviewer.pk,'ids':[profiles,drafts,listing_ids,watches,own_notices,derived,sessions,recurring,recovery,sorted(skill_ids),favorites,searches]})
     if confirmation is None: return dict(base,counts=counts,confirmation=token)
     if not isinstance(confirmation,str) or not hmac.compare_digest(token,confirmation): raise Rejected('plan changed or confirmation invalid')
     # Only independently owned records and explicitly derived system notices.
@@ -110,6 +111,7 @@ def _minimize(request_id,confirmation=None):
     m.RecurringNeed.objects.filter(pk__in=recurring).delete()
     m.MarketSubscription.objects.filter(pk__in=watches).delete()
     m.RecoveryCode.objects.filter(pk__in=recovery).delete()
+    m.ResumeDraft.objects.filter(member=member).delete()
     m.Profile.objects.filter(pk__in=profiles).delete()
     m.Listing.objects.filter(pk__in=listing_ids).delete()
     removed_skills,_=m.Skill.objects.filter(pk__in=skill_ids,profile__isnull=True,listing__isnull=True,marketsubscription__isnull=True).delete()

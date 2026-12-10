@@ -137,6 +137,7 @@ class BrowserProbe(LiveServerTestCase):
                 expect(candidate.get_by_role('heading',name='Найдите свою возможность')).to_be_visible()
                 candidate.goto(self.live_server_url+'/more/')
                 expect(candidate.get_by_role('link',name='Приглашения')).to_have_count(0)
+                candidate.locator('.account-menu > summary').click()
                 candidate.get_by_role('button',name='Выйти').click()
                 expect(candidate.get_by_role('heading',name='Вход в AM HH')).to_be_visible()
                 self.assertEqual(candidate.request.get(self.live_server_url+'/').status,404)

@@ -10,7 +10,8 @@ PAGE_SIZE=100
 # Explicit allowlist: never serialize auth hashes, code/nonce/digests, raw event
 # payloads, other people's messages/reviews, admin notes or session data.
 SECTIONS={
-    'profile':(m.Profile,'member_id',('id','headline','summary','experience','interests','region','display_name','education','portfolio','work_format','employer_name','employer_about','employer_discoverable','reputation_opt_in','contact_opt_in','moderation_hidden','discoverable','recommendations_opt_in','open_until','revision')),
+    'resume_draft':(m.ResumeDraft,'member_id',('id','data','step','updated_at')),
+    'profile':(m.Profile,'member_id',('id','resume_experience','resume_education','resume_projects','desired_salary','headline','summary','experience','interests','region','display_name','education','portfolio','work_format','employer_name','employer_about','employer_discoverable','reputation_opt_in','contact_opt_in','moderation_hidden','discoverable','recommendations_opt_in','open_until','revision')),
     'listings':(m.Listing,'owner_id',('id','kind','intent','format','title','description','company_name','employer_linked','price_text','duration_text','region','pay_mode','pay_unit','pay_min','pay_max','moderation_hidden','status','capacity','expires_at','revision')),
     'applications':(m.Application,'member_id',('id','listing_id','body','status')),
     'application_messages':(m.ApplicationMessage,'sender_id',('id','application_id','body','created_at')),

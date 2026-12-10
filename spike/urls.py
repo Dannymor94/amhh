@@ -3,7 +3,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views, guide_views
 
-from . import recruitment_views, negotiation_views, messaging_views
+from . import recruitment_views, negotiation_views, messaging_views, resume_views
 
 urlpatterns = [
     path('applications/<int:pk>/conversation/',negotiation_views.page,name='application_chat'),
@@ -74,6 +74,8 @@ urlpatterns = [
     path('me/cooperation/',account_views.workspace_page,{'section':'cooperation'},name='my_cooperation'),
     path('messages/',messaging_views.page,name='messages'),
     path('me/profile/',account_views.profile_edit,name='profile_edit'),
+    path('me/resume/',resume_views.builder,name='resume_builder'),
+    path('me/resume/discard/',resume_views.discard,name='resume_discard'),
     path('me/professional/',account_views.profile_home,name='profile_home'),
     path('me/company/',account_views.company_edit,name='company_edit'),
     path('companies/<int:pk>/',account_views.company_page,name='company_page'),
