@@ -60,6 +60,7 @@ urlpatterns = [
     path('agreements/<int:pk>/review/',conversation_views.review_send,name='review_send'),
     path('me/',account_views.workspace_page,name='workspace'),
     path('me/profile/',account_views.profile_edit,name='profile_edit'),
+    path('me/professional/',account_views.profile_home,name='profile_home'),
     path('profiles/<int:pk>/',contact_views.profile,name='profile_detail'),
     path('contacts/',contact_views.contacts,name='contacts'),
     path('contacts/blocks/',contact_views.block_list,name='contact_blocks'),

@@ -74,14 +74,15 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
         listing_skill=Q()
         for term in terms:
             listing_skill |= Q(skills__name__iexact=term)
-        qs=qs.annotate(document=SearchVector('title','description',config='russian')).filter(Q(document=query)|listing_skill).distinct()
+        qs=qs.annotate(document=SearchVector('title','description','company_name',config='russian')).filter(Q(document=query)|listing_skill).distinct()
         skill_filter=Q()
         for term in terms:
             skill_filter |= Q(skills__name__iexact=term)
-        profiles=profiles.annotate(document=SearchVector('headline','summary',config='russian')).filter(Q(document=query)|skill_filter).distinct()
-    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text',*KEYS),LIMIT,listing_page)
-    people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region'),LIMIT,profile_page)
+        profiles=profiles.annotate(document=SearchVector('headline','summary','experience','education','portfolio','display_name',config='russian')).filter(Q(document=query)|skill_filter).distinct()
+    rows,listing_pager=([],None) if kind in {'people','open'} else page_rows(qs.order_by('-id').values('id','kind','intent','format','title','description','capacity','reserved','price_text','duration_text','company_name','owner_id',*KEYS),LIMIT,listing_page)
+    people,profile_pager=([],None) if kind in DOMAINS else page_rows(profiles.order_by('-id').values('id','headline','summary','is_open','region','display_name','work_format'),LIMIT,profile_page)
     decorate(rows)
+    decorate_market_identity(rows)
     saved=set(FavoriteListing.objects.filter(member_id=actor,listing_id__in=[r['id'] for r in rows]).values_list('listing_id',flat=True))
     for row in rows:
         row['favorite']=row['id'] in saved
@@ -95,10 +96,11 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
 @transaction.atomic
 def visible_listing(actor,pk):
     lock_members(actor)
-    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden',*KEYS).first()
+    row=Listing.objects.filter(pk=pk).filter(Q(owner_id=actor)|Q(owner__active=True,moderation_hidden=False,status='active',expires_at__gt=timezone.now())).values('id','kind','intent','format','title','description','capacity','owner_id','price_text','duration_text','content_revision','status','moderation_hidden','company_name',*KEYS).first()
     if row is None:
         raise Rejected('not found')
-    owner=row.pop('owner_id')
+    owner=row['owner_id']
+    decorate_market_identity([row])
     row['own']=owner==actor
     row['favorite']=FavoriteListing.objects.filter(member_id=actor,listing_id=pk).exists()
     own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status','listing_content_revision').first()
@@ -111,6 +113,16 @@ def visible_listing(actor,pk):
     row['intent_label']=LABELS[row['intent']]
     row['matches']=matches_for_listing(pk,actor) if row['free'] else []
     return row
+
+def decorate_market_identity(rows):
+    # Only public profile data on already-authorized listing results.
+    if not rows: return
+    owners={r['owner_id'] for r in rows}
+    profiles={p['member_id']:p for p in Profile.objects.filter(member_id__in=owners,member__active=True,discoverable=True,moderation_hidden=False).values('id','member_id','display_name','headline')}
+    counts={p['listing_id']:p['n'] for p in Application.objects.filter(listing_id__in=[r['id'] for r in rows],member__active=True).values('listing_id').annotate(n=Count('pk'))}
+    for r in rows:
+        r['author_profile']=profiles.get(r.pop('owner_id'))
+        r['replies_count']=counts.get(r['id'],0)
 
 def matches_for_listing(pk,actor,now=None):
     # Caller must be inside atomic transaction and hold the active actor lock.

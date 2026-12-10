@@ -25,9 +25,13 @@ class StaleProfile(Rejected):
 
 class ProfileForm(forms.Form):
     revision=forms.IntegerField(min_value=0,widget=forms.HiddenInput)
+    display_name=forms.CharField(max_length=120,required=False,label='Имя для профессионального профиля')
     headline=forms.CharField(max_length=120,label='Профессия или специализация')
     summary=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='О себе')
-    experience=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='Опыт и примеры работ (без чужих персональных данных)')
+    experience=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':4}),label='Опыт работы: организация, должность, период, достижения')
+    education=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Образование: учебное заведение, специальность, год')
+    portfolio=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Портфолио: примеры работ (без чужих персональных данных)')
+    work_format=forms.ChoiceField(choices=[('','Не указан'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид')],required=False,label='Предпочтительный формат работы')
     interests=forms.CharField(max_length=1000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Что хочу развивать')
     region=forms.CharField(max_length=120,required=False,label='Город или регион (необязательно, без адреса)')
     contact_opt_in=forms.BooleanField(required=False,label='Разрешить личные запросы на знакомство')
@@ -57,6 +61,7 @@ class ListingForm(forms.Form):
     pay_max=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма до, ₽ (для фиксированной суммы повторите значение)')
     price_text=forms.CharField(max_length=120,required=False,label='Дополнительные условия оплаты или бюджета')
     duration_text=forms.CharField(max_length=120,required=False,label='Сроки')
+    company_name=forms.CharField(max_length=120,required=False,label='Название компании или работодателя (необязательно)')
     title=forms.CharField(max_length=120,label='Название')
     description=forms.CharField(max_length=4000,widget=forms.Textarea(attrs={'rows':5}),label='Описание и условия')
     capacity=forms.IntegerField(min_value=1,max_value=100,label='Количество мест или договорённостей',initial=1)
@@ -178,7 +183,7 @@ def profile_initial(actor):
     lock_members(actor)
     p=Profile.objects.filter(member_id=actor).first()
     if not p: return {'revision':0}
-    return {'revision':p.revision,'headline':p.headline,'summary':p.summary,'experience':p.experience,'interests':p.interests,'region':p.region,'contact_opt_in':p.contact_opt_in,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
+    return {'revision':p.revision,'display_name':p.display_name,'education':p.education,'portfolio':p.portfolio,'work_format':p.work_format,'headline':p.headline,'summary':p.summary,'experience':p.experience,'interests':p.interests,'region':p.region,'contact_opt_in':p.contact_opt_in,'discoverable':p.discoverable,'recommendations_opt_in':p.recommendations_opt_in,'open_to_opportunities':bool(p.discoverable and p.open_until and p.open_until>timezone.now()),
             'skills':', '.join(p.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
@@ -198,10 +203,13 @@ def save_profile(actor,data):
     if p is None: p=Profile(member_id=actor,revision=1)
     else: p.revision+=1
     for key in ('headline','summary','discoverable'): setattr(p,key,data[key])
-    for key,limit in [('experience',2000),('interests',1000),('region',120)]:
+    for key,limit in [('experience',2000),('interests',1000),('region',120),('display_name',120),('education',2000),('portfolio',2000)]:
         value=data.get(key,'')
         if not isinstance(value,str) or len(value)>limit: raise Rejected('invalid profile metadata')
         setattr(p,key,value.strip())
+    work_format=data.get('work_format','')
+    if work_format not in {'','remote','onsite','hybrid'}: raise Rejected('invalid work format')
+    p.work_format=work_format
     p.contact_opt_in=bool(data.get('contact_opt_in',False) and p.discoverable)
     p.recommendations_opt_in=bool(data.get('recommendations_opt_in',False))
     p.open_until=timezone.now()+timedelta(days=30) if data.get('open_to_opportunities') and p.discoverable else None
@@ -234,6 +242,10 @@ def publication_payload(data):
     payload={'kind':kind,'intent':intent,'format':fmt,'title':data['title'].strip(),
         'description':data['description'].strip(),'capacity':data['capacity'],'price_text':data.get('price_text','').strip(),
         'duration_text':data.get('duration_text','').strip()}
+    company=data.get('company_name','')
+    if not isinstance(company,str) or len(company)>120 or (company.strip() and intent!='hire'):
+        raise Rejected('invalid employer name')
+    payload['company_name']=' '.join(company.split())
     try: payload.update(metadata(data))
     except ValueError as exc: raise Rejected('invalid compensation or region') from exc
     return payload,skills
@@ -246,7 +258,8 @@ def publish(actor,data,draft=False):
     if nonce is not None and not isinstance(nonce,UUID): raise Rejected('invalid publication nonce')
     if type(draft) is not bool: raise Rejected('invalid draft flag')
     digest_payload={**payload,'skills':skills}
-    # Preserve pre-migration nonce digest for default metadata.
+    # Preserve pre-migration nonce digest for default metadata and an unnamed employer.
+    if not payload['company_name']: digest_payload.pop('company_name')
     if all(payload[key]==value for key,value in DEFAULTS.items()):
         for key in KEYS: digest_payload.pop(key)
     if draft: digest_payload['draft']=True
@@ -359,7 +372,7 @@ def listing_initial(actor,pk):
     lock_members(actor)
     item=Listing.objects.filter(pk=pk,owner_id=actor).first()
     if not item: raise Rejected('not found')
-    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text',*KEYS)}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
+    return {k:getattr(item,k) for k in ('moderation_hidden','revision','kind','intent','format','title','description','capacity','price_text','duration_text','company_name',*KEYS)}|{'skills':', '.join(item.skills.order_by('name').values_list('name',flat=True))}
 
 @transaction.atomic
 def update_listing(actor,pk,data):

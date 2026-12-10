@@ -9,6 +9,16 @@ from .services import accept, decide_application, Rejected
 from .models import Application
 
 @never_cache
+@require_GET
+def profile_home(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    from .professional import personal_profile
+    try: data=personal_profile(actor)
+    except Rejected: return denied()
+    return render(request,'spike/professional.html',data)
+
+@never_cache
 @csrf_protect
 @require_http_methods(['GET','POST'])
 def profile_edit(request):
@@ -21,9 +31,9 @@ def profile_edit(request):
             except StaleProfile:
                 form.add_error(None,'Профиль изменён в другой сессии. Откройте свежую форму и перенесите изменения вручную.')
                 return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль'},status=409)
-            return redirect('workspace')
+            return redirect('profile_home')
     except Rejected: return denied()
-    return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль'})
+    return render(request,'spike/editor.html',{'form':form,'heading':'Мой профиль и резюме'})
 
 @never_cache
 @csrf_protect

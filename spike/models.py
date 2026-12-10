@@ -14,6 +14,7 @@ class Member(models.Model):
         constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
 class Listing(models.Model):
+    company_name=models.CharField(max_length=120,blank=True,default='')
     moderation_hidden=models.BooleanField(default=False)
     owner = models.ForeignKey(Member, on_delete=models.PROTECT)
     kind = models.CharField(max_length=16, default='freelance')
@@ -129,6 +130,10 @@ class Skill(models.Model):
     name = models.CharField(max_length=120, unique=True)
 
 class Profile(models.Model):
+    display_name=models.CharField(max_length=120,blank=True,default='')
+    education=models.TextField(blank=True,default='')
+    portfolio=models.TextField(blank=True,default='')
+    work_format=models.CharField(max_length=16,blank=True,default='')
     moderation_hidden=models.BooleanField(default=False)
     revision = models.PositiveBigIntegerField(default=1)
     member = models.OneToOneField(Member, on_delete=models.PROTECT)
