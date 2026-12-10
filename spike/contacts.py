@@ -22,8 +22,10 @@ def profile_detail(actor,pk):
     if not p: raise Rejected('not found')
     can_request=p.member_id!=actor and p.contact_opt_in and not blocked(actor,p.member_id) and not ContactRequest.objects.filter(sender_id=actor,recipient_id=p.member_id).exists()
     from .professional import public_ratings
+    from .search import available_listings
+    can_invite=p.member_id!=actor and p.contact_opt_in and p.discoverable and not p.moderation_hidden and not blocked(actor,p.member_id) and available_listings().filter(owner_id=actor,intent='hire').exists()
     ratings=public_ratings({p.member_id}).get(p.member_id,{})
-    return {'person':p,'skills':list(p.skills.order_by('name').values_list('name',flat=True)[:20]),'can_request':can_request,'own':p.member_id==actor,'public_ratings':list(ratings.values())}
+    return {'person':p,'skills':list(p.skills.order_by('name').values_list('name',flat=True)[:20]),'can_request':can_request,'own':p.member_id==actor,'public_ratings':list(ratings.values()),'can_invite':can_invite}
 
 @transaction.atomic
 def send_request(actor,pk,body):

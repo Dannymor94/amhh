@@ -338,7 +338,7 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,pu
     if selected: incoming_rows=incoming_rows.filter(listing_id=selected['id'])
     incoming=lane('incoming',incoming_rows.filter(status='pending')
                   .annotate(available=Exists(available),reverse_open=Exists(reverse)).order_by('-pk')
-                  .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision'))
+                  .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision','hiring_stage'))
     incoming_history=lane('incoming_history',incoming_rows.exclude(status='pending').order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id'))
     if selected:
@@ -358,8 +358,14 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,pu
     if selected: agreements=agreements.filter(application__listing_id=selected['id'])
     ongoing=lane('agreements',agreements.filter(status__in=['active','amending','disputed']))
     finished=lane('finished',agreements.filter(status__in=['completed','cancelled']))
-    outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).exclude(listing_content_revision=F('listing__content_revision')).exists()
-    return {'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'selected_freelance':selected_freelance,'selected_other':selected_other,'selected_publication':selected,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
+    outgoing_needs_action=Application.objects.filter(member_id=actor,status='pending',listing__kind__in=kinds).filter(Exists(visible),Exists(available)).exclude(listing_content_revision=F('listing__content_revision')).exists()
+    hiring_counts={}
+    if selected_vacancy:
+        hiring_counts={r['hiring_stage']:r['n'] for r in incoming_rows.filter(status='pending').values('hiring_stage').annotate(n=Count('pk'))}
+        hiring_counts['accepted']=incoming_rows.filter(status='accepted').count()
+        hiring_counts['rejected']=incoming_rows.filter(status='rejected').count()
+
+    return {'hiring_counts':hiring_counts,'outgoing_needs_action':outgoing_needs_action,'vacancies':vacancies,'selected_vacancy':selected_vacancy,'selected_freelance':selected_freelance,'selected_other':selected_other,'selected_publication':selected,'own':own,'incoming':incoming,'incoming_history':incoming_history,'outgoing':outgoing,'agreements':ongoing+finished,'domain':domain,
             'ongoing':ongoing,'finished':finished,'navigation':navigation}
 
 

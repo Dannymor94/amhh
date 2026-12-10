@@ -3,7 +3,13 @@ from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views, guide_views
 
+from . import recruitment_views
+
 urlpatterns = [
+    path('me/hiring-invitations/',recruitment_views.invitations,name='hiring_invitations'),
+    path('profiles/<int:pk>/invite/',recruitment_views.invite,name='candidate_invite'),
+    path('hiring-invitations/<int:pk>/decision/',recruitment_views.decision,name='candidate_invite_decision'),
+    path('applications/<int:pk>/hiring-stage/',recruitment_views.stage,name='hiring_stage'),
     path('more/',views.more,name='more'),
     path('guide/',guide_views.page,name='guide'),
     path('saved/',saved_market_views.saved,name='saved_market'),

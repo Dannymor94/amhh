@@ -52,6 +52,7 @@ class Listing(models.Model):
             models.UniqueConstraint(fields=('owner','publish_nonce'),name='one_publication_per_nonce')]
 
 class Application(models.Model):
+    hiring_stage=models.CharField(max_length=16,default='new')
     listing = models.ForeignKey(Listing, on_delete=models.PROTECT)
     member = models.ForeignKey(Member, on_delete=models.PROTECT)
     listing_content_revision = models.PositiveBigIntegerField(default=0)
@@ -60,7 +61,7 @@ class Application(models.Model):
     body = models.TextField(blank=True,default='')
     class Meta:
         constraints = [models.UniqueConstraint(fields=['listing','member'], name='one_application_per_member'),
-            models.CheckConstraint(condition=models.Q(accepted=True,status='accepted')|models.Q(accepted=False,status__in=['pending','rejected','withdrawn']),name='consistent_application_state')]
+            models.CheckConstraint(condition=models.Q(accepted=True,status='accepted')|models.Q(accepted=False,status__in=['pending','rejected','withdrawn']),name='consistent_application_state'),models.CheckConstraint(condition=models.Q(hiring_stage__in=['new','screening','interview']),name='valid_hiring_stage')]
 
 class Agreement(models.Model):
     application = models.OneToOneField(Application, on_delete=models.PROTECT)
@@ -575,3 +576,15 @@ class FinanceReview(models.Model):
     created_at=models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(decision__in=['checked','discrepancy']),name='valid_finance_review')]
+
+class CandidateInvitation(models.Model):
+    listing=models.ForeignKey(Listing,on_delete=models.PROTECT)
+    candidate=models.ForeignKey(Member,on_delete=models.PROTECT)
+    listing_content_revision=models.PositiveBigIntegerField()
+    status=models.CharField(max_length=16,default='pending')
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=('listing','candidate'),name='one_candidate_invite_per_listing'),
+            models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','declined','withdrawn']),name='valid_candidate_invite_state'),
+        ]
