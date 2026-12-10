@@ -588,3 +588,13 @@ class CandidateInvitation(models.Model):
             models.UniqueConstraint(fields=('listing','candidate'),name='one_candidate_invite_per_listing'),
             models.CheckConstraint(condition=models.Q(status__in=['pending','accepted','declined','withdrawn']),name='valid_candidate_invite_state'),
         ]
+
+class ApplicationMessage(models.Model):
+    application=models.ForeignKey(Application,on_delete=models.PROTECT)
+    sender=models.ForeignKey(Member,on_delete=models.PROTECT)
+    nonce=models.UUIDField()
+    body=models.TextField()
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('application','sender','nonce'),name='one_application_message_nonce')]
+        indexes=[models.Index(fields=('application','id'),name='app_message_thread_idx'),models.Index(fields=('sender','created_at'),name='app_message_sender_time')]

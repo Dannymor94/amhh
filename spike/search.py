@@ -103,8 +103,9 @@ def visible_listing(actor,pk):
     decorate_market_identity([row])
     row['own']=owner==actor
     row['favorite']=FavoriteListing.objects.filter(member_id=actor,listing_id=pk).exists()
-    own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('status','listing_content_revision').first()
+    own_reply=Application.objects.filter(listing_id=pk,member_id=actor).values('id','status','listing_content_revision').first()
     row['needs_reconfirm']=bool(own_reply and own_reply['status']=='pending' and own_reply['listing_content_revision']!=row['content_revision'])
+    row['application_id']=own_reply['id'] if own_reply else None
     row['applied']=own_reply is not None
     row['reply_status']=own_reply['status'] if own_reply else ''
     row['agreement_id']=Agreement.objects.filter(application__listing_id=pk,application__member_id=actor).values_list('pk',flat=True).first() if row['reply_status']=='accepted' else None

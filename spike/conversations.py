@@ -39,7 +39,7 @@ def thread(pk,actor,page=1):
     milestones=list(AgreementMilestone.objects.filter(agreement=row).order_by('pk')[:20])
     for item in milestones: item.overdue=bool(item.due_date and item.due_date<timezone.localdate() and item.status in {'planned','submitted'})
     return {'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
-            'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'status':row.status,'revision':row.revision,'terms':row.terms},
+            'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'application_id':row.application_id,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
             'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}

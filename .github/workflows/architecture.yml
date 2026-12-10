@@ -5,6 +5,7 @@ on:
       - spike/architecture-v03
       - ux/context-v2
       - core-market/v1
+      - release/ready-v1
   workflow_dispatch:
 permissions:
   contents: read
