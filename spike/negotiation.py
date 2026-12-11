@@ -32,7 +32,7 @@ def writable(row):
 def page(actor,pk,number=1):
     lock_members(actor)
     row=scope(actor,pk)
-    messages,pager=page_rows(ApplicationMessage.objects.filter(application_id=pk).order_by('-pk').values('sender_id','body','created_at'),50,number)
+    messages,pager=page_rows(ApplicationMessage.objects.filter(application_id=pk).order_by('-pk').values('pk','sender_id','body','created_at'),50,number)
     visible=row.listing.owner_id==actor or listings().filter(pk=row.listing_id).exists()
     agreement=Agreement.objects.filter(application_id=pk).values_list('pk',flat=True).first()
     from .avatars import participant_identities
