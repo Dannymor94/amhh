@@ -60,3 +60,24 @@ def chat_read(request,pk):
         count=mark_chat_read(actor,pk,agreement,[number(v) for v in early],[number(v) for v in later])
     except (ValueError,Rejected): return denied()
     return JsonResponse({'updated':count})
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def open_notice(request,pk):
+    from django.db import transaction
+    from .models import Notification
+    from .services import lock_members
+    actor=actor_id(request)
+    if actor is None: return denied()
+    with transaction.atomic():
+        try: lock_members(actor)
+        except Rejected: return denied()
+        row=Notification.objects.filter(pk=pk,member_id=actor).first()
+        if row is None: return denied()
+        from .notifications import notice_destination
+        destination,_=notice_destination(row.kind,row.object_id)
+        mark_read(actor,pk)
+    # Destination GET independently checks authorization; no business action.
+    return redirect(destination)
