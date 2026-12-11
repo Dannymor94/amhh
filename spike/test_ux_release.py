@@ -82,3 +82,15 @@ class UXReleaseTests(TransactionTestCase):
         self.assertEqual(response.status_code,302)
         self.assertEqual(response.url,'/me/replies/?domain=work')
         self.assertContains(self.client.get(response.url),'Отклонён')
+
+    def test_fixed_compensation_form_normalizes_without_schema_change(self):
+        from .account import VacancyForm, publication_payload
+        from uuid import uuid4
+        base={'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1,'publish_nonce':uuid4(),'pay_mode':'fixed','pay_unit':'month','pay_min':75000}
+        form=VacancyForm(base)
+        self.assertTrue(form.is_valid(),form.errors)
+        payload,_=publication_payload(form.cleaned_data)
+        self.assertEqual((payload['pay_mode'],payload['pay_min'],payload['pay_max']),('range',75000,75000))
+        for extra in ({'pay_max':80000},{'pay_min':0},{'pay_unit':'unspecified'},{'pay_mode':'unspecified'}):
+            invalid=VacancyForm(base|extra)
+            self.assertFalse(invalid.is_valid(),extra)
