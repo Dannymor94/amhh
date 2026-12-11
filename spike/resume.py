@@ -111,7 +111,7 @@ def save_step(actor,step,revision,profile_revision,post,action):
     state=load(actor)
     if revision!=state['revision'] or profile_revision!=state['profile_revision'] or state['stale']: raise StaleProfile('stale resume')
     if revision==0 and step!=1: raise Rejected('start with basics')
-    allowed={1:{'next','save'},2:{'next','save','add'},3:{'next','save','add'},4:{'next','save','add'},5:{'save','publish'}}
+    allowed={1:{'next','save','preview'},2:{'next','save','add','preview'},3:{'next','save','add','preview'},4:{'next','save','add','preview'},5:{'save','publish'}}
     if action not in allowed.get(step,set()): raise Rejected('invalid action')
     form,fs,key=forms_for(step,state['data'],post)
     valid_form=form.is_valid() if form is not None else True
@@ -138,7 +138,7 @@ def save_step(actor,step,revision,profile_revision,post,action):
         p.save(update_fields=['resume_experience','resume_education','resume_projects','desired_salary'])
         ResumeDraft.objects.filter(member_id=actor).delete()
         return state,form,fs,'published'
-    next_step=min(5,step+1) if action=='next' else step
+    next_step=5 if action=='preview' else min(5,step+1) if action=='next' else step
     ResumeDraft.objects.update_or_create(member_id=actor,defaults={'revision':revision+1,'profile_revision':profile_revision,'step':next_step,'data':data})
     return state,form,fs,'saved' if action=='save' else str(next_step)
 
