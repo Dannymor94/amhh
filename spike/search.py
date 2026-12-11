@@ -71,6 +71,10 @@ def discover(actor,q='',kind='all',side='all',fmt='all',listing_page=1,profile_p
     if extra['region']: profiles=profiles.filter(region__iexact=extra['region'])
     now=timezone.now()
     if kind=='open': profiles=profiles.filter(open_until__gt=now)
+    if kind=='candidates':
+        # Explicit availability, not every discoverable professional.
+        seeking=available_listings(now).filter(intent='seek_job').values('owner_id')
+        profiles=profiles.filter(Q(open_until__gt=now)|Q(member_id__in=seeking))
     profiles=profiles.annotate(is_open=Case(When(open_until__gt=now,then=Value(True)),default=Value(False),output_field=BooleanField()))
     if q.strip():
         terms=expanded(q)
