@@ -70,6 +70,11 @@ class ListingForm(forms.Form):
     description=forms.CharField(max_length=4000,widget=forms.Textarea(attrs={'rows':5}),label='Описание и условия')
     capacity=forms.IntegerField(min_value=1,max_value=100,label='Количество мест или договорённостей',initial=1)
     skills=forms.CharField(max_length=600,required=False,label='Нужные навыки через запятую')
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        # Present existing equal-bound amounts as a single amount; persisted contract is unchanged.
+        if not self.is_bound and self.initial.get('pay_mode')=='range' and self.initial.get('pay_min') and self.initial.get('pay_min')==self.initial.get('pay_max'):
+            self.initial=dict(self.initial,pay_mode='fixed',pay_max=None)
     def clean_skills(self):
         return normalized_skills(self.cleaned_data['skills'])
     def clean(self):
