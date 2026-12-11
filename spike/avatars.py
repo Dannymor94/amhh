@@ -80,3 +80,13 @@ def read(actor,kind,pk=None):
     value=rows.values_list('png',flat=True).first()
     if value is None: raise Rejected('not found')
     return bytes(value)
+
+
+def participant_identities(actor,member_ids):
+    """Bounded identity projection for already-authorized participant rows."""
+    if not member_ids: return {}
+    rows=list(visible_profiles(actor,'person').filter(member_id__in=member_ids).values('id','member_id','headline','display_name'))
+    photos=public_ids(actor,{row['id'] for row in rows},'person')
+    for row in rows:
+        row['avatar_id']=row['id'] if row['id'] in photos else None
+    return {row['member_id']:row for row in rows}
