@@ -70,3 +70,27 @@ class ResumeTests(TransactionTestCase):
         self.assertEqual(self.client.post('/me/resume/?step=5',{'revision':2,'profile_revision':0,'action':'save','discoverable':'on'}).status_code,302)
         self.assertFalse(Profile.objects.filter(member=a).exists())
         self.assertEqual(ResumeDraft.objects.get(member=a).step,5)
+
+
+    def test_quick_resume_keeps_existing_sections_and_explicit_visibility(self):
+        a,b=self.member('a'),self.member('b')
+        p=Profile.objects.create(member=a,headline='Old headline',discoverable=False,experience='Legacy',resume_experience=[{'company':'Firm','position':'Engineer','start':'2020-01','end':'','current':True,'description':''}])
+        self.client.force_login(a.user)
+        url='/me/resume/'
+        self.assertContains(self.client.get(url),'Сохранить и к предпросмотру')
+        bad={'revision':0,'profile_revision':p.revision,'action':'preview','headline':'New headline','work_format':'hybrid','region':''}
+        self.assertEqual(self.client.post(url,bad).status_code,400)
+        self.assertFalse(ResumeDraft.objects.exists())
+        response=self.client.post(url,bad|{'region':'Synthetic city'})
+        self.assertEqual(response.url,url+'?step=5')
+        p.refresh_from_db()
+        self.assertEqual(p.headline,'Old headline')
+        self.assertFalse(p.discoverable)
+        self.assertEqual(self.client.post(url+'?step=5',{'revision':1,'profile_revision':p.revision,'action':'publish'}).status_code,302)
+        p.refresh_from_db()
+        self.assertEqual(p.headline,'New headline')
+        self.assertEqual(p.resume_experience[0]['company'],'Firm')
+        self.assertEqual(p.experience,'Legacy')
+        self.assertFalse(p.discoverable)
+        self.client.force_login(b.user)
+        self.assertEqual(self.client.get(f'/profiles/{p.pk}/').status_code,404)
