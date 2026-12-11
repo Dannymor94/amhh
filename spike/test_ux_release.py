@@ -119,3 +119,35 @@ class UXReleaseTests(TransactionTestCase):
         self.assertEqual(response.status_code,302)
         listing.refresh_from_db()
         self.assertEqual((listing.pay_mode,listing.pay_min,listing.pay_max),('range',80000,80000))
+
+    def test_chat_identity_and_unread_notification_scope(self):
+        from .models import Profile,ContactBlock,Notification
+        from .negotiation import send
+        from .services import accept
+        from .conversations import send as send_later
+        from uuid import uuid4
+        def member(n):
+            return Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_chat_'+n))
+        a,b,c=member('a'),member('b'),member('c')
+        Profile.objects.create(member=b,headline='Synthetic specialist',display_name='Visible chat partner',discoverable=True)
+        listing=publish(a.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1})
+        app=apply(listing.pk,b.pk)
+        send(b.pk,app.pk,uuid4(),'PRIVATE CHAT BODY')
+        self.client.force_login(a.user)
+        response=self.client.get('/messages/')
+        self.assertContains(response,'Visible chat partner')
+        self.assertContains(response,'Новые сообщения')
+        self.assertNotContains(response,'PRIVATE CHAT BODY')
+        self.assertContains(self.client.get(f'/applications/{app.pk}/conversation/'),'Visible chat partner')
+        Notification.objects.filter(member=a,kind='application_message').update(read_at=__import__('django.utils.timezone',fromlist=['now']).now())
+        self.assertNotContains(self.client.get('/messages/'),'Новые сообщения')
+        agreement=accept(app.pk,a.pk)
+        send_later(agreement.pk,b.pk,uuid4(),'LATER PRIVATE BODY')
+        self.assertContains(self.client.get('/messages/'),'Новые сообщения')
+        self.assertContains(self.client.get(f'/agreements/{agreement.pk}/thread/'),'Visible chat partner')
+        ContactBlock.objects.create(owner=b,target=a)
+        self.assertNotContains(self.client.get('/messages/'),'Visible chat partner')
+        self.assertNotContains(self.client.get(f'/agreements/{agreement.pk}/thread/'),'Visible chat partner')
+        self.client.force_login(c.user)
+        self.assertNotContains(self.client.get('/messages/'),'Новые сообщения')
+        self.assertEqual(self.client.get(f'/agreements/{agreement.pk}/thread/').status_code,404)
