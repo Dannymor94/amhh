@@ -34,6 +34,9 @@ def conversation_index(actor,number=1):
     for row in result:
         other=row['member_id'] if row['listing__owner_id']==actor else row['listing__owner_id']
         row['counterpart']=identities.get(other)
+        identity=row['counterpart'] or {}
+        row['counterpart_label']=identity.get('display_name') or identity.get('headline') or 'Собеседник'
+        row['counterpart_avatar']=identity.get('avatar_id')
         row['has_unread']=row.pop('early_unread') or row['later_unread']
         row.pop('later_unread')
         row.pop('member_id')
