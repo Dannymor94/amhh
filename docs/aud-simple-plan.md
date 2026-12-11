@@ -1,0 +1,6 @@
+# AUD-SIMPLE — execution plan
+Owner approved audit package in conversation 2026-12-11. Tracking #5, release #4. Base 781b38e exact dual CI green. Separate ux/aud-simple-v1; preserve original release.
+
+A: canonical visible navigation, contextual market actions, simple compensation fields (AUD-01/02/03). B: identities, conversation continuity, notifications (04/05/08). C: profile, city discovery, resume and explicit availability (06/07/09/12). D: contact/recovery/lifecycle and admission (10/11/13/14). Policy changes and new capabilities require explicit design review; no weakening of authorization, privacy, revision checks, consent, or legacy route compatibility. Preserve bidirectional markets. No new dependencies by default. Synthetic data only. No merge/deploy. Each slice must record exact CI and remaining UAT; no claim of completion before evidence.
+
+A1: replace clearly misdirected resume link and old personal workspace labels/routes where equivalent canonical routes exist; keep legacy scoped routes for publication-specific operations. A2: reduce repeated market controls while retaining all intents and existing direct entry routes; measure before/after. A3: compensation UI progressive disclosure; preserve validated server payload, non-JS fallback, invalid input feedback. Update tests by intent, never delete coverage to green CI.
