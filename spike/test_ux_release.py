@@ -63,3 +63,22 @@ class UXReleaseTests(TransactionTestCase):
         self.assertNotContains(self.client.get('/messages/'),f'/agreements/{agreement.pk}/thread/')
         self.client.logout()
         self.assertEqual(self.client.get('/messages/').status_code,404)
+
+    def test_canonical_replies_preserve_context_after_post(self):
+        def member(n):
+            return Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_canonical_'+n))
+        a,b=member('a'),member('b')
+        listing=publish(a.pk,{'kind':'freelance','intent':'seek_service','title':'Synthetic order','description':'Terms','capacity':1})
+        app=apply(listing.pk,b.pk)
+        self.client.force_login(b.user)
+        response=self.client.post(f'/applications/{app.pk}/decision/',{'action':'withdraw','return_to':'outgoing','personal_section':'replies','domain':'freelance','outgoing_page':'1'})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(response.url,'/me/replies/?domain=freelance&tab=outgoing&outgoing=1#outgoing')
+        self.assertContains(self.client.get(response.url.split('#')[0]),'Отозван')
+        other=publish(a.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1})
+        incoming=apply(other.pk,b.pk)
+        self.client.force_login(a.user)
+        response=self.client.post(f'/applications/{incoming.pk}/decision/',{'action':'reject','return_to':'replies','domain':'work'})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(response.url,'/me/replies/?domain=work')
+        self.assertContains(self.client.get(response.url),'Отклонён')
