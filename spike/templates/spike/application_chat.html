@@ -1,5 +1,5 @@
 {% extends "spike/base.html" %}{% block title %}Обсуждение отклика — AM HH{% endblock %}{% block content %}
-<p><a href="{% url 'workspace' %}?outgoing=1#outgoing">Мои дела</a> · <a href="{% url 'inbox' %}">Уведомления</a></p>
+<p><a href="{% url 'messages' %}">Сообщения</a> · <a href="{% url 'inbox' %}">Уведомления</a></p>
 <div class="avatar-line">{% include 'spike/avatar_badge.html' with photo=counterpart_avatar kind='person' label='Собеседник' small=True %}<h1>Обсуждение отклика</h1></div>{% if listing_visible %}<p><a href="{% url 'listing_detail' listing_id %}">{{ listing_title }}</a></p>{% else %}<p class="muted">Публикация недоступна.</p>{% endif %}
 <p class="muted">Уточняйте условия, договаривайтесь о встрече или собеседовании. Сообщения не означают принятие отклика или изменение договора.</p>
 {% if stale and status == 'pending' %}<p class="notice">Условия публикации изменились. Для принятия требуется отдельное подтверждение отклика.</p>{% endif %}
