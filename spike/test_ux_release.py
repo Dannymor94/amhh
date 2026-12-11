@@ -94,3 +94,28 @@ class UXReleaseTests(TransactionTestCase):
         for extra in ({'pay_max':80000},{'pay_min':0},{'pay_unit':'unspecified'},{'pay_mode':'unspecified'}):
             invalid=VacancyForm(base|extra)
             self.assertFalse(invalid.is_valid(),extra)
+
+    def test_fixed_compensation_preview_publish_and_edit_without_js(self):
+        from .models import Listing
+        from uuid import uuid4
+        owner=Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_fixed_owner'))
+        self.client.force_login(owner.user)
+        url='/listings/new/?intent=hire'
+        data={'kind':'work','intent':'hire','title':'Synthetic fixed vacancy','description':'Terms','capacity':1,'publish_nonce':uuid4(),'pay_mode':'fixed','pay_unit':'month','pay_min':75000}
+        preview=self.client.post(url,data|{'action':'preview'})
+        self.assertContains(preview,'75 000 ₽ за месяц')
+        self.assertFalse(Listing.objects.filter(owner=owner).exists())
+        self.assertEqual(preview.context['form']['pay_mode'].value(),'fixed')
+        self.assertContains(self.client.post(url,data|{'action':'edit'}),'Synthetic fixed vacancy')
+        self.assertEqual(self.client.post(url,data|{'action':'publish'}).status_code,302)
+        listing=Listing.objects.get(owner=owner)
+        self.assertEqual((listing.pay_mode,listing.pay_min,listing.pay_max),('range',75000,75000))
+        edit_url=f'/listings/{listing.pk}/edit/'
+        edit=self.client.get(edit_url)
+        self.assertEqual(edit.context['form']['pay_mode'].value(),'fixed')
+        self.assertIsNone(edit.context['form']['pay_max'].value())
+        edited={k:v for k,v in data.items() if k not in ('kind','intent','publish_nonce')}
+        response=self.client.post(edit_url,edited|{'revision':listing.revision,'pay_min':80000})
+        self.assertEqual(response.status_code,302)
+        listing.refresh_from_db()
+        self.assertEqual((listing.pay_mode,listing.pay_min,listing.pay_max),('range',80000,80000))
