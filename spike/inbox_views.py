@@ -38,3 +38,25 @@ def read_all(request):
     try: mark_all_read(actor)
     except Rejected: return denied()
     return redirect('inbox')
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def chat_read(request,pk):
+    from django.http import JsonResponse
+    from .notifications import mark_chat_read
+    actor=actor_id(request)
+    if actor is None: return denied()
+    def number(value):
+        if not isinstance(value,str) or not value.isascii() or not value.isdecimal() or len(value)>19 or not 1<=int(value)<=9223372036854775807:
+            raise ValueError('invalid id')
+        return int(value)
+    try:
+        early=request.POST.getlist('early')
+        later=request.POST.getlist('later')
+        if len(early)+len(later)>100: raise ValueError('too many messages')
+        agreement=number(request.POST['agreement']) if request.POST.get('agreement') else None
+        count=mark_chat_read(actor,pk,agreement,[number(v) for v in early],[number(v) for v in later])
+    except (ValueError,Rejected): return denied()
+    return JsonResponse({'updated':count})
