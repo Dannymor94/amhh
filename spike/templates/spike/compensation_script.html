@@ -1,0 +1,21 @@
+<script>
+(function(){
+  var mode=document.getElementById('id_pay_mode'),unit=document.getElementById('id_pay_unit'),low=document.getElementById('id_pay_min'),high=document.getElementById('id_pay_max');
+  if(!mode||!unit||!low||!high)return;
+  var fields=[unit,low,high],kind=document.getElementById('id_kind');
+  var label=low.closest('.editor-field').querySelector('label'),original=label.textContent;
+  function show(field,visible){var wrap=field.closest('.editor-field');wrap.hidden=!visible;field.disabled=!visible;}
+  function sync(change){
+    var numeric=mode.value==='range'||mode.value==='fixed',fixed=mode.value==='fixed';
+    if(change&&numeric&&unit.value==='unspecified'){
+      var domain=kind?kind.value:'{{ market_kind|escapejs }}';
+      unit.value=domain==='work'?'month':domain==='freelance'?'project':domain==='learning'?'session':'unspecified';
+    }
+    show(unit,numeric);show(low,numeric);show(high,numeric&&!fixed);
+    label.textContent=fixed?'Сумма, ₽':original;
+  }
+  var errors=[mode].concat(fields).some(function(field){return field.closest('.editor-field').querySelector('.errorlist');});
+  if(!errors)sync(false);
+  mode.addEventListener('change',function(){sync(true);});
+})();
+</script>
