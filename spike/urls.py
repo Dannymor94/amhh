@@ -31,6 +31,7 @@ urlpatterns = [
     path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),
     path('inbox/',inbox_views.page,name='inbox'),
     path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
+    path('inbox/chat/<int:pk>/read/',inbox_views.chat_read,name='chat_read'),
     path('inbox/read-all/',inbox_views.read_all,name='notifications_read_all'),
     path('login/',membership_views.MemberLoginView.as_view(),name='login'),
     path('logout/',LogoutView.as_view(),name='logout'),
