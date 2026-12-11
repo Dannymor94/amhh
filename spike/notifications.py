@@ -32,3 +32,23 @@ def mark_read(actor,pk):
 def mark_all_read(actor):
     lock_members(actor)
     Notification.objects.filter(member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
+
+
+@transaction.atomic
+def mark_chat_read(actor,application_id,agreement_id,early_ids,later_ids):
+    """Only acknowledge displayed, incoming messages of an authorized conversation."""
+    from django.db.models import Q
+    from .models import Application,ApplicationMessage,Agreement,Message
+    lock_members(actor)
+    app=Application.objects.filter(pk=application_id).filter(Q(member_id=actor)|Q(listing__owner_id=actor)).first()
+    if app is None: raise Rejected('not found')
+    if agreement_id is not None and not Agreement.objects.filter(pk=agreement_id,application_id=app.pk).exists():
+        raise Rejected('not found')
+    if len(early_ids)+len(later_ids)>100 or (later_ids and agreement_id is None):
+        raise Rejected('invalid message selection')
+    early=ApplicationMessage.objects.filter(application_id=app.pk,pk__in=early_ids).exclude(sender_id=actor).values_list('pk',flat=True)
+    later=Message.objects.filter(agreement_id=agreement_id,pk__in=later_ids).exclude(sender_id=actor).values_list('pk',flat=True) if agreement_id is not None else []
+    scope=Q(kind='application_message',object_id=app.pk,key__in=[f'application-message:{pk}' for pk in early])
+    if agreement_id is not None:
+        scope|=Q(kind='message',object_id=agreement_id,key__in=[f'message:{pk}' for pk in later])
+    return Notification.objects.filter(scope,member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
