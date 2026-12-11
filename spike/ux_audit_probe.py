@@ -1122,6 +1122,17 @@ class UXAudit(LiveServerTestCase):
                         if width in (390,1440): page.screenshot(path=str(output/f'resume-preview-{width}.png'),full_page=True)
                     page.get_by_role('button',name='Сохранить резюме',exact=True).click()
                     expect(page.get_by_role('heading',name='Мой профиль',exact=True)).to_be_visible()
+                    page.get_by_role('link',name='Редактировать резюме',exact=True).click()
+                    expect(page.get_by_text('Шаг 1 из 5',exact=False)).to_be_visible()
+                    expect(page.locator('#id_region')).to_have_attribute('list','city-suggestions')
+                    self.assertEqual(page.locator('#city-suggestions option[value="Ростов-на-Дону"]').count(),1)
+                    page.locator('#id_region').fill('Ростов-на-Дону')
+                    page.get_by_role('button',name='Сохранить и к предпросмотру',exact=True).click()
+                    expect(page.get_by_text('Шаг 5 из 5',exact=False)).to_be_visible()
+                    expect(page.get_by_role('link',name='Смотреть работу (внешняя ссылка)')).to_have_attribute('href','https://example.org/project')
+                    expect(page.locator('#id_discoverable')).to_be_checked()
+                    page.get_by_role('button',name='Сохранить резюме',exact=True).click()
+                    expect(page.get_by_role('heading',name='Мой профиль',exact=True)).to_be_visible()
                 finally: ctx.close()
             finally: browser.close()
         p=Profile.objects.get(member__user__username='demo_specialist')
@@ -1130,7 +1141,8 @@ class UXAudit(LiveServerTestCase):
         self.assertEqual(len(p.resume_education),1)
         self.assertEqual(len(p.resume_projects),1)
         self.assertFalse(ResumeDraft.objects.filter(member=p.member).exists())
-        print('UX_RELEASE_RESUME_PASS steps=5 layouts=5',flush=True)
+        self.assertEqual(p.region,'Ростов-на-Дону')
+        print('UX_RELEASE_RESUME_PASS steps=5 quick_steps=2 layouts=5',flush=True)
 
     def test_release_avatar_upload(self):
         from playwright.sync_api import expect
