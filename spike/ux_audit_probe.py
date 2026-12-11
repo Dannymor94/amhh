@@ -604,7 +604,7 @@ class UXAudit(LiveServerTestCase):
                             if width==390: self.assertLessEqual(data['result_y'],650,(width,side,data))
                             menu=page.locator('.market-directions')
                             expect(menu).not_to_have_attribute('open','')
-                            for label in ('Создать резюме','Создать вакансию','Мои отклики','Мои вакансии'):
+                            for label in ('Создать резюме','Создать вакансию'):
                                 target=page.get_by_role('link',name=label,exact=True)
                                 expect(target).to_be_visible()
                                 self.assertGreaterEqual(target.bounding_box()['height'],44)
@@ -801,8 +801,13 @@ class UXAudit(LiveServerTestCase):
                             self.assertFalse(data['overflow'],(width,kind,data))
                             if width==390: self.assertLessEqual(data['result_y'],650,data)
                             actions=page.locator('.market-primary-actions a')
-                            self.assertEqual(actions.count(),4)
-                            expect(actions.nth(2)).to_have_text('Мои отклики')
+                            self.assertEqual(actions.count(),2)
+                            tools=page.locator('.market-tools')
+                            expect(tools.get_by_role('link',name='Мои отклики',exact=True,include_hidden=True)).to_be_hidden()
+                            tools.locator('summary').click()
+                            expect(tools.get_by_role('link',name='Мои отклики',exact=True)).to_be_visible()
+                            expect(tools.get_by_role('link',name='Мои объявления',exact=True)).to_be_visible()
+                            tools.locator('summary').click()
                             for action in actions.all():
                                 self.assertGreaterEqual(action.bounding_box()['height'],44)
                             if width==390:
