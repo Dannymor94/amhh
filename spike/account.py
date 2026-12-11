@@ -365,14 +365,11 @@ def workspace(actor,domain='all',pages=None,vacancy_id=None,freelance_id=None,pu
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id','available','reverse_open','listing_content_revision','listing__content_revision','hiring_stage'))
     incoming_history=lane('incoming_history',incoming_rows.exclude(status='pending').order_by('-pk')
                   .values('id','listing__title','listing__kind','accepted','status','body','member_id'))
-    if selected:
-        # Match existing profile_detail read policy; no private fields or usernames.
-        candidate_ids={item['member_id'] for item in incoming+incoming_history}
-        profiles={row['member_id']:row for row in Profile.objects.filter(
-            member_id__in=candidate_ids,member__active=True,discoverable=True,moderation_hidden=False
-        ).values('id','member_id','headline','display_name')}
-        for item in incoming+incoming_history:
-            item['candidate_profile']=profiles.get(item['member_id'])
+    # Only identities already visible under the stricter avatar policy, including mutual blocks.
+    from .avatars import participant_identities
+    profiles=participant_identities(actor,{item['member_id'] for item in incoming+incoming_history})
+    for item in incoming+incoming_history:
+        item['candidate_profile']=profiles.get(item['member_id'])
     outgoing=lane('outgoing',Application.objects.filter(member_id=actor,listing__kind__in=kinds).annotate(
         listing_visible=Exists(visible),listing_available=Exists(available),
         action_first=Case(When(Q(status='pending') & ~Q(listing_content_revision=F('listing__content_revision')),then=Value(0)),When(status='pending',then=Value(1)),When(status='accepted',agreement__status__in=['active','amending','disputed'],then=Value(2)),default=Value(3),output_field=IntegerField())).order_by('action_first','-pk')
