@@ -38,8 +38,10 @@ def thread(pk,actor,page=1):
     from django.utils import timezone
     milestones=list(AgreementMilestone.objects.filter(agreement=row).order_by('pk')[:20])
     for item in milestones: item.overdue=bool(item.due_date and item.due_date<timezone.localdate() and item.status in {'planned','submitted'})
-    from .avatars import for_member
-    return {'counterpart_avatar':for_member(actor,next(iter(parties(row)-{actor}))), 'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
+    from .avatars import participant_identities
+    counterpart=next(iter(parties(row)-{actor}))
+    identity=participant_identities(actor,{counterpart}).get(counterpart) or {}
+    return {'counterpart':identity,'counterpart_avatar':identity.get('avatar_id'), 'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
             'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'application_id':row.application_id,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
