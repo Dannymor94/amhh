@@ -1,0 +1,4 @@
+{# Preserve historical information; only collapse it when the equivalent structured section exists. #}
+{% if person.experience %}{% if person.resume_experience %}<details><summary>Дополнительное описание опыта</summary><p class="description">{{ person.experience }}</p></details>{% else %}<h3>Опыт работы</h3><p class="description">{{ person.experience }}</p>{% endif %}{% endif %}
+{% if person.education %}{% if person.resume_education %}<details><summary>Дополнительное описание образования</summary><p class="description">{{ person.education }}</p></details>{% else %}<h3>Образование</h3><p class="description">{{ person.education }}</p>{% endif %}{% endif %}
+{% if person.portfolio %}{% if person.resume_projects %}<details><summary>Дополнительное портфолио</summary><p class="description">{{ person.portfolio }}</p></details>{% else %}<h3>Портфолио</h3><p class="description">{{ person.portfolio }}</p>{% endif %}{% endif %}
