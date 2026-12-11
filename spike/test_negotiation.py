@@ -70,3 +70,31 @@ class NegotiationTests(TransactionTestCase):
         self.assertEqual(data['education'],'Education')
         self.assertEqual(data['portfolio'],'Portfolio')
         self.assertTrue(data['reputation_opt_in'])
+
+    def test_combined_history_is_paginated_and_participant_scoped(self):
+        from .models import Message
+        from .conversations import send as send_later,thread
+        for n in range(3):
+            send(self.owner.pk,self.app.pk,uuid4(),f'Early {n}')
+        agreement=accept(self.app.pk,self.owner.pk)
+        for n in range(99):
+            send_later(agreement.pk,self.candidate.pk,uuid4(),f'Later {n:03}')
+        first=thread(agreement.pk,self.owner.pk,1)
+        second=thread(agreement.pk,self.owner.pk,2)
+        self.assertEqual(first['message_pager']['total'],2)
+        self.assertEqual(len(first['messages']),100)
+        self.assertEqual([x['body'] for x in second['messages']],['Early 0','Early 1'])
+        self.assertEqual(first['messages'][0]['body'],'Early 2')
+        self.assertEqual(first['messages'][-1]['body'],'Later 098')
+        self.assertEqual(first['initial_reply'],'Initial reply')
+        self.client.force_login(self.candidate.user)
+        url=f'/agreements/{agreement.pk}/thread/'
+        page=self.client.get(url)
+        self.assertContains(page,'Early 2')
+        self.assertContains(page,'Later 098')
+        self.assertNotContains(page,'Early 0')
+        self.assertContains(self.client.get(url+'?page=2'),'Early 0')
+        self.assertEqual(ApplicationMessage.objects.filter(application=self.app).count(),3)
+        self.assertEqual(Message.objects.filter(agreement=agreement).count(),99)
+        self.client.force_login(self.admin.user)
+        self.assertEqual(self.client.get(url).status_code,404)
