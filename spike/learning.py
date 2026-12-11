@@ -120,10 +120,15 @@ def detail(actor,pk):
     if not organizer_active and not item and not own: raise Rejected('not found')
     if group.status in {'cancelled','interrupted'} and not own and not item: raise Rejected('not found')
     rows=GroupInterest.objects.filter(group=group)
+    roster=list(rows.order_by('queued_at','pk').values('member_id','member__active','state')[:MAX_RECORDS]) if own else []
+    from .avatars import participant_identities
+    identities=participant_identities(actor,{row['member_id'] for row in roster})
+    for row in roster:
+        row['participant_profile']=identities.get(row['member_id'])
     return {'group':group,'own':own,'item':item,'organizer_active':organizer_active,'today':timezone.localdate(),
         'minimum':group.minimum,'count':rows.filter(state__in=STATES,member__active=True).count(),
         'occupied':rows.filter(state__in=STATES).count(),'waiting':rows.filter(state='waitlisted',member__active=True).count(),
-        'roster':list(rows.order_by('queued_at','pk').values('member_id','member__active','state')[:MAX_RECORDS]) if own else []}
+        'roster':roster}
 
 
 @transaction.atomic
