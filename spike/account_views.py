@@ -149,7 +149,13 @@ def application_accept(request,pk):
     except (Rejected,Application.DoesNotExist): return denied()
     if request.POST.get('return_to') in {'vacancy','freelance','publication'}:
         return publication_reply_redirect(actor,agreement.application.listing_id)
+    if request.POST.get('return_to')=='replies':
+        return redirect(reverse('my_replies')+'?domain='+reply_domain(request))
     return redirect('workspace')
+
+def reply_domain(request):
+    domain=request.POST.get('domain','all')
+    return domain if domain in {'all','work','freelance','learning'} else 'all'
 
 from .lifecycle import transition
 
@@ -168,7 +174,9 @@ def listing_transition(request,pk):
         # Only a validated local page number, never a caller-supplied redirect URL.
         page=request.POST.get('vacancy_page','1')
         if not page.isascii() or not page.isdecimal() or len(page)>9 or int(page)<1: page='1'
-        return redirect(reverse('workspace')+f'?domain=work&vacancies={int(page)}#vacancy-{listing.pk}')
+        return redirect(reverse('my_publications' if request.POST.get('personal_section')=='publications' else 'workspace')+f'?domain=work&vacancies={int(page)}#vacancy-{listing.pk}')
+    if request.POST.get('personal_section')=='publications':
+        return redirect(reverse('my_publications')+f'?domain={listing.kind}#publications')
     return redirect('workspace')
 
 @never_cache
@@ -188,7 +196,11 @@ def application_decision(request,pk):
         if domain not in {'all','work','freelance','learning'}: domain='all'
         page=request.POST.get('outgoing_page','1')
         if not page.isascii() or not page.isdecimal() or len(page)>9 or int(page)<1: page='1'
+        if request.POST.get('personal_section')=='replies':
+            return redirect(reverse('my_replies')+f'?domain={domain}&tab=outgoing&outgoing={int(page)}#outgoing')
         return redirect(reverse('workspace')+f'?domain={domain}&outgoing={int(page)}#outgoing')
+    if action=='reject' and request.POST.get('return_to')=='replies':
+        return redirect(reverse('my_replies')+'?domain='+reply_domain(request))
     return redirect('workspace')
 
 def publication_reply_redirect(actor,listing_id):
