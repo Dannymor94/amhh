@@ -33,8 +33,9 @@ def conversation_index(actor,number=1):
     result,pager=page_rows(rows,30,number)
     from .avatars import participant_identities
     identities=participant_identities(actor,{r['member_id'] if r['listing__owner_id']==actor else r['listing__owner_id'] for r in result})
-    from .models import ContactBlock
+    from .models import ContactBlock,Member
     counterpart_ids={r['member_id'] if r['listing__owner_id']==actor else r['listing__owner_id'] for r in result}
+    active_ids=set(Member.objects.filter(pk__in=counterpart_ids,active=True).values_list('pk',flat=True))
     blocks=ContactBlock.objects.filter(Q(owner_id=actor,target_id__in=counterpart_ids)|Q(target_id=actor,owner_id__in=counterpart_ids)).values_list('owner_id','target_id')
     blocked_ids={b if a==actor else a for a,b in blocks}
     for row in result:
@@ -45,7 +46,7 @@ def conversation_index(actor,number=1):
         preview=later_text if later_at and (not early_at or later_at>=early_at) else early_text
         # Keep snippets off the index for blocked or unavailable counterparts, or hidden publications.
         row['preview']=''
-        if other not in blocked_ids and row['visible'] and preview:
+        if other in active_ids and other not in blocked_ids and row['visible'] and preview:
             preview=' '.join(preview.split())
             row['preview']=preview[:120]+('…' if len(preview)>120 else '')
         identity=row['counterpart'] or {}
