@@ -30,6 +30,7 @@ urlpatterns = [
     path('support/availability/',rules_views.available,name='support_availability'),
     path('listings/<int:pk>/lifecycle/',account_views.listing_transition,name='listing_transition'),
     path('inbox/',inbox_views.page,name='inbox'),
+    path('inbox/<int:pk>/open/',inbox_views.open_notice,name='notification_open'),
     path('inbox/<int:pk>/read/',inbox_views.read,name='notification_read'),
     path('inbox/chat/<int:pk>/read/',inbox_views.chat_read,name='chat_read'),
     path('inbox/read-all/',inbox_views.read_all,name='notifications_read_all'),
