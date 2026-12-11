@@ -38,7 +38,7 @@ def page(actor,pk,number=1):
     from .avatars import participant_identities
     counterpart=row.member_id if row.listing.owner_id==actor else row.listing.owner_id
     identity=participant_identities(actor,{counterpart}).get(counterpart) or {}
-    return {'counterpart':identity,'counterpart_avatar':identity.get('avatar_id'),'application_id':pk,'actor':actor,'listing_id':row.listing_id,'listing_visible':visible,
+    return {'counterpart':identity,'counterpart_label':identity.get('display_name') or identity.get('headline') or 'Собеседник','counterpart_avatar':identity.get('avatar_id'),'application_id':pk,'actor':actor,'listing_id':row.listing_id,'listing_visible':visible,
         'listing_title':row.listing.title if visible else '', 'status':row.status,'initial_reply':row.body,
         'stale':row.listing_content_revision!=row.listing.content_revision,
         'can_send':writable(row),'messages':list(reversed(messages)),'pager':pager,'agreement_id':agreement}
