@@ -24,7 +24,14 @@ def scope(pk,actor,write=False):
 @transaction.atomic
 def thread(pk,actor,page=1):
     row=scope(pk,actor)
-    messages,pager=page_rows(Message.objects.filter(agreement=row).order_by('-pk').values('sender_id','body','created_at'),100,page)
+    # Both sources belong to the same already-authorized application.
+    # UNION ALL preserves equal messages; stage + primary key break timestamp ties.
+    from django.db.models import Value,IntegerField
+    from .models import ApplicationMessage
+    fields=('sender_id','body','created_at','stage','pk')
+    early=ApplicationMessage.objects.filter(application_id=row.application_id).order_by().annotate(stage=Value(0,output_field=IntegerField())).values(*fields)
+    later=Message.objects.filter(agreement=row).order_by().annotate(stage=Value(1,output_field=IntegerField())).values(*fields)
+    messages,pager=page_rows(early.union(later,all=True).order_by('-created_at','-stage','-pk'),100,page)
     reviews=list(Review.objects.filter(agreement=row).values('author_id','score','body','aggregate_consent'))
     reviewed=any(r['author_id']==actor for r in reviews)
     both=parties(row)<=set(r['author_id'] for r in reviews)
@@ -43,7 +50,7 @@ def thread(pk,actor,page=1):
     identity=participant_identities(actor,{counterpart}).get(counterpart) or {}
     return {'counterpart':identity,'counterpart_label':identity.get('display_name') or identity.get('headline') or 'Собеседник','counterpart_avatar':identity.get('avatar_id'), 'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
             'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'application_id':row.application_id,'status':row.status,'revision':row.revision,'terms':row.terms},
-            'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
+            'initial_reply':row.application.body,'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
             'reviews':reviews if both else [r for r in reviews if r['author_id']==actor]}
 
