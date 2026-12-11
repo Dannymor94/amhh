@@ -59,10 +59,10 @@ class ListingForm(forms.Form):
     intent=forms.ChoiceField(choices=[('', 'По умолчанию для направления'),*INTENT_LABELS.items()],required=False,label='Тип объявления')
     format=forms.ChoiceField(choices=[('unspecified','Не указан'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид'),('course','Курс'),('mentoring','Наставничество')],required=False,label='Формат')
     region=forms.CharField(max_length=120,required=False,label='Город (для очной работы и гибрида обязателен)')
-    pay_mode=forms.ChoiceField(choices=list(MODES.items()),required=False,label='Условия оплаты')
+    pay_mode=forms.ChoiceField(choices=[('unspecified','Не указано'),('negotiable','По договорённости'),('free','Без оплаты'),('fixed','Фиксированная сумма'),('range','Диапазон')],required=False,label='Условия оплаты')
     pay_unit=forms.ChoiceField(choices=list(UNITS.items()),required=False,label='Единица оплаты')
     pay_min=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма от, ₽')
-    pay_max=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма до, ₽ (для фиксированной суммы повторите значение)')
+    pay_max=forms.IntegerField(min_value=0,max_value=MAX_AMOUNT,required=False,label='Сумма до, ₽')
     price_text=forms.CharField(max_length=120,required=False,label='Дополнительные условия оплаты или бюджета')
     duration_text=forms.CharField(max_length=120,required=False,label='Сроки')
     company_name=forms.CharField(max_length=120,required=False,label='Название компании или работодателя (необязательно)')
@@ -83,6 +83,12 @@ class ListingForm(forms.Form):
                 self.add_error('format','Формат не соответствует направлению.')
         if not self.allow_missing_city and data.get('format') in {'onsite','hybrid'} and not data.get('region','').strip():
             self.add_error('region','Укажите город для очного или гибридного формата.')
+        if data.get('pay_mode')=='fixed':
+            low,high=data.get('pay_min'),data.get('pay_max')
+            if low and high in (None,0,low):
+                data.update(pay_mode='range',pay_max=low)
+            else:
+                self.add_error('pay_max','Для фиксированной суммы укажите одну положительную сумму.')
         try: metadata(data)
         except ValueError: self.add_error('pay_mode','Для суммы укажите единицу и корректный диапазон; для других условий оставьте суммы пустыми.')
         return data
