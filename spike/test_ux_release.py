@@ -175,3 +175,24 @@ class UXReleaseTests(TransactionTestCase):
         self.assertNotContains(self.client.get('/messages/'),'&lt;script&gt;')
         self.client.force_login(c.user)
         self.assertNotContains(self.client.get('/messages/'),'&lt;script&gt;')
+
+
+    def test_candidate_directory_explicit_availability(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Profile,Listing
+        from .search import discover
+        def member(n):
+            return Member.objects.create(active=True,unit=1,user=get_user_model().objects.create_user(username='synthetic_directory_'+n))
+        actor=member('viewer')
+        ordinary,available,seeking,hidden,expired=[member(n) for n in ('ordinary','available','seeking','hidden','expired')]
+        now=timezone.now()
+        profiles={}
+        for m in (ordinary,available,seeking,hidden,expired):
+            profiles[m.pk]=Profile.objects.create(member=m,headline='Synthetic specialist',discoverable=m!=hidden,open_until=now+timedelta(days=1) if m in (available,hidden) else now-timedelta(days=1))
+        listing=publish(seeking.pk,{'kind':'work','intent':'seek_job','title':'Synthetic search','description':'Terms','capacity':1})
+        expected={profiles[available.pk].pk,profiles[seeking.pk].pk}
+        self.assertEqual({p['id'] for p in discover(actor.pk,kind='candidates')['profiles']},expected)
+        self.assertIn(profiles[ordinary.pk].pk,{p['id'] for p in discover(actor.pk,kind='people')['profiles']})
+        Listing.objects.filter(pk=listing.pk).update(expires_at=now-timedelta(seconds=1))
+        self.assertEqual({p['id'] for p in discover(actor.pk,kind='candidates')['profiles']},{profiles[available.pk].pk})
