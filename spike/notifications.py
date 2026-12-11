@@ -15,7 +15,9 @@ def notify(member,kind,object_id,key):
 def inbox_page(actor,page=1):
     lock_members(actor)
     rows,pager=page_rows(Notification.objects.filter(member_id=actor).order_by('-pk').values('id','kind','object_id','read_at'),50,page)
-    for item in rows: item['label']=LABELS[item['kind']]
+    for item in rows:
+        item['label']=LABELS[item['kind']]
+        item['destination'],item['open_label']=notice_destination(item['kind'],item['object_id'])
     return {'rows':rows,'pager':pager}
 
 def inbox(actor):
@@ -52,3 +54,27 @@ def mark_chat_read(actor,application_id,agreement_id,early_ids,later_ids):
     if agreement_id is not None:
         scope|=Q(kind='message',object_id=agreement_id,key__in=[f'message:{pk}' for pk in later])
     return Notification.objects.filter(scope,member_id=actor,read_at__isnull=True).update(read_at=timezone.now())
+
+
+def notice_destination(kind,object_id):
+    from django.urls import reverse
+    groups=[
+        ({'application','application_rejected','application_withdrawn'},'application_chat','Открыть отклик',True),
+        ({'application_message'},'application_chat','Открыть обсуждение отклика',True),
+        ({'candidate_invite','candidate_invite_result'},'hiring_invitations','Открыть приглашения на вакансии',False),
+        ({'market_match'},'listing_detail','Открыть публикацию',True),
+        ({'group_auto_closed','group_promoted','group_attendance','group_started','group_cancelled'},'learning_detail','Открыть учебную группу',True),
+        ({'content_appeal_result'},'content_appeals','Открыть решения',False),
+        ({'ticket_assigned'},'support','Открыть обращения',False),
+        ({'admin_handover'},'admin_handover','Открыть предложение',False),
+        ({'listing_moderation'},'listing_detail','Открыть своё объявление',True),
+        ({'profile_moderation'},'profile_detail','Открыть свой профиль',True),
+        ({'contact_request','contact_result'},'contacts','Открыть знакомства',False),
+        ({'initiative_review'},'initiative_review','Открыть задачу для проверки',True),
+        ({'market_repeat','listing_due'},'my_publications','Мои объявления',False),
+        ({'cancellation_proposed','cancellation_decided','milestone_changed','accepted','message','completed','dispute_open','dispute_resolved'},'thread','Открыть договорённость',True),
+    ]
+    for kinds,route,label,has_pk in groups:
+        if kind in kinds:
+            return reverse(route,args=[object_id] if has_pk else []),label
+    return reverse('inbox'),'К уведомлениям'
