@@ -95,11 +95,11 @@ class UXAudit(LiveServerTestCase):
                         page.goto(self.live_server_url+'/?kind=learning')
                         page.locator('.advanced-filters summary').first.click()
                         self.assertEqual(page.locator('#market-format option').evaluate_all('(es)=>es.map(e=>e.value)'),['all','course','mentoring','unspecified'])
-                        for name,navlabel,selector in [('create_resume','Работа','a[href="/me/resume/"]'),('create_learning','Обучение','a[href$="intent=seek_learning"]'),('profile','Ещё','a[href="/me/profile/"]'),('groups','Обучение','a[href="/learning/groups/"]')]:
+                        for name,navlabel,selector in [('create_resume','Работа','a[href="/me/resume/"]'),('create_learning','Обучение','a[href$="intent=seek_learning"]'),('profile','Ещё','a[href="/me/resume/"]'),('groups','Обучение','a[href="/learning/groups/"]')]:
                             page.goto(self.live_server_url+'/for-you/')
                             page.locator('nav.nav').get_by_role('link',name=navlabel,exact=True).click()
                             page.locator('main').locator(selector).first.click()
-                            expected={'create_resume':'/me/resume/','create_learning':'/listings/new/?intent=seek_learning','profile':'/me/profile/','groups':'/learning/groups/'}[name]
+                            expected={'create_resume':'/me/resume/','create_learning':'/listings/new/?intent=seek_learning','profile':'/me/resume/','groups':'/learning/groups/'}[name]
                             self.assertEqual(page.url.split(self.live_server_url)[-1],expected)
                             clicks.append({'user':user,'task':name,'clicks':2,'end':expected})
                         page.goto(self.live_server_url+'/for-you/')
