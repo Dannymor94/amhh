@@ -41,7 +41,7 @@ def thread(pk,actor,page=1):
     from .avatars import participant_identities
     counterpart=next(iter(parties(row)-{actor}))
     identity=participant_identities(actor,{counterpart}).get(counterpart) or {}
-    return {'counterpart':identity,'counterpart_avatar':identity.get('avatar_id'), 'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
+    return {'counterpart':identity,'counterpart_label':identity.get('display_name') or identity.get('headline') or 'Собеседник','counterpart_avatar':identity.get('avatar_id'), 'milestones':milestones,'milestone_editable':counterpart_active and row.status=='active' and cancellation is None,'cancellation':cancellation,'mutual_cancelled':mutual_cancelled,'counterpart_active':counterpart_active,'evidence':evidence,'confirmed':Confirmation.objects.filter(agreement=row,revision=row.revision,member_id=actor).exists(),
             'proposal':pending,'approved':approved,'agreement':{'id':row.pk,'application_id':row.application_id,'status':row.status,'revision':row.revision,'terms':row.terms},
             'messages':list(reversed(messages)),'message_pager':pager,'actor':actor,'reviewed':reviewed,
             'thanked':Gratitude.objects.filter(agreement=row,member_id=actor).exists(),
