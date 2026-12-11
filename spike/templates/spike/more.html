@@ -1,6 +1,6 @@
 {% extends "spike/base.html" %}{% block content %}<h1>Ещё</h1><p class="muted">Участник №{{ user.member.pk }}</p>
 <div class="context-menu">
-<a class="card menu-direct" href="{% url 'profile_edit' %}">Редактировать резюме</a>
+<a class="card menu-direct" href="{% url 'resume_builder' %}">Редактировать резюме</a>
 <a class="card menu-direct" href="{% url 'saved_market' %}">Избранное и поиски</a>
 <details class="card"><summary>Настройки и безопасность</summary><h2>Безопасность аккаунта</h2><div class="menu-grid"><a href="{% url 'personal_feed' %}#subscriptions">Подписки и рекомендации</a><a href="{% url 'inbox' %}">Уведомления</a><a href="{% url 'privacy' %}">Мои данные и приватность</a><a href="{% url 'password_change' %}">Изменить пароль</a><a href="{% url 'recovery_issue' %}">Резервный код восстановления</a><a href="{% url 'admin_handover' %}">Предложения о передаче полномочий</a></div></details>
 <details class="card"><summary>Сообщество</summary><div class="menu-grid"><a href="{% url 'contacts' %}">Знакомства</a><a href="{% url 'skill_map' %}">Карта рынка</a><a href="{% url 'learning_catalog' %}">Учебные группы</a><a href="{% url 'community' %}">Инициативы и благодарность</a><a href="{% url 'finance' %}">Финансы платформы</a><a href="{% url 'budget' %}">План бюджета</a></div></details>
