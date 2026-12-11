@@ -7,6 +7,7 @@ on:
       - core-market/v1
       - release/ready-v1
       - ux/release-v1
+      - ux/aud-simple-v1
   workflow_dispatch:
 permissions:
   contents: read
