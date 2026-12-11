@@ -108,3 +108,28 @@ class AvatarTests(TransactionTestCase):
         self.assertEqual(self.client.get(company).status_code,404)
         self.client.logout()
         self.assertEqual(self.client.get(person).status_code,404)
+
+    def test_incoming_identity_projection_respects_visibility_and_blocks(self):
+        from .account import publish
+        from .services import apply
+        self.p.display_name='Synthetic visible applicant'
+        self.p.discoverable=True
+        self.p.save(update_fields=['display_name','discoverable'])
+        change(self.a.pk,'person','','save',self.pixels)
+        listing=publish(self.b.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1})
+        apply(listing.pk,self.a.pk)
+        self.client.force_login(self.b.user)
+        url='/me/replies/'
+        photo=f'/avatars/{self.p.pk}/person/'
+        response=self.client.get(url)
+        self.assertContains(response,'Synthetic visible applicant')
+        self.assertContains(response,photo)
+        self.assertNotContains(response,f'Участник №{self.a.pk}')
+        ContactBlock.objects.create(owner=self.a,target=self.b)
+        response=self.client.get(url)
+        self.assertNotContains(response,'Synthetic visible applicant')
+        self.assertNotContains(response,photo)
+        self.assertContains(response,'Участник · профиль недоступен')
+        ContactBlock.objects.all().delete()
+        self.p.discoverable=False;self.p.save(update_fields=['discoverable'])
+        self.assertNotContains(self.client.get(url),'Synthetic visible applicant')
