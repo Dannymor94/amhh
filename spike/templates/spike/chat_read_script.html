@@ -1,0 +1,35 @@
+{% if messages %}<form id="chat-read-form" method="post" action="{% url 'chat_read' read_application_id %}" hidden>{% csrf_token %}{% if read_agreement_id %}<input type="hidden" name="agreement" value="{{ read_agreement_id }}">{% endif %}</form>
+<script>
+(function(){
+var form=document.getElementById('chat-read-form');
+if(!form||!window.IntersectionObserver||!window.fetch)return;
+var seen=new Set(),pending=new Map(),busy=false;
+function flush(){
+ if(busy||document.visibilityState!=='visible'||!pending.size)return;
+ var entries=Array.from(pending.entries()),body=new FormData(form);
+ entries.forEach(function(pair){body.append(pair[1].dataset.readStage,pair[1].dataset.readMessage);});
+ busy=true;
+ fetch(form.action,{method:'POST',body:body,credentials:'same-origin',cache:'no-store'}).then(function(r){
+  if(!r.ok)throw Error('acknowledgement failed');return r.json();
+ }).then(function(){
+  entries.forEach(function(pair){seen.add(pair[0]);pending.delete(pair[0]);observer.unobserve(pair[1]);});
+ }).catch(function(){}).finally(function(){busy=false;});
+}
+var observer=new IntersectionObserver(function(entries){
+ entries.forEach(function(entry){
+  if(!entry.isIntersecting||document.visibilityState!=='visible')return;
+  var el=entry.target,key=el.dataset.readStage+':'+el.dataset.readMessage;
+  if(!seen.has(key))pending.set(key,el);
+ });flush();
+},{threshold:0});
+document.querySelectorAll('[data-read-message]').forEach(function(el){observer.observe(el);});
+document.addEventListener('visibilitychange',function(){
+ if(document.visibilityState==='visible'){
+  document.querySelectorAll('[data-read-message]').forEach(function(el){
+   var key=el.dataset.readStage+':'+el.dataset.readMessage;if(!seen.has(key)){observer.unobserve(el);observer.observe(el);}
+  });flush();
+ }
+});
+window.addEventListener('online',flush);
+})();
+</script>{% endif %}
