@@ -96,3 +96,51 @@ class MarketAutoTests(TransactionTestCase):
         for member in (self.a,self.c):
             keys=Notification.objects.filter(member=member,kind='market_match').values_list('object_id',flat=True)
             self.assertEqual(len(set(keys)),35)
+
+
+    def test_interests_http_contract(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from django.urls import reverse
+        U=get_user_model()
+        for member,name in ((self.a,'synthetic_interest_a'),(self.b,'synthetic_interest_b')):
+            member.user=U.objects.create_user(username=name)
+            member.save(update_fields=['user'])
+        self.client.force_login(self.a.user)
+        url=reverse('interests')
+        response=self.client.get(url,{'kind':'work','side':'offer','q':'Python','format':'remote','region':'Ignored'})
+        self.assertContains(response,'Бесплатные уведомления только внутри AM HH')
+        self.assertEqual(response.context['form'].initial,{'skill':'Python','intent':'hire','fmt':'remote'})
+        self.assertFalse(MarketSubscription.objects.exists())
+        self.assertNotContains(response,'Ignored')
+        self.assertNotIn('intent',self.client.get(url,{'kind':'work'}).context['form'].initial)
+        bad=self.client.post(url,{'intent':'hire','skill':'Python','fmt':'course'})
+        self.assertContains(bad,'Формат не соответствует направлению')
+        self.assertFalse(MarketSubscription.objects.exists())
+        data={'intent':'hire','skill':'Python','fmt':'remote'}
+        csrf=Client(enforce_csrf_checks=True)
+        csrf.force_login(self.a.user)
+        self.assertEqual(csrf.post(url,data).status_code,403)
+        self.assertRedirects(self.client.post(url,data),url+'?status=saved')
+        self.assertRedirects(self.client.post(url,data),url+'?status=saved')
+        watch=MarketSubscription.objects.get(member=self.a)
+        self.assertContains(self.client.get(url),'Новые вакансии · python')
+        self.assertContains(self.client.get(url),'Формат: Удалённо')
+        match=self.listing(self.b,format='remote')
+        self.listing(self.b,format='onsite',region='Synthetic city')
+        self.listing(self.b,format='remote',skills=['sql'])
+        self.listing(self.b,'teach','learning',format='course')
+        self.assertEqual(run_tick()['market_matches'],1)
+        notice=Notification.objects.get(member=self.a,kind='market_match')
+        self.assertEqual(notice.object_id,match.pk)
+        self.assertRedirects(self.client.post(reverse('notification_open',args=[notice.pk])),reverse('listing_detail',args=[match.pk]))
+        self.client.force_login(self.b.user)
+        self.assertNotContains(self.client.get(url),'Новые вакансии · python')
+        self.assertEqual(self.client.post(reverse('delete_watch',args=[watch.pk])).status_code,404)
+        self.client.force_login(self.a.user)
+        self.assertEqual(self.client.get(reverse('delete_watch',args=[watch.pk])).status_code,405)
+        self.assertRedirects(self.client.post(reverse('delete_watch',args=[watch.pk]),{'section':'interests'}),url+'?status=removed')
+        self.assertFalse(MarketSubscription.objects.exists())
+        self.listing(self.b,format='remote')
+        self.assertEqual(scan_subscriptions(timezone.now()+timedelta(minutes=30)),0)
+        self.assertEqual(Notification.objects.filter(member=self.a,kind='market_match').count(),1)
