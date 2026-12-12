@@ -6,6 +6,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_POST
 from .views import actor_id,denied
 from .services import Rejected
+from .ui_receipts import issue,consume
 from .market_auto import personal_feed,subscribe,unsubscribe,set_repeat
 from .market_contract import INTENTS,FORMATS
 from .models import Listing,MarketSubscription
@@ -95,10 +96,12 @@ def interests(request):
     if request.method=='POST' and form.is_valid():
         try: subscribe_many(actor,**form.cleaned_data)
         except Rejected: form.add_error(None,'Не удалось включить уведомления. Проверьте параметры и лимит в 20 интересов.')
-        else: return redirect(reverse('interests')+'?status=saved')
+        else:
+            issue(request,actor,'interests','saved')
+            return redirect(reverse('interests')+'?status=saved')
     try: rows=watch_rows(actor)
     except Rejected: return denied()
-    return render(request,'spike/interests.html',{'form':form,'watches':rows,'status':request.GET.get('status') if request.method=='GET' else ''})
+    return render(request,'spike/interests.html',{'form':form,'watches':rows,'operation_receipt':consume(request,actor,'interests')})
 
 @never_cache
 @csrf_protect
@@ -108,7 +111,10 @@ def delete_watch(request,pk):
     if actor is None: return denied()
     try: unsubscribe(actor,pk)
     except Rejected: return denied()
-    return redirect(reverse('interests')+'?status=removed') if request.POST.get('section')=='interests' else redirect(reverse('personal_feed')+'#subscriptions')
+    if request.POST.get('section')=='interests':
+        issue(request,actor,'interests','removed')
+        return redirect(reverse('interests')+'?status=removed')
+    return redirect(reverse('personal_feed')+'#subscriptions')
 
 @never_cache
 @csrf_protect
