@@ -64,7 +64,7 @@ def personal_feed(actor,now=None):
     watches=list(MarketSubscription.objects.filter(member_id=actor).select_related('skill').order_by('pk')[:MAX_WATCHES])
     for watch in watches:
         for row in watch_candidates(watch,now).order_by('-pk').values('id','title','intent')[:10]:
-            add(row,'По подписке: '+watch.skill.name)
+            add(row,'По вашему интересу: '+watch.skill.name)
     profile=Profile.objects.filter(member_id=actor,recommendations_opt_in=True).first()
     if profile:
         skill_ids=list(profile.skills.values_list('pk',flat=True)[:20])
