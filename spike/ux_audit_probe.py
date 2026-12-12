@@ -1302,7 +1302,7 @@ class UXAudit(LiveServerTestCase):
                                 expect(page.locator('#id_fmt')).to_have_value(fmt)
                                 if javascript:
                                     expect(page.locator('#interest-preview')).to_contain_text('Python')
-                                expect(page.get_by_text('Бесплатные уведомления только внутри AM HH.',exact=False)).to_be_visible()
+                                expect(page.get_by_text('Бесплатные уведомления только внутри AM HH',exact=False)).to_be_visible()
                                 self.assertFalse(page.evaluate(MEASURE)['overflow'])
                         page.goto(self.live_server_url+'/for-you/')
                         page.locator('a.inbox-entry').click()
