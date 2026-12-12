@@ -10,7 +10,8 @@
 | План/ревью | PREPARED | #7, REV-L01–08, документация |
 | A0 baseline | PASS (lab) | 8debf2a, 49007544742 + 49007544713; физический UAT/load не выполнены |
 | A1 motion | PASS (lab) | e2ee5e2 dual CI; LIVE_MOTION_PASS |
-| A2 feedback | IN PROGRESS | A-Q05–12/17 |
+| A2a feedback | PASS (lab) | fd61122 exact dual CI; LIVE_NATIVE_FEEDBACK_PASS |
+| A2b receipts | IMPLEMENTED / CI pending | 94596d8; actor/destination scoped receipts; test_ui_receipts |
 | A3 progress/chat | NOT STARTED | A-Q12–17 |
 | D1 UAT A | NOT RUN | exact dual CI + physical UAT |
 | B0 API design | NOT STARTED | Scoped contract and review |
@@ -86,3 +87,9 @@ Exact cdd27da: architecture 49015674623 PASS; UX 49015674606 FAIL: 19 existing U
 ## A2a — fourth retest, pending indicator verified within failed flow
 
 Exact df921e4: architecture 49019634923 all jobs PASS; UX 49019635431 FAIL at line 310 of focused test because .advanced-filters summary matched both the outer filter and nested compensation summaries. Earlier assertions in this same test (middleware installed, immediate pending, visible delayed status, duplicate POST prevention, action/CSRF/302, persisted favorite displayed, history reset, invalid native submission and canceled submission) reached without failure. The final DB count and search checks did not execute; no full A2a PASS claimed. Correction a6a6ffa narrows both filter selectors to the direct child summary; no application changes. Exact dual CI required before A2b. No merge/deploy or real data.
+
+## A2a — exact PASS, A2b implementation checkpoint
+
+fd611225561735dbce5e84b9b4d45fbce3768f21: architecture 49023183956 PASS, UX 49023183950 PASS. LIVE_NATIVE_FEEDBACK_PASS pending/duplicate/submitter/native_validation/canceled/history/search/persisted all PASS. 237 Django, 19 UX, 4 browser regression tests. LIVE_BASELINE_PASS 7 screens/2 profiles/70 navigations/35 server/200 interaction samples; LIVE_MOTION_PASS 4 profiles/8 palette modes. Checkbox p75 30.6/31.8ms (desktop/mobile emulation; lab proxy, not field INP). Physical UAT and target host acceptance still pending.
+
+A2b implementation: spike/ui_receipts.py uses existing DB-backed session, fixed allowlisted messages, actor and destination scope, 120s logical expiry, max 3 destination slots, sequential consume once on authorized destination GET; no user-supplied content or object identifiers. Three routes (interests, saved_market, profile_home), eight result codes; existing redirects and forms preserved. Only issue after successful domain operation. Query-string status alone no longer renders interest success. Draft save explicitly private, profile update does not imply publication to others. Existing inline data and visibility remain authoritative. No new cookies/models/migrations/dependencies or polling. Session persistence occurs outside RoleBarrier (SessionMiddleware precedes barrier in RC2); receipt is best effort, not atomic domain+session audit, concurrent tabs can replace or consume, session failure can lose receipt after mutation; logical TTL not physical deletion guarantee. No new retry behavior. Existing session privacy cleanup unchanged. Four new TransactionTestCase methods with RC2 application middleware ordering exercise forged GET, actual mutation, one-shot reload, destination, cross-account/logout, expired/malformed receipt, CSRF, atomic watch limit, favorites/searches, private draft/profile and stale revision. CI not yet confirmed. A2b app/test commits 0c0cad3..94596d8; no merge/deploy. A3 follows exact dual PASS.
