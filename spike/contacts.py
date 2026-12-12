@@ -70,7 +70,8 @@ def page(actor,page=1):
     lock_members(actor)
     rows,pager=page_rows(ContactRequest.objects.filter(Q(sender_id=actor)|Q(recipient_id=actor)).order_by('-pk'),30,page)
     ids={row.recipient_id if row.sender_id==actor else row.sender_id for row in rows}
-    profiles={p.member_id:p for p in Profile.objects.filter(member_id__in=ids,member__active=True,discoverable=True,moderation_hidden=False)}
+    from .avatars import participant_identities
+    profiles=participant_identities(actor,ids)
     own_blocks=set(ContactBlock.objects.filter(owner_id=actor,target_id__in=ids).values_list('target_id',flat=True))
     for row in rows:
         row.other_id=row.recipient_id if row.sender_id==actor else row.sender_id
