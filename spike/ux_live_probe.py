@@ -4,6 +4,7 @@ import math
 import os
 import platform
 import time
+from threading import Event
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -25,6 +26,27 @@ def summary(values):
     ordered=sorted(values)
     return {'n':len(ordered),**{f'p{p}':round(ordered[max(0,math.ceil(len(ordered)*p/100)-1)],2)
                                  for p in (50,75,95)}}
+
+# Test-only response gate. Delay AFTER the real request and database transaction;
+# release in finally, with a bounded fallback even if the browser assertion fails.
+class HoldFavoriteResponse:
+    reached=Event()
+    release=Event()
+    records=[]
+    path=None
+
+    def __init__(self,get_response):
+        self.get_response=get_response
+
+    def __call__(self,request):
+        response=self.get_response(request)
+        if request.method=='POST' and request.path==type(self).path:
+            type(self).records.append({'action':request.POST.get('action'),
+                                       'csrf':bool(request.POST.get('csrfmiddlewaretoken')),
+                                       'status':response.status_code})
+            type(self).reached.set()
+            type(self).release.wait(timeout=8)
+        return response
 
 @override_settings(MIDDLEWARE=LAB_MIDDLEWARE)
 class LiveBaseline(LiveServerTestCase):
@@ -201,6 +223,7 @@ class LiveBaseline(LiveServerTestCase):
         print('LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS',flush=True)
 
 
+    @override_settings(MIDDLEWARE=['spike.ux_live_probe.HoldFavoriteResponse',*LAB_MIDDLEWARE])
     def test_native_operation_feedback(self):
         from playwright.sync_api import expect
         from urllib.parse import parse_qs, urlsplit
@@ -223,36 +246,33 @@ class LiveBaseline(LiveServerTestCase):
                     page.goto(self.live_server_url+reverse('listing_detail',args=[listing_id]))
                     form=page.locator('form[data-live-submit]').filter(has=page.get_by_role('button',name='В избранное',exact=True))
                     button=form.get_by_role('button',name='В избранное',exact=True)
-                    # Hold the actual native navigation until the pending indicator is observable.
-                    held=[]
-                    url=self.live_server_url+reverse('favorite_listing',args=[listing_id])
-                    page.route(url,lambda route:held.append(route))
-                    # Observe the state inside the submit turn as well as after the delay.
-                    # Numeric polling does not depend on rAF while a navigation is outstanding.
-                    state=page.evaluate("""() => {
-                      const b=document.querySelector('form[data-live-submit] button[value=add]');
-                      b.click();const first=b.form.hasAttribute('data-live-pending');b.click();
-                      return {first,second:b.form.hasAttribute('data-live-pending'),submitter:b.hasAttribute('data-live-submitter')};
-                    }""")
-                    self.assertEqual(state,{'first':True,'second':True,'submitter':True})
+                    # Exercise the actual POST in the Django server thread, not a held
+                    # Playwright route. A scheduled click lets evaluate finish before navigation.
+                    HoldFavoriteResponse.path=reverse('favorite_listing',args=[listing_id])
+                    HoldFavoriteResponse.records.clear()
+                    HoldFavoriteResponse.reached.clear()
+                    HoldFavoriteResponse.release.clear()
+                    page.set_default_timeout(5000)
                     try:
+                        page.evaluate("""() => {setTimeout(()=>{
+                          const b=document.querySelector('form[data-live-submit] button[value=add]');
+                          b.click();const first=b.form.hasAttribute('data-live-pending');b.click();
+                          window.liveSubmitState={first,second:b.form.hasAttribute('data-live-pending'),
+                            submitter:b.hasAttribute('data-live-submitter')};
+                        },50)}""")
+                        page.wait_for_function("()=>!!window.liveSubmitState",polling=50,timeout=5000)
+                        self.assertEqual(page.evaluate('window.liveSubmitState'),
+                                         {'first':True,'second':True,'submitter':True})
+                        self.assertTrue(HoldFavoriteResponse.reached.wait(timeout=3),'POST did not reach server')
                         page.wait_for_function("()=>document.querySelector('.live-operation-status').textContent.includes('Выполняем')",polling=50,timeout=5000)
-                    except Exception:
-                        print('LIVE_PENDING_DIAGNOSTIC '+json.dumps({'held':len(held),'dom':page.evaluate("""()=>({
-                          status:document.querySelector('.live-operation-status')?.textContent,
-                          pending:document.querySelectorAll('[data-live-pending]').length,
-                          visibility:document.visibilityState,ready:document.readyState
-                        })""")}),flush=True)
-                        raise
-                    expect(form).to_have_attribute('data-live-pending','')
-                    expect(button).to_have_attribute('data-live-submitter','')
-                    self.assertEqual(len(held),1)
-                    self.assertEqual(parse_qs(held[0].request.post_data)['action'],['add'])
-                    self.assertTrue(parse_qs(held[0].request.post_data).get('csrfmiddlewaretoken'))
-                    held[0].continue_()
-                    expect(page.get_by_role('heading',name='Сохранённое',exact=True)).to_be_visible()
+                        expect(form).to_have_attribute('data-live-pending','')
+                        expect(button).to_have_attribute('data-live-submitter','')
+                        self.assertEqual(HoldFavoriteResponse.records,[{'action':'add','csrf':True,'status':302}])
+                    finally:
+                        HoldFavoriteResponse.release.set()
+                        HoldFavoriteResponse.path=None
+                    expect(page.get_by_role('heading',name='Сохранённое',exact=True)).to_be_visible(timeout=10000)
                     expect(page.locator('.live-operation-status')).to_be_hidden()
-                    page.unroute(url)
                     # A returned page must have actual persisted favorite and its remove action.
                     expect(page.get_by_role('button',name='Убрать из избранного',exact=True)).to_be_visible()
                     page.go_back()
