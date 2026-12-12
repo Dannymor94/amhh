@@ -1299,6 +1299,8 @@ class UXAudit(LiveServerTestCase):
                                 expect(page.locator('#id_intent')).to_have_value(intent)
                                 expect(page.locator('#id_skill')).to_have_value('Python')
                                 expect(page.locator('#id_fmt')).to_have_value(fmt)
+                                if javascript:
+                                    expect(page.locator('#interest-preview')).to_contain_text('Python')
                                 expect(page.get_by_text('Бесплатные уведомления только внутри AM HH.',exact=False)).to_be_visible()
                                 self.assertFalse(page.evaluate(MEASURE)['overflow'])
                         page.goto(self.live_server_url+'/for-you/')
