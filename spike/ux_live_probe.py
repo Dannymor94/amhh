@@ -124,3 +124,65 @@ class LiveBaseline(LiveServerTestCase):
             finally: browser.close()
         (output/'baseline.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
         print('LIVE_BASELINE_PASS screens=7 profiles=2 nav_samples=70 server_samples=35 interaction_samples=200',flush=True)
+
+
+    def test_motion_states(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        output=Path('ux-audit-evidence/live-motion')
+        output.mkdir(parents=True,exist_ok=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                for width,touch,motion,javascript in ((1440,False,'no-preference',True),(390,True,'no-preference',True),(320,True,'reduce',True),(390,True,'reduce',False)):
+                    ctx=browser.new_context(viewport={'width':width,'height':900},has_touch=touch,
+                                            reduced_motion=motion,java_script_enabled=javascript)
+                    try:
+                        page=ctx.new_page()
+                        page.goto(self.live_server_url+'/login/')
+                        page.locator('#id_username').fill('demo_specialist')
+                        page.locator('#id_password').fill(creds['password'])
+                        page.get_by_role('button',name='Войти',exact=True).click()
+                        page.goto(self.live_server_url+'/subscriptions/')
+                        box=page.locator('input[name=intent][value=hire]')
+                        label=box.locator('xpath=ancestor::label')
+                        self.assertTrue(label.count()==1)
+                        # Native checkbox semantics, selected treatment, no added controls.
+                        if javascript:
+                            before=label.evaluate('(e)=>getComputedStyle(e).borderColor')
+                        if touch: box.tap()
+                        else: box.focus();box.press('Space')
+                        expect(box).to_be_checked()
+                        if javascript:
+                            expect(page.locator('#interest-selection-count')).to_have_text('Выбрано: 1 из 6')
+                            page.wait_for_function("""(before)=>getComputedStyle(document.querySelector('label:has(input[name=intent]:checked)')).borderColor!==before""",arg=before)
+                            self.assertEqual(label.evaluate("(e)=>getComputedStyle(e).transitionDuration").split(', ')[0],'0s' if motion=='reduce' else '0.18s')
+                            if not touch:
+                                self.assertTrue(box.evaluate("(e)=>e.matches(':focus-visible')"))
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                            page.screenshot(path=str(output/f'interests-{width}-{motion}.png'),full_page=True,animations='disabled')
+                            # Profile dropdown animation, reduced motion and keyboard dismissal.
+                            menu=page.locator('.account-menu')
+                            menu.locator('summary').first.click()
+                            expect(menu.locator('.account-panel')).to_be_visible()
+                            self.assertEqual(menu.locator('.account-panel').evaluate('(e)=>getComputedStyle(e).animationName'),'none' if motion=='reduce' else 'amhh-panel-in')
+                            if not touch:
+                                for palette in ('forest','ocean','plum','sand'):
+                                    menu.locator('.theme-control summary').click()
+                                    page.locator('#appearance-palette').select_option(palette)
+                                    for mode in ('light','dark'):
+                                        page.locator('#appearance-mode').select_option(mode)
+                                        expect(page.locator('html')).to_have_attribute('data-mode',mode)
+                                        expect(page.locator('html')).to_have_attribute('data-palette',palette)
+                                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                                    page.locator('#appearance-close').click()
+                            menu.locator('summary').first.press('Escape')
+                            expect(menu.locator('.account-panel')).to_be_hidden()
+                        else:
+                            # No-JS still permits actual submit with native controls.
+                            page.locator('#id_skill').fill('synthetic motion no js')
+                            page.get_by_role('button',name='Включить уведомления').click()
+                            expect(page.get_by_text('Уведомления по выбранным интересам включены.',exact=True)).to_be_visible()
+                    finally: ctx.close()
+            finally: browser.close()
+        print('LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS',flush=True)
