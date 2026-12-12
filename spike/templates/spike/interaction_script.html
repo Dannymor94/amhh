@@ -13,9 +13,11 @@ status.setAttribute('aria-live','polite');
 status.setAttribute('aria-atomic','true');
 document.body.appendChild(status);
 let active=null;
+const pending=new Set();
 function reset(state){
  if(!state)return;
  clearTimeout(state.delay);clearTimeout(state.long);
+ pending.delete(state);
  state.form.removeAttribute('data-live-pending');
  if(state.button)state.button.removeAttribute('data-live-submitter');
  if(active===state){active=null;status.textContent='';}
@@ -26,9 +28,9 @@ document.addEventListener('submit',function(e){
  if(form.hasAttribute('data-live-pending')){e.preventDefault();return;}
  // Preserve browser validation, native navigation, submitter name/value and formnovalidate.
  // Never disable controls or replace native submission with fetch.
- if(active)reset(active);
+ status.textContent='';
  const state={form,button:e.submitter||null,delay:null,long:null};
- active=state;form.setAttribute('data-live-pending','');
+ pending.add(state);active=state;form.setAttribute('data-live-pending','');
  if(state.button)state.button.setAttribute('data-live-submitter','');
  state.delay=setTimeout(function(){
   if(active===state)status.textContent=form.method.toLowerCase()==='get'?'Ищем подходящие объявления…':'Выполняем действие…';
@@ -39,6 +41,6 @@ document.addEventListener('submit',function(e){
  // A later listener may cancel this native submit.
  queueMicrotask(function(){if(e.defaultPrevented)reset(state);});
 });
-window.addEventListener('pageshow',function(){reset(active);});
+window.addEventListener('pageshow',function(){for(const state of pending)reset(state);});
 })();
 </script>
