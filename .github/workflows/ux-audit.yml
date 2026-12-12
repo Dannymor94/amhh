@@ -29,6 +29,10 @@ jobs:
         run: |
           python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
           python -m pip install -c requirements.lock playwright==1.65.3
+      - name: UX-LIVE native operation feedback (isolated synthetic lab)
+        if: github.ref == 'refs/heads/ux/live-v1'
+        timeout-minutes: 2
+        run: python -m django test spike.ux_live_probe.LiveBaseline.test_native_operation_feedback --settings=spike.settings -v 2
       - name: Focused UX fix regression
         run: python -m django test spike.ux_audit_probe.UXAudit.test_final_fix_theme_edit_and_history --settings=spike.settings -v 2
       - name: Vacancy employer flow
@@ -45,10 +49,6 @@ jobs:
         run: python -m django test spike.ux_audit_probe.UXAudit.test_unified_market_and_owner_scope spike.test_account.AccountTests.test_unified_remaining_publication_scopes --settings=spike.settings -v 2
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
-      - name: UX-LIVE native operation feedback (isolated synthetic lab)
-        if: github.ref == 'refs/heads/ux/live-v1'
-        timeout-minutes: 2
-        run: python -m django test spike.ux_live_probe.LiveBaseline.test_native_operation_feedback --settings=spike.settings -v 2
       - name: UX-LIVE baseline and motion (isolated synthetic lab)
         if: github.ref == 'refs/heads/ux/live-v1'
         timeout-minutes: 3
