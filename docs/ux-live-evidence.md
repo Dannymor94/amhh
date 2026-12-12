@@ -8,8 +8,8 @@
 | Этап | Статус | Доказательства / следующий gate |
 |---|---|---|
 | План/ревью | PREPARED | #7, REV-L01–08, документация |
-| A0 baseline | IN PROGRESS | Подготовлен ux_live_probe.py, ожидается точный CI |
-| A1 motion | NOT STARTED | A-Q01–04/16/17 |
+| A0 baseline | PASS (lab) | 8debf2a, 49007544742 + 49007544713; физический UAT/load не выполнены |
+| A1 motion | IN PROGRESS | A-Q01–04/16/17 |
 | A2 feedback | NOT STARTED | A-Q05–12/17 |
 | A3 progress/chat | NOT STARTED | A-Q12–17 |
 | D1 UAT A | NOT RUN | exact dual CI + physical UAT |
@@ -44,3 +44,19 @@ Architecture 48957295491 / UX 48957295595, exact base SHA: PASS; 237 Django test
 ## A0 — запуск измерительного контура
 
 Подтверждение владельца: [#7](https://github.com/Dannymor94/amhh/issues/7#issuecomment-7657006066). Код приложения не изменён. Новый тест spike/ux_live_probe.py на существующей синтетической seed (7 экранов: home/market/listing/interests/inbox/early chat/later chat), 1440×900 desktop mouse и 390×844 mobile emulation touch, 5 переходов на экран/профиль (70), 5 серверных запросов на экран (35) с CaptureQueriesContext, 100 trusted checkbox clicks/taps на профиль (200) с second-rAF proxy. Сохраняются JSON и 14 скриншотов в ux-audit-evidence/live-baseline/. Первый замер отдельно от повторов; это не cold-cache guarantee и малые серверные выборки только smoke. В JSON нет SQL, паролей, реальных данных. Замер local HTTP lab включает BodyLimit, RoleBarrier, RequestBudget поверх spike.settings; не полный RC2 HTTPS/ProxyGate/target shared host. Не измеряет field INP или физический телефон; число resource timing entries не равно числу HTTP requests. Load/worker lag, остальные сценарии, click paths и physical UAT отдельно; существующие UX probe измерения сохраняются. Новые результаты пока NOT RUN/не подтверждены. Целевой следующий gate: точный CI и запись чисел/ограничений перед изменением стилей.
+
+## A0 — подтверждённая лабораторная база
+
+Exact 8debf2ab0b926c3de8c73569fb0dd87a5028dadf: [architecture PASS](https://github.com/Dannymor94/amhh/actions/runs/49007544742), [UX PASS](https://github.com/Dannymor94/amhh/actions/runs/49007544713), LIVE_BASELINE_PASS screens=7 profiles=2 nav_samples=70 server_samples=35 interaction_samples=200, 237 server tests, 60 UX measurements, 30 click paths.
+
+| Screen | In-process repeat p50 ms (n=4) | SQL queries p50 (n=5) | Desktop repeat load p75 ms (n=4) | Mobile emulation repeat load p75 ms (n=4) |
+|---|---:|---:|---:|---:|
+| Home | 43.74 | 49 | 70.3 | 69.3 |
+| Market | 22.58 | 27 | 53.0 | 55.0 |
+| Listing | 25.16 | 31 | 53.4 | 51.9 |
+| Interests | 11.70 | 20 | 37.8 | 38.7 |
+| Inbox | 10.31 | 21 | 35.4 | 35.1 |
+| Early chat | 16.60 | 26 | 41.6 | 43.0 |
+| Later chat | 18.04 | 31 | 51.0 | 50.4 |
+
+Checkbox trusted click-handler to second-rAF (n=100/profile): desktop p50/p75/p95 31.3/31.4/31.5 ms; mobile touch emulation 32.5/32.6/32.7 ms. Not field INP; small navigation/server samples are smoke, not capacity estimates. No verified physical UAT or stage load. A0 lab gate passed, A1 approved scope may begin. A1: CSS-only motion tokens 120/180/220ms, hover/press/focus/current/checked, details/menu feedback, reduced motion; selected counter and scoped theme change; no new request, no business semantics changes. Reuse base probe for comparison and add targeted browser test. No production authorization.
