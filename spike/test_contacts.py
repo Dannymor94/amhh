@@ -42,3 +42,19 @@ class ContactTests(TransactionTestCase):
         self.assertEqual(self.client.get(f'/profiles/{self.p.pk}/').status_code,404)
         with self.assertRaises(Rejected): decide(self.b.pk,row.pk,'accept')
         self.assertEqual(decide(self.a.pk,row.pk,'withdraw').status,'withdrawn')
+
+
+    def test_contact_history_masks_identity_after_block(self):
+        from .contacts import change_block
+        self.p.contact_opt_in=True
+        self.p.display_name='Synthetic visible counterpart'
+        self.p.save()
+        row=send_request(self.a.pk,self.p.pk,'Private introduction history')
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/contacts/'),'Synthetic visible counterpart')
+        change_block(self.b.pk,'contact',row.pk,'block')
+        response=self.client.get('/contacts/')
+        self.assertNotContains(response,'Synthetic visible counterpart')
+        self.assertNotContains(response,f'Участник №{self.b.pk}')
+        self.assertContains(response,'профиль недоступен')
+        self.assertContains(response,'Private introduction history')
