@@ -6,6 +6,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods,require_POST
 from .views import actor_id,denied
 from .services import Rejected
+from .ui_receipts import issue
 from .account import StaleProfile
 from . import resume
 
@@ -32,7 +33,9 @@ def builder(request):
             except StaleProfile:
                 # Do not silently overwrite a concurrently edited draft/profile.
                 return render(request,'spike/resume_conflict.html',{'state':resume.load(actor)},status=409)
-            if result in {'saved','published'}: return redirect('profile_home')
+            if result in {'saved','published'}:
+                issue(request,actor,'profile_home','draft_saved' if result=='saved' else 'resume_updated')
+                return redirect('profile_home')
             if result: return redirect(reverse('resume_builder')+'?step='+result)
             status=400
         else: form,fs,_=resume.forms_for(step,state['data'])
