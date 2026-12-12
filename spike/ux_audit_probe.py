@@ -836,7 +836,24 @@ class UXAudit(LiveServerTestCase):
     def test_core_market_end_to_end(self):
         from playwright.sync_api import expect
         from urllib.parse import urlencode
-        from .models import Profile,Application,Agreement,CandidateInvitation,Review
+        from .models import Profile,Application,Agreement,CandidateInvitation,Review,Notification,ApplicationMessage,Message
+        from concurrent.futures import ThreadPoolExecutor
+        from django.db import connections
+        from urllib.parse import parse_qs
+
+        def notice_state(model,body,prefix):
+            # Playwright's sync facade still runs an asyncio loop on this thread.
+            # Read committed LiveServerTestCase state via a separate DB connection.
+            def read():
+                try:
+                    message_id=model.objects.values_list('pk',flat=True).get(body=body)
+                    read_at=Notification.objects.values_list('read_at',flat=True).get(key=f'{prefix}:{message_id}')
+                    return message_id,read_at
+                finally:
+                    connections.close_all()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(read).result()
+
         creds=seed()
         output=Path('ux-audit-evidence')
         output.mkdir(exist_ok=True)
@@ -923,19 +940,15 @@ class UXAudit(LiveServerTestCase):
                 candidate.locator('#id_body').fill('Да, удобно.')
                 candidate.get_by_role('button',name='Отправить',exact=True).click()
                 expect(candidate.get_by_text('Да, удобно.',exact=True)).to_be_visible()
-                from .models import Notification,ApplicationMessage
-                from urllib.parse import parse_qs
-                message=ApplicationMessage.objects.get(body='Да, удобно.')
-                notice=Notification.objects.get(key=f'application-message:{message.pk}')
-                self.assertIsNone(notice.read_at)
+                message_id,read_at=notice_state(ApplicationMessage,'Да, удобно.','application-message')
+                self.assertIsNone(read_at)
                 owner.bring_to_front()
-                with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message.pk) in parse_qs(response.request.post_data or '').get('early',[])) as acknowledgement:
+                with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message_id) in parse_qs(response.request.post_data or '').get('early',[])) as acknowledgement:
                     owner.reload()
                     owner.get_by_text('Да, удобно.',exact=True).scroll_into_view_if_needed()
                 self.assertEqual(acknowledgement.value.status,200)
                 self.assertIn('application/x-www-form-urlencoded',acknowledgement.value.request.headers.get('content-type',''))
-                notice.refresh_from_db()
-                self.assertIsNotNone(notice.read_at)
+                self.assertIsNotNone(notice_state(ApplicationMessage,'Да, удобно.','application-message')[1])
                 unread=acknowledgement.value.json()['unread']
                 if unread:
                     expect(owner.locator('.inbox-entry .inbox-count')).to_have_text('99+' if unread>=100 else str(unread))
@@ -975,17 +988,14 @@ class UXAudit(LiveServerTestCase):
                 owner.locator('.chat-composer textarea').fill('Синтетическое сообщение после принятия')
                 owner.locator('.chat-composer').get_by_role('button',name='Отправить').click()
                 expect(owner.get_by_text('Синтетическое сообщение после принятия',exact=True)).to_be_visible()
-                from .models import Message
-                message=Message.objects.get(body='Синтетическое сообщение после принятия')
-                notice=Notification.objects.get(key=f'message:{message.pk}')
-                self.assertIsNone(notice.read_at)
+                message_id,read_at=notice_state(Message,'Синтетическое сообщение после принятия','message')
+                self.assertIsNone(read_at)
                 candidate.bring_to_front()
-                with candidate.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message.pk) in parse_qs(response.request.post_data or '').get('later',[])) as acknowledgement:
+                with candidate.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message_id) in parse_qs(response.request.post_data or '').get('later',[])) as acknowledgement:
                     candidate.goto(agreement_url)
                     candidate.get_by_text('Синтетическое сообщение после принятия',exact=True).scroll_into_view_if_needed()
                 self.assertEqual(acknowledgement.value.status,200)
-                notice.refresh_from_db()
-                self.assertIsNotNone(notice.read_at)
+                self.assertIsNotNone(notice_state(Message,'Синтетическое сообщение после принятия','message')[1])
                 expect(candidate.get_by_text('Да, удобно.',exact=True)).to_be_visible()
                 owner.bring_to_front()
                 print('RELEASE_NEGOTIATION_BROWSER_PASS layouts=3 read_early=1 read_later=1',flush=True)
