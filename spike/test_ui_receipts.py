@@ -70,6 +70,8 @@ class UIReceiptTests(TransactionTestCase):
         csrf.force_login(self.a.user)
         self.assertEqual(csrf.post(self.interests,self.payload).status_code,403)
         self.assertNotIn(KEY,csrf.session)
+        self.assertEqual(self.client.post(self.interests,self.payload,content_type='multipart/form-data; boundary=BoUnDaRyStRiNg').status_code,415)
+        self.assertNotIn(KEY,self.client.session)
         # Rejected transaction must not emit receipt or leave partial subscriptions.
         from .market_auto import subscribe
         for n in range(19): subscribe(self.a.pk,'hire',f'Synthetic topic {n}')
