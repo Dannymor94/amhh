@@ -927,6 +927,7 @@ class UXAudit(LiveServerTestCase):
                 message=ApplicationMessage.objects.get(body='Да, удобно.')
                 notice=Notification.objects.get(key=f'application-message:{message.pk}')
                 self.assertIsNone(notice.read_at)
+                owner.bring_to_front()
                 with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST') as acknowledgement:
                     owner.reload()
                     owner.get_by_text('Да, удобно.',exact=True).scroll_into_view_if_needed()
@@ -934,6 +935,11 @@ class UXAudit(LiveServerTestCase):
                 self.assertIn('application/x-www-form-urlencoded',acknowledgement.value.request.headers.get('content-type',''))
                 notice.refresh_from_db()
                 self.assertIsNotNone(notice.read_at)
+                unread=acknowledgement.value.json()['unread']
+                if unread:
+                    expect(owner.locator('.inbox-entry .inbox-count')).to_have_text('99+' if unread>=100 else str(unread))
+                else:
+                    expect(owner.locator('.inbox-entry .inbox-count')).to_have_count(0)
                 expect(owner).to_have_title('Обсуждение отклика — AM HH')
                 expect(owner.get_by_text('Да, удобно.',exact=True)).to_be_visible()
                 for width in (320,390,1440):
