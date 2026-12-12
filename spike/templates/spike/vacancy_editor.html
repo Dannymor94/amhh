@@ -1,7 +1,7 @@
 {% extends "spike/base.html" %}{% block title %}{{ heading }} — AM HH{% endblock %}{% block content %}
 <p><a href="{% url 'opportunities' %}?kind=work">Работа</a> · <a href="{% url 'my_publications' %}?domain=work#vacancies">Мои вакансии</a></p>
 <h1>{{ heading }}</h1><p class="muted">Укажите должность и условия. Зарплата и навыки необязательны. Для офиса и гибрида укажите город.</p>
-<article class="card vacancy-editor"><form method="post" {% if not editing_listing %}action="{% url 'listing_new' %}?intent=hire"{% endif %}>
+<article class="card vacancy-editor"><form data-live-submit method="post" {% if not editing_listing %}action="{% url 'listing_new' %}?intent=hire"{% endif %}>
 {% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field.errors }}{{ field }}{% endfor %}
 <div class="editor-field">{{ form.company_name.errors }}{{ form.company_name.label_tag }}{{ form.company_name }}<p class="muted">Если нанимаете как частное лицо, оставьте поле пустым. Название указывает автор, оно не является подтверждением компании. <a href="{% url 'company_edit' %}">Настроить карточку компании</a>.</p></div>
 <div class="editor-field">{{ form.title.errors }}{{ form.title.label_tag }}{{ form.title }}</div>
