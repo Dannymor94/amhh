@@ -1,0 +1,38 @@
+<style>
+/* UX-LIVE A1: opt-in visual states; never animate layout or delay a native action. */
+:root{--motion-fast:120ms;--motion-normal:180ms;--motion-feedback:220ms;--motion-ease:cubic-bezier(.2,.7,.25,1)}
+:where(button,.button,.nav a,.bottom a,.tabs a,a.goal,.menu-grid a,.menu-direct,.account-panel>a,summary,.interest-types label){
+ transition:background-color var(--motion-normal) var(--motion-ease),border-color var(--motion-normal) var(--motion-ease),color var(--motion-normal) var(--motion-ease),box-shadow var(--motion-normal) var(--motion-ease),transform var(--motion-fast) var(--motion-ease)
+}
+:where(input:not([type=hidden]),select,textarea){
+ transition:border-color var(--motion-fast) var(--motion-ease),box-shadow var(--motion-fast) var(--motion-ease)
+}
+:where(input:not([type=hidden]),select,textarea):focus-visible{border-color:var(--focus)}
+:where(button:not(:disabled),.button,.nav a,.bottom a,.tabs a,a.goal,.menu-grid a,.menu-direct,.account-panel>a,summary,.interest-types label):active{
+ box-shadow:inset 0 0 0 2px var(--accent);
+}
+:where(button:not(:disabled),.button,a.goal):active{transform:scale(.985)}
+:where(button:not(:disabled),.button):active{box-shadow:inset 0 0 0 2px currentColor}
+@media (hover:hover) and (pointer:fine){
+ :where(button:not(:disabled),.button):hover{box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 23%,transparent)}
+ :where(button.secondary:not(:disabled),.button.secondary,.nav a,.bottom a,.tabs a:not([aria-current=page]),.menu-grid a,.menu-direct,.account-panel>a,summary):hover{background-color:var(--soft)}
+ :where(a.goal):hover{border-color:var(--accent);box-shadow:0 3px 12px color-mix(in srgb,var(--accent) 14%,transparent)}
+ :where(.interest-types label):hover{border-color:var(--accent)}
+}
+.interest-types label:has(input:checked){background-color:var(--soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.interest-types label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.account-menu>summary svg{transition:transform var(--motion-normal) var(--motion-ease)}
+.account-menu[open]>summary svg{transform:rotate(180deg)}
+@keyframes amhh-panel-in{from{opacity:.82;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.account-menu[open]>.account-panel,.theme-control[open]>.theme-panel{animation:amhh-panel-in var(--motion-normal) var(--motion-ease) both}
+@keyframes amhh-feedback-in{from{opacity:.85}to{opacity:1}}
+.notice[role=status]{animation:amhh-feedback-in var(--motion-feedback) var(--motion-ease) both}
+:root[data-theme-changing] :where(body,.side,.bottom,.card,.market-hero,.lane,.account-panel,.theme-panel,button,.button,input,select,textarea,.nav a,.tabs a){
+ transition:background-color var(--motion-normal) var(--motion-ease),border-color var(--motion-normal) var(--motion-ease),color var(--motion-normal) var(--motion-ease)
+}
+@media(prefers-reduced-motion:reduce){
+ :root{--motion-fast:0ms;--motion-normal:0ms;--motion-feedback:0ms}
+ :where(button:not(:disabled),.button,a.goal):active{transform:none}
+ .account-menu[open]>.account-panel,.theme-control[open]>.theme-panel,.notice[role=status]{animation:none}
+}
+</style>
