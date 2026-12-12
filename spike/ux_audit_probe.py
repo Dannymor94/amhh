@@ -1310,3 +1310,29 @@ class UXAudit(LiveServerTestCase):
                     finally: ctx.close()
             finally: browser.close()
         print('SUB_INTERESTS_BROWSER_PASS markets=3 widths=3 javascript_modes=2',flush=True)
+
+
+    def test_short_pages_start_at_top(self):
+        from playwright.sync_api import expect
+        creds=seed()
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':1440,'height':1000})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill('demo_admin')
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    for width,height in ((1440,1000),(1100,1100),(390,844),(320,900)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        for route in ('/messages/','/inbox/','/more/','/subscriptions/'):
+                            self.assertEqual(page.goto(self.live_server_url+route).status,200)
+                            expect(page.locator('header.top')).to_be_visible()
+                            y=page.locator('header.top').bounding_box()['y']
+                            self.assertLessEqual(y,32,(route,width,height,y))
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                finally: ctx.close()
+            finally: browser.close()
+        print('UAT_LAYOUT_TOP_PASS routes=4 viewports=4',flush=True)
