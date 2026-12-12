@@ -1,13 +1,28 @@
 {% extends "spike/base.html" %}{% block title %}Мои интересы — AM HH{% endblock %}{% block content %}
+<style>.interest-types{min-width:0;border:0;padding:0;margin:12px 0}.interest-types legend{font-weight:600;margin-bottom:8px}.interest-types #id_intent{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.interest-types label{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:6px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere;cursor:pointer}.interest-types input{flex-shrink:0}@media(max-width:600px){.interest-types #id_intent{grid-template-columns:minmax(0,1fr)}}</style>
 <h1>Мои интересы</h1>
 <p>Бесплатные уведомления только внутри AM HH. Подходящие действующие объявления других участников, в том числе уже опубликованные, могут попасть в раздел <a href="{% url 'inbox' %}">Уведомления</a>. Электронная почта, Telegram и push не используются.</p>
-{% if status == 'saved' %}<p class="notice" role="status">Уведомления по этому интересу включены.</p>{% elif status == 'removed' %}<p class="notice" role="status">Интерес удалён. Новые уведомления по нему не будут создаваться, если нет другого совпадающего интереса.</p>{% endif %}
+{% if status == 'saved' %}<p class="notice" role="status">Уведомления по выбранным интересам включены.</p>{% elif status == 'removed' %}<p class="notice" role="status">Интерес удалён. Новые уведомления по нему не будут создаваться, если нет другого совпадающего интереса.</p>{% endif %}
 <section class="card" id="subscriptions"><h2>Получать уведомления</h2>
-<p>Укажите тип объявления, один точный навык или тему и формат. Совпадают все выбранные условия. Проверяется навык или тема, указанные автором объявления, а не произвольное слово в его тексте. Город и оплата не учитываются. Если вы пришли из поиска, проверьте предложенные значения: это не подписка на весь поиск.</p>
-<form method="post" action="{% url 'interests' %}">{% csrf_token %}{{ form.as_p }}<p id="interest-preview" class="notice" hidden></p><button>Включить уведомления</button></form>
-<p class="muted">До 20 интересов. Вы можете отключить любой в любое время. По одному объявлению уведомление не повторяется, пока оно хранится в истории уведомлений; сообщения могут поступать с задержкой.</p></section>
+<p>Выберите один или несколько типов объявлений, один точный навык или тему и общий формат. Уведомления приходят по любому выбранному типу при совпадении навыка и формата. Проверяется навык или тема, указанные автором объявления, а не произвольное слово в его тексте. Город и оплата не учитываются. Если вы пришли из поиска, проверьте предложенные значения: это не подписка на весь поиск.</p>
+<form method="post" action="{% url 'interests' %}">{% csrf_token %}<fieldset class="interest-types"><legend>О каких объявлениях уведомлять</legend>{{ form.intent.errors }}{{ form.intent }}<small>Можно выбрать несколько типов.</small></fieldset><p>{{ form.skill.label_tag }}{{ form.skill.errors }}{{ form.skill }}<small class="helptext">{{ form.skill.help_text }}</small></p><p>{{ form.fmt.label_tag }}{{ form.fmt.errors }}{{ form.fmt }}<small class="helptext">Для обучения вместе с работой или услугами доступен только любой формат.</small></p>{{ form.non_field_errors }}<p id="interest-preview" class="notice" hidden></p><button>Включить уведомления</button></form>
+<p class="muted">До 20 интересов: каждый новый выбранный тип занимает одно место. Повторный выбор того же типа, навыка и формата не занимает дополнительное место. Вы можете отключить любой интерес отдельно. По одному объявлению уведомление не повторяется, пока оно хранится в истории уведомлений; сообщения могут поступать с задержкой.</p></section>
 <h2>Активные интересы ({{ watches|length }} из 20)</h2>
 {% for item in watches %}<article class="card"><h3>{{ item.intent_label }} · {{ item.skill }}</h3><p>Формат: {{ item.format_label }}</p><form method="post" action="{% url 'delete_watch' item.id %}">{% csrf_token %}<input type="hidden" name="section" value="interests"><button class="secondary">Отключить уведомления</button></form></article>{% empty %}<p>Интересов пока нет. Настройте первый, если хотите получать уведомления.</p>{% endfor %}
 <p><a href="{% url 'saved_market' %}">Избранное и сохранённые поиски</a> · <a href="{% url 'profile_edit' %}">Рекомендации по навыкам профиля</a></p>
-<script>(function(){const intent=document.getElementById('id_intent'),fmt=document.getElementById('id_fmt'),skill=document.getElementById('id_skill'),preview=document.getElementById('interest-preview');if(!intent||!fmt||!skill||!preview)return;function update(){const learning=['seek_learning','teach'].includes(intent.value);for(const option of fmt.options){const allowed=option.value==='unspecified'||(learning?['course','mentoring']:['remote','onsite','hybrid']).includes(option.value);option.disabled=!allowed;option.hidden=!allowed;}if(fmt.selectedOptions[0]&&fmt.selectedOptions[0].disabled)fmt.value='unspecified';const topic=skill.value.trim();preview.hidden=!intent.value||!topic;preview.textContent=preview.hidden?'':'Уведомления внутри AM HH: '+intent.selectedOptions[0].textContent+' · навык или тема: '+topic+' · '+fmt.selectedOptions[0].textContent+'.';}intent.addEventListener('change',update);fmt.addEventListener('change',update);skill.addEventListener('input',update);update();})();</script>
+<script>(function(){
+const types=Array.from(document.querySelectorAll('input[name="intent"]')),fmt=document.getElementById('id_fmt'),skill=document.getElementById('id_skill'),preview=document.getElementById('interest-preview');
+if(!types.length||!fmt||!skill||!preview)return;
+function update(){
+ const selected=types.filter(el=>el.checked),learning=selected.some(el=>['seek_learning','teach'].includes(el.value)),other=selected.some(el=>!['seek_learning','teach'].includes(el.value));
+ for(const option of fmt.options){
+ const allowed=option.value==='unspecified'||(!selected.length)||(learning&&!other&&['course','mentoring'].includes(option.value))||(other&&!learning&&['remote','onsite','hybrid'].includes(option.value));
+ option.disabled=!allowed;option.hidden=!allowed;
+ }
+ if(fmt.selectedOptions[0]&&fmt.selectedOptions[0].disabled)fmt.value='unspecified';
+ const topic=skill.value.trim();preview.hidden=!selected.length||!topic;
+ preview.textContent=preview.hidden?'':'Уведомления внутри AM HH: '+selected.map(el=>el.closest('label').textContent.trim()).join('; ')+' · навык или тема: '+topic+' · '+fmt.selectedOptions[0].textContent+'.';
+}
+types.forEach(el=>el.addEventListener('change',update));fmt.addEventListener('change',update);skill.addEventListener('input',update);update();
+})();</script>
 {% endblock %}
