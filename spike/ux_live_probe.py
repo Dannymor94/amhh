@@ -307,11 +307,11 @@ class LiveBaseline(LiveServerTestCase):
                     # GET search: native URL and actual applied filter state.
                     page.goto(self.live_server_url+'/?kind=work')
                     page.locator('#q').fill('Python')
-                    page.locator('.advanced-filters summary').click()
+                    page.locator('.advanced-filters > summary').click()
                     page.locator('#market-format').select_option('remote')
                     page.get_by_role('button',name='Найти',exact=True).click()
                     expect(page.locator('#market-format')).to_have_value('remote')
-                    expect(page.locator('.advanced-filters summary')).to_contain_text('применены')
+                    expect(page.locator('.advanced-filters > summary')).to_contain_text('применены')
                     self.assertEqual(parse_qs(urlsplit(page.url).query)['q'],['Python'])
                     self.assertFalse(page.evaluate(MEASURE)['overflow'])
                 finally:
