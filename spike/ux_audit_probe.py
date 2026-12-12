@@ -1270,3 +1270,41 @@ class UXAudit(LiveServerTestCase):
                     print('UX_RELEASE_DIRECTORIES_PASS markets=3 layouts=9',flush=True)
                 finally: ctx.close()
             finally: browser.close()
+
+
+    def test_interests_discoverability(self):
+        from playwright.sync_api import expect
+        from urllib.parse import urlencode
+        creds=seed()
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                for javascript in (True,False):
+                    ctx=browser.new_context(viewport={'width':390,'height':844},java_script_enabled=javascript)
+                    try:
+                        page=ctx.new_page()
+                        page.goto(self.live_server_url+'/login/')
+                        page.locator('#id_username').fill('demo_specialist')
+                        page.locator('#id_password').fill(creds['password'])
+                        page.get_by_role('button',name='Войти',exact=True).click()
+                        for kind,side,fmt,intent in [('work','offer','remote','hire'),('freelance','demand','remote','seek_service'),('learning','offer','course','teach')]:
+                            url=self.live_server_url+'/?'+urlencode({'kind':kind,'side':side,'format':fmt,'q':'Python'})
+                            for width in (320,390,1440):
+                                page.set_viewport_size({'width':width,'height':844})
+                                page.goto(url)
+                                link=page.get_by_role('link',name='Получать уведомления',exact=True)
+                                expect(link).to_be_visible()
+                                link.click()
+                                expect(page.get_by_role('heading',name='Мои интересы',exact=True)).to_be_visible()
+                                expect(page.locator('#id_intent')).to_have_value(intent)
+                                expect(page.locator('#id_skill')).to_have_value('Python')
+                                expect(page.locator('#id_fmt')).to_have_value(fmt)
+                                expect(page.get_by_text('Бесплатные уведомления только внутри AM HH.',exact=False)).to_be_visible()
+                                self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                        page.goto(self.live_server_url+'/for-you/')
+                        expect(page.locator('main').get_by_role('link',name='Мои интересы',exact=True).first).to_be_visible()
+                        page.locator('main').get_by_role('link',name='Мои интересы',exact=True).first.click()
+                        expect(page.get_by_role('heading',name='Мои интересы',exact=True)).to_be_visible()
+                    finally: ctx.close()
+            finally: browser.close()
+        print('SUB_INTERESTS_BROWSER_PASS markets=3 widths=3 javascript_modes=2',flush=True)
