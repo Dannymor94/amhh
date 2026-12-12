@@ -270,7 +270,6 @@ class LiveBaseline(LiveServerTestCase):
                         self.assertEqual(HoldFavoriteResponse.records,[{'action':'add','csrf':True,'status':302}])
                     finally:
                         HoldFavoriteResponse.release.set()
-                        HoldFavoriteResponse.path=None
                     expect(page.get_by_role('heading',name='Сохранённое',exact=True)).to_be_visible(timeout=10000)
                     expect(page.locator('.live-operation-status')).to_be_hidden()
                     # A returned page must have actual persisted favorite and its remove action.
@@ -299,7 +298,11 @@ class LiveBaseline(LiveServerTestCase):
                     expect(page.locator('.advanced-filters summary')).to_contain_text('применены')
                     self.assertEqual(parse_qs(urlsplit(page.url).query)['q'],['Python'])
                     self.assertFalse(page.evaluate(MEASURE)['overflow'])
-                finally: ctx.close()
+                finally:
+                    HoldFavoriteResponse.release.set()
+                    HoldFavoriteResponse.path=None
+                    ctx.close()
             finally: browser.close()
+        self.assertEqual(HoldFavoriteResponse.records,[{'action':'add','csrf':True,'status':302}])
         self.assertEqual(FavoriteListing.objects.filter(member__user=actor,listing_id=listing_id).count(),1)
         print('LIVE_NATIVE_FEEDBACK_PASS pending=PASS duplicate=PASS submitter=PASS native_validation=PASS canceled=PASS history=PASS search=PASS persisted=PASS',flush=True)
