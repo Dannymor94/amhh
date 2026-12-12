@@ -7,6 +7,7 @@ from .views import actor_id, denied
 from .account import ProfileForm, ListingForm, VacancyForm, JobSearchForm, FreelanceForm, LearningListingForm, vacancy_fields, job_search_fields, freelance_fields, learning_fields, publication_payload, profile_initial, save_profile, publish, workspace, StaleProfile
 from .services import accept, decide_application, Rejected
 from .models import Application
+from .ui_receipts import consume
 
 @never_cache
 @require_GET
@@ -16,6 +17,7 @@ def profile_home(request):
     from .professional import personal_profile
     try: data=personal_profile(actor)
     except Rejected: return denied()
+    data['operation_receipt']=consume(request,actor,'profile_home')
     return render(request,'spike/professional.html',data)
 
 @never_cache
