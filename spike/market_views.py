@@ -7,7 +7,7 @@ from django.views.decorators.http import require_http_methods,require_POST
 from .views import actor_id,denied
 from .services import Rejected
 from .market_auto import personal_feed,subscribe,unsubscribe,set_repeat
-from .market_contract import LABELS,INTENTS,FORMATS
+from .market_contract import INTENTS,FORMATS
 from .models import Listing,MarketSubscription
 from .search import search_filters
 from .services import lock_members
@@ -17,7 +17,7 @@ WATCH_LABELS={'hire':'Новые вакансии','seek_job':'Ищут рабо
 WATCH_FORMATS={'unspecified':'Любой формат','remote':'Удалённо','onsite':'Очно','hybrid':'Гибрид','course':'Курс','mentoring':'Наставничество'}
 
 class WatchForm(forms.Form):
-    intent=forms.ChoiceField(choices=list(WATCH_LABELS.items()),label='О каких объявлениях уведомлять')
+    intent=forms.ChoiceField(choices=[('','Выберите тип объявления'),*WATCH_LABELS.items()],label='О каких объявлениях уведомлять')
     skill=forms.CharField(max_length=120,label='Навык или тема',help_text='Одно точное название навыка или темы, например Python.')
     fmt=forms.ChoiceField(choices=list(WATCH_FORMATS.items()),label='Формат')
     def clean(self):
@@ -52,9 +52,8 @@ def watch_initial(params):
     except ValueError:
         return {}
     choices=[key for key,(domain,direction,*_) in INTENTS.items() if domain==kind and (side=='all' or side==direction)]
-    # For an unfiltered direction, prefer vacancies / orders / training offers.
-    default={'work':'hire','freelance':'seek_service','learning':'teach'}.get(kind)
-    intent=choices[0] if len(choices)==1 else default
+    # Do not assume which side the member wants when both sides are selected.
+    intent=choices[0] if len(choices)==1 else None
     initial={'skill':q}
     if intent:
         initial['intent']=intent
