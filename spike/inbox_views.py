@@ -60,7 +60,7 @@ def chat_read(request,pk):
         count=mark_chat_read(actor,pk,agreement,[number(v) for v in early],[number(v) for v in later])
     except (ValueError,Rejected): return denied()
     from .models import Notification
-    unread=Notification.objects.filter(member_id=actor,read_at__isnull=True).count()
+    unread=len(list(Notification.objects.filter(member_id=actor,read_at__isnull=True).order_by('pk').values_list('pk',flat=True)[:100]))
     return JsonResponse({'updated':count,'unread':unread})
 
 
