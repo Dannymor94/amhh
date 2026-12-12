@@ -14,7 +14,7 @@ function flush(){
  }).then(function(result){
   var badge=document.querySelector('.inbox-entry .inbox-count'),link=document.querySelector('.inbox-entry');
   if(link&&Number.isInteger(result.unread)){
-   if(result.unread>0){if(!badge){badge=document.createElement('span');badge.className='inbox-count';badge.setAttribute('aria-hidden','true');link.appendChild(badge);}badge.textContent=String(result.unread);link.setAttribute('aria-label','Уведомления: есть непрочитанные');}
+   if(result.unread>0){if(!badge){badge=document.createElement('span');badge.className='inbox-count';badge.setAttribute('aria-hidden','true');link.appendChild(badge);}badge.textContent=result.unread>=100?'99+':String(result.unread);link.setAttribute('aria-label','Уведомления: есть непрочитанные');}
    else{if(badge)badge.remove();link.setAttribute('aria-label','Уведомления');}
   }
   entries.forEach(function(pair){seen.add(pair[0]);pending.delete(pair[0]);observer.unobserve(pair[1]);});
