@@ -8,12 +8,18 @@ from .views import actor_id,denied
 from .services import Rejected
 from .market_auto import personal_feed,subscribe,unsubscribe,set_repeat
 from .market_contract import LABELS,INTENTS,FORMATS
-from .models import Listing
+from .models import Listing,MarketSubscription
+from .search import search_filters
+from .services import lock_members
+from django.db import transaction
+
+WATCH_LABELS={'hire':'Новые вакансии','seek_job':'Ищут работу','seek_service':'Новые заказы','offer_service':'Новые услуги','seek_learning':'Запросы на обучение','teach':'Предложения обучения'}
+WATCH_FORMATS={'unspecified':'Любой формат','remote':'Удалённо','onsite':'Очно','hybrid':'Гибрид','course':'Курс','mentoring':'Наставничество'}
 
 class WatchForm(forms.Form):
-    intent=forms.ChoiceField(choices=list(LABELS.items()),label='Тип интересующей публикации')
-    skill=forms.CharField(max_length=120,label='Навык или тема')
-    fmt=forms.ChoiceField(choices=[('unspecified','Любой'),('remote','Удалённо'),('onsite','Очно'),('hybrid','Гибрид'),('course','Курс'),('mentoring','Наставничество')],label='Формат')
+    intent=forms.ChoiceField(choices=list(WATCH_LABELS.items()),label='О каких объявлениях уведомлять')
+    skill=forms.CharField(max_length=120,label='Навык или тема',help_text='Одно точное название навыка или темы, например Python.')
+    fmt=forms.ChoiceField(choices=list(WATCH_FORMATS.items()),label='Формат')
     def clean(self):
         data=super().clean()
         intent=data.get('intent')
@@ -39,6 +45,44 @@ def feed(request):
     except Rejected: return denied()
     return render(request,'spike/personal_feed.html',{'form':form,**data})
 
+def watch_initial(params):
+    # Search context is only a suggestion; it cannot create a watch.
+    try:
+        q,kind,side,fmt=search_filters(params.get('q',''),params.get('kind','all'),params.get('side','all'),params.get('format','all'))
+    except ValueError:
+        return {}
+    choices=[key for key,(domain,direction,*_) in INTENTS.items() if domain==kind and (side=='all' or side==direction)]
+    # For an unfiltered direction, prefer vacancies / orders / training offers.
+    default={'work':'hire','freelance':'seek_service','learning':'teach'}.get(kind)
+    intent=choices[0] if len(choices)==1 else default
+    initial={'skill':q}
+    if intent:
+        initial['intent']=intent
+        if fmt in FORMATS[INTENTS[intent][0]]:
+            initial['fmt']=fmt
+    return initial
+
+@transaction.atomic
+def watch_rows(actor):
+    lock_members(actor)
+    return [{'id':row.pk,'skill':row.skill.name,'intent_label':WATCH_LABELS[row.intent],'format_label':WATCH_FORMATS[row.format]}
+            for row in MarketSubscription.objects.filter(member_id=actor).select_related('skill').order_by('pk')[:20]]
+
+@never_cache
+@csrf_protect
+@require_http_methods(['GET','POST'])
+def interests(request):
+    actor=actor_id(request)
+    if actor is None: return denied()
+    form=WatchForm(request.POST if request.method=='POST' else None,initial=watch_initial(request.GET))
+    if request.method=='POST' and form.is_valid():
+        try: subscribe(actor,**form.cleaned_data)
+        except Rejected: form.add_error(None,'Не удалось включить уведомления. Проверьте параметры и лимит в 20 интересов.')
+        else: return redirect(reverse('interests')+'?status=saved')
+    try: rows=watch_rows(actor)
+    except Rejected: return denied()
+    return render(request,'spike/interests.html',{'form':form,'watches':rows,'status':request.GET.get('status') if request.method=='GET' else ''})
+
 @never_cache
 @csrf_protect
 @require_POST
@@ -47,7 +91,7 @@ def delete_watch(request,pk):
     if actor is None: return denied()
     try: unsubscribe(actor,pk)
     except Rejected: return denied()
-    return redirect(reverse('personal_feed')+'#subscriptions')
+    return redirect(reverse('interests')+'?status=removed') if request.POST.get('section')=='interests' else redirect(reverse('personal_feed')+'#subscriptions')
 
 @never_cache
 @csrf_protect
