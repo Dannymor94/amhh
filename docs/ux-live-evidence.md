@@ -9,8 +9,8 @@
 |---|---|---|
 | План/ревью | PREPARED | #7, REV-L01–08, документация |
 | A0 baseline | PASS (lab) | 8debf2a, 49007544742 + 49007544713; физический UAT/load не выполнены |
-| A1 motion | IN PROGRESS | A-Q01–04/16/17 |
-| A2 feedback | NOT STARTED | A-Q05–12/17 |
+| A1 motion | PASS (lab) | e2ee5e2 dual CI; LIVE_MOTION_PASS |
+| A2 feedback | IN PROGRESS | A-Q05–12/17 |
 | A3 progress/chat | NOT STARTED | A-Q12–17 |
 | D1 UAT A | NOT RUN | exact dual CI + physical UAT |
 | B0 API design | NOT STARTED | Scoped contract and review |
@@ -60,3 +60,11 @@ Exact 8debf2ab0b926c3de8c73569fb0dd87a5028dadf: [architecture PASS](https://gith
 | Later chat | 18.04 | 31 | 51.0 | 50.4 |
 
 Checkbox trusted click-handler to second-rAF (n=100/profile): desktop p50/p75/p95 31.3/31.4/31.5 ms; mobile touch emulation 32.5/32.6/32.7 ms. Not field INP; small navigation/server samples are smoke, not capacity estimates. No verified physical UAT or stage load. A0 lab gate passed, A1 approved scope may begin. A1: CSS-only motion tokens 120/180/220ms, hover/press/focus/current/checked, details/menu feedback, reduced motion; selected counter and scoped theme change; no new request, no business semantics changes. Reuse base probe for comparison and add targeted browser test. No production authorization.
+
+## A1 — exact checkpoint PASS
+
+[e2ee5e2 architecture](https://github.com/Dannymor94/amhh/actions/runs/49008897446) and [UX](https://github.com/Dannymor94/amhh/actions/runs/49008897620) PASS; LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS. 237 server tests and baseline probe pass. Checkbox p75 29.5ms desktop / 31.2ms touch emulation (A0 31.4/32.6), no claim of improved field INP; query counts identical on seven screens. Server smoke medians increased on separate runner (e.g. home 43.74→54.63ms, market 22.58→32.21ms); no query changes, runner variance not controlled; cannot conclude 10% performance gate or production speed passed. Recheck under comparable profile at D1. A1 UI functionality passes; physical UAT pending.
+
+## A2a — implementation contract
+
+Opt-in native forms only: interests, GET market search, saved search, favorite, apply/reconfirm, vacancy/listing editor, resume. Pending immediate, delayed status at 250ms; at 12s explicitly uncertain outcome; no auto-retry or success simulation. Preserve named submitter/formnovalidate, prevent repeated submit from same form only, no disabling native controls, no fetch replacement. Reset on canceled submit, pageshow/BFCache; browser native network failure remains browser-handled, do not claim client recovery of every error. Show actual persisted listing/apply/favorite and search state, no new flash storage or URL-based success. A2b review authoritative success feedback, errors and regression after initial pilot. No schema/dependency changes.
