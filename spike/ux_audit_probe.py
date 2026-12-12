@@ -923,7 +923,18 @@ class UXAudit(LiveServerTestCase):
                 candidate.locator('#id_body').fill('Да, удобно.')
                 candidate.get_by_role('button',name='Отправить',exact=True).click()
                 expect(candidate.get_by_text('Да, удобно.',exact=True)).to_be_visible()
-                owner.reload()
+                from .models import Notification,ApplicationMessage
+                message=ApplicationMessage.objects.get(body='Да, удобно.')
+                notice=Notification.objects.get(key=f'application-message:{message.pk}')
+                self.assertIsNone(notice.read_at)
+                with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST') as acknowledgement:
+                    owner.reload()
+                    owner.get_by_text('Да, удобно.',exact=True).scroll_into_view_if_needed()
+                self.assertEqual(acknowledgement.value.status,200)
+                self.assertIn('application/x-www-form-urlencoded',acknowledgement.value.request.headers.get('content-type',''))
+                notice.refresh_from_db()
+                self.assertIsNotNone(notice.read_at)
+                expect(owner).to_have_title('Обсуждение отклика — AM HH')
                 expect(owner.get_by_text('Да, удобно.',exact=True)).to_be_visible()
                 for width in (320,390,1440):
                     owner.set_viewport_size({'width':width,'height':844})
