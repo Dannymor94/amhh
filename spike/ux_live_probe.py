@@ -227,8 +227,23 @@ class LiveBaseline(LiveServerTestCase):
                     held=[]
                     url=self.live_server_url+reverse('favorite_listing',args=[listing_id])
                     page.route(url,lambda route:held.append(route))
-                    page.evaluate("""() => {const b=document.querySelector('form[data-live-submit] button[value=add]');b.click();b.click()}""")
-                    page.wait_for_function("()=>document.querySelector('.live-operation-status').textContent.includes('Выполняем')")
+                    # Observe the state inside the submit turn as well as after the delay.
+                    # Numeric polling does not depend on rAF while a navigation is outstanding.
+                    state=page.evaluate("""() => {
+                      const b=document.querySelector('form[data-live-submit] button[value=add]');
+                      b.click();const first=b.form.hasAttribute('data-live-pending');b.click();
+                      return {first,second:b.form.hasAttribute('data-live-pending'),submitter:b.hasAttribute('data-live-submitter')};
+                    }""")
+                    self.assertEqual(state,{'first':True,'second':True,'submitter':True})
+                    try:
+                        page.wait_for_function("()=>document.querySelector('.live-operation-status').textContent.includes('Выполняем')",polling=50,timeout=5000)
+                    except Exception:
+                        print('LIVE_PENDING_DIAGNOSTIC '+json.dumps({'held':len(held),'dom':page.evaluate("""()=>({
+                          status:document.querySelector('.live-operation-status')?.textContent,
+                          pending:document.querySelectorAll('[data-live-pending]').length,
+                          visibility:document.visibilityState,ready:document.readyState
+                        })""")}),flush=True)
+                        raise
                     expect(form).to_have_attribute('data-live-pending','')
                     expect(button).to_have_attribute('data-live-submitter','')
                     self.assertEqual(len(held),1)
