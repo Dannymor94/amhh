@@ -22,6 +22,7 @@ urlpatterns = [
     path('saved/searches/new/',saved_market_views.save,name='saved_search_add'),
     path('saved/searches/<int:pk>/remove/',saved_market_views.remove,name='saved_search_remove'),
     path('for-you/',market_views.feed,name='personal_feed'),
+    path('subscriptions/',market_views.interests,name='interests'),
     path('subscriptions/<int:pk>/delete/',market_views.delete_watch,name='delete_watch'),
     path('listings/<int:pk>/repeat/',market_views.repeat,name='repeat_need'),
     path('agreements/<int:pk>/action/',conversation_views.agreement_action,name='agreement_action'),
