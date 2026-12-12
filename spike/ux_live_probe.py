@@ -40,6 +40,7 @@ class HoldFavoriteResponse:
 
     def __call__(self,request):
         response=self.get_response(request)
+        response['X-UX-Live-Test-Gate']='installed'
         if request.method=='POST' and request.path==type(self).path:
             type(self).records.append({'action':request.POST.get('action'),
                                        'csrf':bool(request.POST.get('csrfmiddlewaretoken')),
@@ -48,7 +49,9 @@ class HoldFavoriteResponse:
             type(self).release.wait(timeout=8)
         return response
 
-@override_settings(MIDDLEWARE=LAB_MIDDLEWARE)
+# LiveServer constructs its middleware stack before individual test methods.
+# Install the inert-by-default gate at class setup, not with a method override.
+@override_settings(MIDDLEWARE=['spike.ux_live_probe.HoldFavoriteResponse',*LAB_MIDDLEWARE])
 class LiveBaseline(LiveServerTestCase):
     def test_baseline(self):
         creds=seed()
@@ -223,7 +226,6 @@ class LiveBaseline(LiveServerTestCase):
         print('LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS',flush=True)
 
 
-    @override_settings(MIDDLEWARE=['spike.ux_live_probe.HoldFavoriteResponse',*LAB_MIDDLEWARE])
     def test_native_operation_feedback(self):
         from playwright.sync_api import expect
         from urllib.parse import parse_qs, urlsplit
@@ -243,30 +245,44 @@ class LiveBaseline(LiveServerTestCase):
                     page.locator('#id_username').fill(actor.username)
                     page.locator('#id_password').fill(creds['password'])
                     page.get_by_role('button',name='Войти',exact=True).click()
-                    page.goto(self.live_server_url+reverse('listing_detail',args=[listing_id]))
-                    form=page.locator('form[data-live-submit]').filter(has=page.get_by_role('button',name='В избранное',exact=True))
-                    button=form.get_by_role('button',name='В избранное',exact=True)
-                    # Exercise the actual POST in the Django server thread, not a held
-                    # Playwright route. A scheduled click lets evaluate finish before navigation.
+                    response=page.goto(self.live_server_url+reverse('listing_detail',args=[listing_id]))
+                    self.assertEqual(response.headers.get('x-ux-live-test-gate'),'installed',
+                                     'LiveServer must load the test middleware at class setup')
+                    # Observe the DOM from inside its own context before navigation commits.
+                    # Console events are delivered to Python independently of the old JS context.
                     HoldFavoriteResponse.path=reverse('favorite_listing',args=[listing_id])
                     HoldFavoriteResponse.records.clear()
                     HoldFavoriteResponse.reached.clear()
                     HoldFavoriteResponse.release.clear()
                     page.set_default_timeout(5000)
+                    prefix='LIVE_PENDING_OBSERVED '
                     try:
-                        page.evaluate("""() => {setTimeout(()=>{
-                          const b=document.querySelector('form[data-live-submit] button[value=add]');
-                          b.click();const first=b.form.hasAttribute('data-live-pending');b.click();
-                          window.liveSubmitState={first,second:b.form.hasAttribute('data-live-pending'),
-                            submitter:b.hasAttribute('data-live-submitter')};
-                        },50)}""")
-                        page.wait_for_function("()=>!!window.liveSubmitState",polling=50,timeout=5000)
-                        self.assertEqual(page.evaluate('window.liveSubmitState'),
-                                         {'first':True,'second':True,'submitter':True})
+                        with page.expect_console_message(predicate=lambda msg:msg.text.startswith(prefix),timeout=6000) as observed:
+                            page.evaluate("""() => {
+                              const b=document.querySelector('form[data-live-submit] button[value=add]');
+                              const status=document.querySelector('.live-operation-status');
+                              const form=b.form;
+                              let immediate=null;
+                              const observer=new MutationObserver(()=>{
+                                if(!status.textContent.includes('Выполняем')||!immediate)return;
+                                console.log('LIVE_PENDING_OBSERVED '+JSON.stringify({
+                                  ...immediate,pending:form.hasAttribute('data-live-pending'),
+                                  submitter:b.hasAttribute('data-live-submitter'),
+                                  visible:!!status.getClientRects().length&&getComputedStyle(status).visibility!=='hidden',
+                                  text:status.textContent
+                                }));
+                                observer.disconnect();
+                              });
+                              observer.observe(status,{childList:true,characterData:true,subtree:true});
+                              setTimeout(()=>{
+                                b.click();const first=form.hasAttribute('data-live-pending');
+                                b.click();immediate={first,second:form.hasAttribute('data-live-pending')};
+                              },50);
+                            }""")
+                        state=json.loads(observed.value.text[len(prefix):])
+                        self.assertEqual(state,{'first':True,'second':True,'pending':True,
+                                               'submitter':True,'visible':True,'text':'Выполняем действие…'})
                         self.assertTrue(HoldFavoriteResponse.reached.wait(timeout=3),'POST did not reach server')
-                        page.wait_for_function("()=>document.querySelector('.live-operation-status').textContent.includes('Выполняем')",polling=50,timeout=5000)
-                        expect(form).to_have_attribute('data-live-pending','')
-                        expect(button).to_have_attribute('data-live-submitter','')
                         self.assertEqual(HoldFavoriteResponse.records,[{'action':'add','csrf':True,'status':302}])
                     finally:
                         HoldFavoriteResponse.release.set()
