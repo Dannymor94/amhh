@@ -1,6 +1,7 @@
 """A2b: exact outcome receipts, not URL-controlled success or audit records."""
 import time
 from datetime import timedelta
+from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client,TransactionTestCase,override_settings
@@ -9,11 +10,20 @@ from django.utils import timezone
 from .models import Member,Listing,MarketSubscription,FavoriteListing,SavedSearch,Profile,ResumeDraft
 from .ui_receipts import KEY,MESSAGES
 
+class FormClient(Client):
+    """Use the same URL-encoded POST body as the native HTML forms."""
+    def post(self,path,data=None,content_type='application/x-www-form-urlencoded',**extra):
+        if content_type=='application/x-www-form-urlencoded':
+            data=urlencode(data or {},doseq=True)
+        return super().post(path,data=data,content_type=content_type,**extra)
+
+
 # Match RC2's application middleware ordering: session persistence is outside
 # the role transaction. No deployment/TLS claim is made by this HTTP test.
 @override_settings(MIDDLEWARE=[settings.MIDDLEWARE[0],'spike.request_budget.BodyLimit',
     'spike.role_barrier.RoleBarrier',*settings.MIDDLEWARE[1:],'spike.request_budget.RequestBudget'])
 class UIReceiptTests(TransactionTestCase):
+    client_class=FormClient
     def setUp(self):
         U=get_user_model()
         self.a,self.b=[Member.objects.create(active=True,unit=1,user=U.objects.create_user(username='synthetic_receipt_'+n)) for n in ('a','b')]
@@ -56,7 +66,7 @@ class UIReceiptTests(TransactionTestCase):
         self.assertEqual(self.client.post(self.interests,self.payload|{'fmt':'course'}).status_code,200)
         self.assertFalse(MarketSubscription.objects.exists())
         self.assertNotContains(self.client.get(self.interests,{'status':'saved'}),saved)
-        csrf=Client(enforce_csrf_checks=True)
+        csrf=FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.a.user)
         self.assertEqual(csrf.post(self.interests,self.payload).status_code,403)
         self.assertNotIn(KEY,csrf.session)
@@ -68,7 +78,7 @@ class UIReceiptTests(TransactionTestCase):
         self.assertEqual(MarketSubscription.objects.filter(member=self.a).count(),19)
         self.assertNotIn(KEY,self.client.session)
         self.client.post(self.interests,self.payload)
-        other=Client();other.force_login(self.b.user)
+        other=FormClient();other.force_login(self.b.user)
         self.assertNotContains(other.get(self.interests,{'status':'saved'}),saved)
         self.assertEqual(other.post(reverse('delete_watch',args=[MarketSubscription.objects.filter(member=self.a).first().pk]),{'section':'interests'}).status_code,404)
         self.assertNotIn(KEY,other.session)
