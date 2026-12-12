@@ -6,12 +6,17 @@ if(!form||!window.IntersectionObserver||!window.fetch)return;
 var seen=new Set(),pending=new Map(),busy=false;
 function flush(){
  if(busy||document.visibilityState!=='visible'||!pending.size)return;
- var entries=Array.from(pending.entries()),body=new FormData(form);
+ var entries=Array.from(pending.entries()),body=new URLSearchParams(new FormData(form));
  entries.forEach(function(pair){body.append(pair[1].dataset.readStage,pair[1].dataset.readMessage);});
  busy=true;
  fetch(form.action,{method:'POST',body:body,credentials:'same-origin',cache:'no-store'}).then(function(r){
   if(!r.ok)throw Error('acknowledgement failed');return r.json();
- }).then(function(){
+ }).then(function(result){
+  var badge=document.querySelector('.inbox-entry .inbox-count'),link=document.querySelector('.inbox-entry');
+  if(link&&Number.isInteger(result.unread)){
+   if(result.unread>0){if(!badge){badge=document.createElement('span');badge.className='inbox-count';badge.setAttribute('aria-hidden','true');link.appendChild(badge);}badge.textContent=String(result.unread);link.setAttribute('aria-label','Уведомления: есть непрочитанные');}
+   else{if(badge)badge.remove();link.setAttribute('aria-label','Уведомления');}
+  }
   entries.forEach(function(pair){seen.add(pair[0]);pending.delete(pair[0]);observer.unobserve(pair[1]);});
  }).then(function(){busy=false;flush();},function(){busy=false;});
 }
