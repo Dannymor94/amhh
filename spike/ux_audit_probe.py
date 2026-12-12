@@ -924,11 +924,12 @@ class UXAudit(LiveServerTestCase):
                 candidate.get_by_role('button',name='Отправить',exact=True).click()
                 expect(candidate.get_by_text('Да, удобно.',exact=True)).to_be_visible()
                 from .models import Notification,ApplicationMessage
+                from urllib.parse import parse_qs
                 message=ApplicationMessage.objects.get(body='Да, удобно.')
                 notice=Notification.objects.get(key=f'application-message:{message.pk}')
                 self.assertIsNone(notice.read_at)
                 owner.bring_to_front()
-                with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST') as acknowledgement:
+                with owner.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message.pk) in parse_qs(response.request.post_data or '').get('early',[])) as acknowledgement:
                     owner.reload()
                     owner.get_by_text('Да, удобно.',exact=True).scroll_into_view_if_needed()
                 self.assertEqual(acknowledgement.value.status,200)
@@ -979,7 +980,7 @@ class UXAudit(LiveServerTestCase):
                 notice=Notification.objects.get(key=f'message:{message.pk}')
                 self.assertIsNone(notice.read_at)
                 candidate.bring_to_front()
-                with candidate.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST') as acknowledgement:
+                with candidate.expect_response(lambda response:'/inbox/chat/' in response.url and response.request.method=='POST' and str(message.pk) in parse_qs(response.request.post_data or '').get('later',[])) as acknowledgement:
                     candidate.goto(agreement_url)
                     candidate.get_by_text('Синтетическое сообщение после принятия',exact=True).scroll_into_view_if_needed()
                 self.assertEqual(acknowledgement.value.status,200)
