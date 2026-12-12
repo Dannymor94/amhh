@@ -110,7 +110,7 @@ class MarketAutoTests(TransactionTestCase):
         url=reverse('interests')
         response=self.client.get(url,{'kind':'work','side':'offer','q':'Python','format':'remote','region':'Ignored'})
         self.assertContains(response,'Бесплатные уведомления только внутри AM HH')
-        self.assertEqual(response.context['form'].initial,{'skill':'Python','intent':'hire','fmt':'remote'})
+        self.assertEqual(response.context['form'].initial,{'skill':'Python','intent':['hire'],'fmt':'remote'})
         self.assertFalse(MarketSubscription.objects.exists())
         self.assertNotContains(response,'Ignored')
         self.assertNotIn('intent',self.client.get(url,{'kind':'work'}).context['form'].initial)
@@ -144,3 +144,37 @@ class MarketAutoTests(TransactionTestCase):
         self.listing(self.b,format='remote')
         self.assertEqual(scan_subscriptions(timezone.now()+timedelta(minutes=30)),0)
         self.assertEqual(Notification.objects.filter(member=self.a,kind='market_match').count(),1)
+
+
+    def test_interests_multi_choice_atomic_limit(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        self.a.user=get_user_model().objects.create_user(username='synthetic_multi_interest')
+        self.a.save(update_fields=['user'])
+        self.client.force_login(self.a.user)
+        url=reverse('interests')
+        bad=self.client.post(url,{'intent':['hire','teach'],'skill':'Python','fmt':'remote'})
+        self.assertContains(bad,'Формат не соответствует направлению')
+        self.assertFalse(MarketSubscription.objects.exists())
+        bad=self.client.post(url,{'intent':['hire','invalid'],'skill':'Python','fmt':'unspecified'})
+        self.assertEqual(bad.status_code,200)
+        self.assertFalse(MarketSubscription.objects.exists())
+        bad=self.client.post(url,{'skill':'Python','fmt':'unspecified'})
+        self.assertEqual(bad.status_code,200)
+        self.assertFalse(MarketSubscription.objects.exists())
+        data={'intent':['hire','teach','hire'],'skill':'Python','fmt':'unspecified'}
+        self.assertRedirects(self.client.post(url,data),url+'?status=saved')
+        self.assertRedirects(self.client.post(url,data),url+'?status=saved')
+        self.assertEqual(set(MarketSubscription.objects.values_list('intent',flat=True)),{'hire','teach'})
+        self.assertEqual(MarketSubscription.objects.count(),2)
+        for n in range(17):
+            subscribe(self.a.pk,'hire',f'Synthetic topic {n}')
+        self.assertEqual(MarketSubscription.objects.count(),19)
+        rejected=self.client.post(url,{'intent':['hire','seek_job'],'skill':'New unique topic','fmt':'unspecified'})
+        self.assertContains(rejected,'Не удалось включить уведомления')
+        self.assertEqual(MarketSubscription.objects.count(),19)
+        self.assertFalse(MarketSubscription.objects.filter(skill__name='new unique topic').exists())
+        self.assertRedirects(self.client.post(url,{'intent':['hire','seek_job'],'skill':'Python','fmt':'unspecified'}),url+'?status=saved')
+        self.assertEqual(MarketSubscription.objects.count(),20)
+        self.assertRedirects(self.client.post(url,data),url+'?status=saved')
+        self.assertEqual(MarketSubscription.objects.count(),20)
