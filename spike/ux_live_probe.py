@@ -61,7 +61,7 @@ class LiveBaseline(LiveServerTestCase):
                 self.assertEqual(response.status_code,200,(name,response.status_code))
                 samples.append({'ms':round((time.perf_counter()-started)*1000,2),'queries':len(captured),
                                 'bytes':len(response.content)})
-            row={'screen':name,'samples':samples,'ms':summary([s['ms'] for s in samples]),
+            row={'screen':name,'samples':samples,'first_ms':samples[0]['ms'],'repeat_ms':summary([s['ms'] for s in samples[1:]]),
                  'queries':summary([s['queries'] for s in samples])}
             data['server'].append(row)
             print('LIVE_BASELINE_SERVER '+json.dumps({k:v for k,v in row.items() if k!='samples'}),flush=True)
@@ -95,8 +95,9 @@ class LiveBaseline(LiveServerTestCase):
                                 self.assertFalse(measure['overflow'],(name,width))
                                 if repeat==0: page.screenshot(path=str(output/f'{name}-{width}.png'),full_page=True,animations='disabled')
                             row={'screen':name,'width':width,'height':height,'touch':touch,'samples':samples,
-                                 'ttfb_ms':summary([s['ttfb'] for s in samples]),'dom_ms':summary([s['dom'] for s in samples]),
-                                 'load_ms':summary([s['load'] for s in samples]),'controls':measure['controls']}
+                                 'first_navigation_ms':samples[0],
+                                 'repeat_ttfb_ms':summary([s['ttfb'] for s in samples[1:]]),'repeat_dom_ms':summary([s['dom'] for s in samples[1:]]),
+                                 'repeat_load_ms':summary([s['load'] for s in samples[1:]]),'controls':measure['controls']}
                             data['navigation'].append(row)
                             print('LIVE_BASELINE_NAV '+json.dumps({k:v for k,v in row.items() if k!='samples'}),flush=True)
                         page.goto(self.live_server_url+routes['interests'])
