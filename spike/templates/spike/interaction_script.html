@@ -1,0 +1,44 @@
+<style>
+form[data-live-pending] :is(button,input[type=submit])[data-live-submitter]{box-shadow:inset 0 0 0 2px currentColor;cursor:progress}
+.live-operation-status{position:fixed;z-index:60;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);margin:0;padding:10px 14px;border:1px solid var(--accent);border-radius:11px;background:var(--panel);color:var(--ink);box-shadow:0 3px 12px #0002;pointer-events:none;overflow-wrap:anywhere;font-size:14px}
+.live-operation-status:empty{display:none}
+</style>
+<script>
+(function(){
+"use strict";
+const status=document.createElement('p');
+status.className='live-operation-status';
+status.setAttribute('role','status');
+status.setAttribute('aria-live','polite');
+status.setAttribute('aria-atomic','true');
+document.body.appendChild(status);
+let active=null;
+function reset(state){
+ if(!state)return;
+ clearTimeout(state.delay);clearTimeout(state.long);
+ state.form.removeAttribute('data-live-pending');
+ if(state.button)state.button.removeAttribute('data-live-submitter');
+ if(active===state){active=null;status.textContent='';}
+}
+document.addEventListener('submit',function(e){
+ const form=e.target;
+ if(!(form instanceof HTMLFormElement)||!form.hasAttribute('data-live-submit')||e.defaultPrevented)return;
+ if(form.hasAttribute('data-live-pending')){e.preventDefault();return;}
+ // Preserve browser validation, native navigation, submitter name/value and formnovalidate.
+ // Never disable controls or replace native submission with fetch.
+ if(active)reset(active);
+ const state={form,button:e.submitter||null,delay:null,long:null};
+ active=state;form.setAttribute('data-live-pending','');
+ if(state.button)state.button.setAttribute('data-live-submitter','');
+ state.delay=setTimeout(function(){
+  if(active===state)status.textContent=form.method.toLowerCase()==='get'?'Ищем подходящие объявления…':'Выполняем действие…';
+ },250);
+ state.long=setTimeout(function(){
+  if(active===state)status.textContent='Ответ ещё не получен. Не отправляйте действие повторно; проверьте результат.';
+ },12000);
+ // A later listener may cancel this native submit.
+ queueMicrotask(function(){if(e.defaultPrevented)reset(state);});
+});
+window.addEventListener('pageshow',function(){reset(active);});
+})();
+</script>
