@@ -25,7 +25,7 @@ for i in $(seq 1 90); do
   if ! kill -0 "$pid" 2>/dev/null; then
     echo 'Launcher exited before ready'
     # Stage and source line only; never print raw logs or secrets.
-    grep -E '^DEMO_STAGE_FAIL stage=[a-z_]+ line=[0-9]+$|^Local port [0-9]+ unavailable; no deployment attempted$' "$work/launcher.log" || true
+    grep -E '^DEMO_STAGE_FAIL stage=[a-z_]+ line=[0-9]+$|^DEMO_IMAGE_(READY name=(postgres|caddy) source=(local|pull)|RETRY name=(postgres|caddy) attempt=[123]|FAIL name=(postgres|caddy) reason=pull_or_inspect)$|^Local port [0-9]+ unavailable; no deployment attempted$' "$work/launcher.log" || true
     exit 1
   fi
   sleep 1
