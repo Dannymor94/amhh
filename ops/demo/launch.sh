@@ -65,8 +65,27 @@ export POSTGRES_PASSWORD="$(rand)"
 pg_image='postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9'
 proxy_image='caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
 stage=images
-docker pull "$pg_image" >/dev/null
-docker pull "$proxy_image" >/dev/null
+# A digest-pinned image already present locally is the exact requested image.
+# Avoid a redundant registry request (especially after the perimeter drill).
+ensure_image() {
+  local image="$1" label="$2" attempt
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    echo "DEMO_IMAGE_READY name=$label source=local"
+    return 0
+  fi
+  for attempt in 1 2 3; do
+    if docker pull "$image" >/dev/null 2>&1 && docker image inspect "$image" >/dev/null 2>&1; then
+      echo "DEMO_IMAGE_READY name=$label source=pull"
+      return 0
+    fi
+    echo "DEMO_IMAGE_RETRY name=$label attempt=$attempt" >&2
+    if [[ "$attempt" != 3 ]]; then sleep "$((attempt * 2))"; fi
+  done
+  echo "DEMO_IMAGE_FAIL name=$label reason=pull_or_inspect" >&2
+  return 1
+}
+ensure_image "$pg_image" postgres
+ensure_image "$proxy_image" caddy
 stage=database
 db_id="$(docker run -d --name "$prefix-db" -e POSTGRES_PASSWORD -e POSTGRES_USER=postgres -e POSTGRES_DB=postgres -p 127.0.0.1:15432:5432 "$pg_image")"
 for i in $(seq 1 40); do
