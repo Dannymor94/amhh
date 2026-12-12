@@ -59,7 +59,9 @@ def chat_read(request,pk):
         agreement=number(request.POST['agreement']) if request.POST.get('agreement') else None
         count=mark_chat_read(actor,pk,agreement,[number(v) for v in early],[number(v) for v in later])
     except (ValueError,Rejected): return denied()
-    return JsonResponse({'updated':count})
+    from .models import Notification
+    unread=Notification.objects.filter(member_id=actor,read_at__isnull=True).count()
+    return JsonResponse({'updated':count,'unread':unread})
 
 
 @never_cache
