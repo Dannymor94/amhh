@@ -1,7 +1,7 @@
 name: RC2 UX audit (synthetic only)
 on:
   push:
-    branches: ['audit/ux-playwright-rc2','ux/context-v1','ux/context-v2','core-market/v1','release/ready-v1','ux/release-v1','ux/aud-simple-v1','ux/subscriptions-v1']
+    branches: ['audit/ux-playwright-rc2','ux/context-v1','ux/context-v2','core-market/v1','release/ready-v1','ux/release-v1','ux/aud-simple-v1','ux/subscriptions-v1','ux/live-v1']
 permissions:
   contents: read
 jobs:
@@ -45,6 +45,9 @@ jobs:
         run: python -m django test spike.ux_audit_probe.UXAudit.test_unified_market_and_owner_scope spike.test_account.AccountTests.test_unified_remaining_publication_scopes --settings=spike.settings -v 2
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
+      - name: UX-LIVE A0 baseline (isolated synthetic lab)
+        if: github.ref == 'refs/heads/ux/live-v1'
+        run: python -m django test spike.ux_live_probe --settings=spike.settings -v 2
       - name: Server and existing browser regressions
         run: |
           python -m django test spike --settings=spike.settings -v 1
