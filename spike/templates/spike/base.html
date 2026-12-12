@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>{% block title %}AM HH{% endblock %}</title>{% include "spike/design.html" %}{% include "spike/theme_script.html" %}</head><body>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>{% block title %}AM HH{% endblock %}</title>{% include "spike/design.html" %}{% include "spike/motion.html" %}{% include "spike/theme_script.html" %}</head><body>
 <a class="skip" href="#content">Перейти к содержимому</a>
 <div class="app{% if not user.member.active %} guest{% endif %}">
 {% if user.is_authenticated and user.member.active %}<aside class="side"><a class="brand" href="{% url 'personal_feed' %}"><span class="logo">AM</span><span>AM HH<small>Сообщество возможностей</small></span></a><nav class="nav" aria-label="Основная навигация">{% include "spike/nav.html" %}</nav><p class="note">Закрытый тестовый стенд<br>Только синтетические данные</p></aside>{% endif %}
