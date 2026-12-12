@@ -199,3 +199,72 @@ class LiveBaseline(LiveServerTestCase):
                     finally: ctx.close()
             finally: browser.close()
         print('LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS',flush=True)
+
+
+    def test_native_operation_feedback(self):
+        from playwright.sync_api import expect
+        from urllib.parse import parse_qs, urlsplit
+        from .models import FavoriteListing
+        creds=seed()
+        actor=get_user_model().objects.get(username='demo_specialist')
+        app=Application.objects.filter(status='pending',member__user=actor).first()
+        self.assertIsNotNone(app)
+        listing_id=app.listing_id
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                ctx=browser.new_context(viewport={'width':390,'height':844})
+                try:
+                    page=ctx.new_page()
+                    page.goto(self.live_server_url+'/login/')
+                    page.locator('#id_username').fill(actor.username)
+                    page.locator('#id_password').fill(creds['password'])
+                    page.get_by_role('button',name='Войти',exact=True).click()
+                    page.goto(self.live_server_url+reverse('listing_detail',args=[listing_id]))
+                    form=page.locator('form[data-live-submit]').filter(has=page.get_by_role('button',name='В избранное',exact=True))
+                    button=form.get_by_role('button',name='В избранное',exact=True)
+                    # Hold the actual native navigation until the pending indicator is observable.
+                    held=[]
+                    url=self.live_server_url+reverse('favorite_listing',args=[listing_id])
+                    page.route(url,lambda route:held.append(route))
+                    page.evaluate("""() => {const b=document.querySelector('form[data-live-submit] button[value=add]');b.click();b.click()}""")
+                    page.wait_for_function("()=>document.querySelector('.live-operation-status').textContent.includes('Выполняем')")
+                    expect(form).to_have_attribute('data-live-pending','')
+                    expect(button).to_have_attribute('data-live-submitter','')
+                    self.assertEqual(len(held),1)
+                    self.assertEqual(parse_qs(held[0].request.post_data)['action'],['add'])
+                    self.assertTrue(parse_qs(held[0].request.post_data).get('csrfmiddlewaretoken'))
+                    held[0].continue_()
+                    expect(page.get_by_role('heading',name='Сохранённое',exact=True)).to_be_visible()
+                    expect(page.locator('.live-operation-status')).to_be_hidden()
+                    page.unroute(url)
+                    # A returned page must have actual persisted favorite and its remove action.
+                    expect(page.get_by_role('button',name='Убрать из избранного',exact=True)).to_be_visible()
+                    page.go_back()
+                    expect(page.locator('[data-live-pending]')).to_have_count(0)
+                    page.goto(self.live_server_url+'/subscriptions/')
+                    interest=page.locator('form[data-live-submit]').filter(has=page.locator('#id_skill'))
+                    interest.locator('#id_skill').fill('')
+                    interest.get_by_role('button',name='Включить уведомления').click()
+                    expect(interest).not_to_have_attribute('data-live-pending','')
+                    # Cancellation after the document listener must also clear state.
+                    page.locator('input[name=intent][value=hire]').check()
+                    page.locator('#id_skill').fill('synthetic canceled operation')
+                    page.evaluate("""() => {window.addEventListener('submit',e=>e.preventDefault(),{once:true});
+                      document.querySelector('form[data-live-submit] button').click()}""")
+                    expect(page.locator('[data-live-pending]')).to_have_count(0)
+                    expect(page.locator('#id_skill')).to_have_value('synthetic canceled operation')
+                    # GET search: native URL and actual applied filter state.
+                    page.goto(self.live_server_url+'/?kind=work')
+                    page.locator('#q').fill('Python')
+                    page.locator('.advanced-filters summary').click()
+                    page.locator('#market-format').select_option('remote')
+                    page.get_by_role('button',name='Найти',exact=True).click()
+                    expect(page.locator('#market-format')).to_have_value('remote')
+                    expect(page.locator('.advanced-filters summary')).to_contain_text('применены')
+                    self.assertEqual(parse_qs(urlsplit(page.url).query)['q'],['Python'])
+                    self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                finally: ctx.close()
+            finally: browser.close()
+        self.assertEqual(FavoriteListing.objects.filter(member__user=actor,listing_id=listing_id).count(),1)
+        print('LIVE_NATIVE_FEEDBACK_PASS pending=PASS duplicate=PASS submitter=PASS native_validation=PASS canceled=PASS history=PASS search=PASS persisted=PASS',flush=True)
