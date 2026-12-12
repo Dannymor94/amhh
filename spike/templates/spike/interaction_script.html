@@ -39,7 +39,7 @@ document.addEventListener('submit',function(e){
   if(active===state)status.textContent='Ответ ещё не получен. Не отправляйте действие повторно; проверьте результат.';
  },12000);
  // A later listener may cancel this native submit.
- queueMicrotask(function(){if(e.defaultPrevented)reset(state);});
+ setTimeout(function(){if(e.defaultPrevented)reset(state);},0);
 });
 window.addEventListener('pageshow',function(){for(const state of pending)reset(state);});
 })();
