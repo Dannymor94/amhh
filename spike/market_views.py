@@ -27,6 +27,24 @@ class WatchForm(forms.Form):
             self.add_error('fmt','Формат не соответствует направлению.')
         return data
 
+class MultiWatchForm(WatchForm):
+    intent=forms.MultipleChoiceField(choices=list(WATCH_LABELS.items()),widget=forms.CheckboxSelectMultiple,label='О каких объявлениях уведомлять')
+
+    def clean(self):
+        # Skip the single-choice validation in WatchForm.
+        data=forms.Form.clean(self)
+        intents=data.get('intent',[])
+        fmt=data.get('fmt')
+        if fmt and any(fmt not in FORMATS[INTENTS[intent][0]] for intent in intents):
+            self.add_error('fmt','Формат не соответствует направлению. Для разных направлений выберите любой формат.')
+        return data
+
+@transaction.atomic
+def subscribe_many(actor,intent,skill,fmt):
+    lock_members(actor)
+    for value in dict.fromkeys(intent):
+        subscribe(actor,value,skill,fmt)
+
 @never_cache
 @csrf_protect
 @require_http_methods(['GET','POST'])
@@ -56,7 +74,7 @@ def watch_initial(params):
     intent=choices[0] if len(choices)==1 else None
     initial={'skill':q}
     if intent:
-        initial['intent']=intent
+        initial['intent']=[intent]
         if fmt in FORMATS[INTENTS[intent][0]]:
             initial['fmt']=fmt
     return initial
@@ -73,9 +91,9 @@ def watch_rows(actor):
 def interests(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    form=WatchForm(request.POST if request.method=='POST' else None,initial=watch_initial(request.GET))
+    form=MultiWatchForm(request.POST if request.method=='POST' else None,initial=watch_initial(request.GET))
     if request.method=='POST' and form.is_valid():
-        try: subscribe(actor,**form.cleaned_data)
+        try: subscribe_many(actor,**form.cleaned_data)
         except Rejected: form.add_error(None,'Не удалось включить уведомления. Проверьте параметры и лимит в 20 интересов.')
         else: return redirect(reverse('interests')+'?status=saved')
     try: rows=watch_rows(actor)
