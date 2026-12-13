@@ -227,6 +227,8 @@ class Gratitude(models.Model):
         constraints = [models.UniqueConstraint(fields=('agreement','member'), name='one_gratitude')]
 
 class SupportTicket(models.Model):
+    final_reply = models.TextField(blank=True,default='')
+    replied_at = models.DateTimeField(null=True,blank=True)
     escalated_at = models.DateTimeField(null=True,blank=True)
     author = models.ForeignKey('member', on_delete=models.PROTECT)
     assignee = models.ForeignKey('member', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
