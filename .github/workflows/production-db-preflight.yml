@@ -1,0 +1,74 @@
+name: Production DB preflight (synthetic only)
+on:
+  push:
+    branches: ['release/production-db-preflight']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd=pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check missing, isolated and conflicting resources
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: synthetic
+          PGDATABASE: postgres
+        run: |
+          set -euo pipefail
+          psql -X -qAt -f ops/production_db_preflight.sql > absent.json
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE amhh_app LOGIN CONNECTION LIMIT 6;
+          CREATE ROLE amhh_migrate LOGIN CONNECTION LIMIT 1;
+          CREATE ROLE synthetic_neighbor LOGIN;
+          CREATE DATABASE amhh;
+          CREATE DATABASE synthetic_neighbor;
+          REVOKE ALL ON DATABASE amhh FROM PUBLIC;
+          REVOKE ALL ON DATABASE synthetic_neighbor FROM PUBLIC;
+          GRANT CONNECT ON DATABASE amhh TO amhh_app, amhh_migrate;
+          GRANT CONNECT ON DATABASE synthetic_neighbor TO synthetic_neighbor;
+          SQL
+          psql -X -qAt -f ops/production_db_preflight.sql > isolated.json
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT CONNECT ON DATABASE synthetic_neighbor TO PUBLIC;
+          GRANT CONNECT ON DATABASE amhh TO synthetic_neighbor;
+          ALTER ROLE amhh_app CREATEDB;
+          SQL
+          psql -X -qAt -f ops/production_db_preflight.sql > conflict.json
+          python3 - <<'PY'
+          import json
+          def load(name):
+              with open(name+'.json') as f:
+                  report=json.load(f)
+              assert report['maintenance_database'] and report['postgres_17_qualified']
+              return report, {r['name']:r for r in report['roles']}
+          a,ar=load('absent')
+          assert not a['target_exists'] and not any(r['present'] for r in ar.values())
+          b,br=load('isolated')
+          assert b['target_exists'] and not b['target_public_connect']
+          assert b['unrelated_login_roles_with_target_connect']==0
+          assert b['other_app_dbs_with_public_connect']==0
+          for role in br.values():
+              assert role['present'] and role['login'] and not role['elevated']
+              assert role['target_connect'] and not role['target_create'] and not role['target_temp'] and not role['target_owner']
+              assert role['other_app_db_connect_count']==0 and role['member_of_count']==0 and role['granted_to_count']==0
+          c,cr=load('conflict')
+          assert c['unrelated_login_roles_with_target_connect']==1
+          assert c['other_app_dbs_with_public_connect']==1
+          assert cr['amhh_app']['elevated'] and cr['amhh_app']['other_app_db_connect_count']==1
+          print('PROD_DB_PREFLIGHT_PASS absent/isolated/conflicting')
+          PY
