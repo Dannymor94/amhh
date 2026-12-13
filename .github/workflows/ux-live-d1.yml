@@ -1,0 +1,66 @@
+name: UX-LIVE D1 paired server comparison (synthetic only)
+on:
+  push:
+    branches: ['ux/live-v1']
+    paths:
+      - 'spike/ux_live_compare.py'
+      - 'scripts/ux_live_compare_report.py'
+      - '.github/workflows/ux-live-d1.yml'
+      - 'docs/ux-live-evidence.md'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: amhh
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: amhh
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd=pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 622433a1dd77a6448b948ba594e13b37ddafba7e
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Install same frozen dependencies
+        run: |
+          cmp baseline/requirements.release-linux-x86_64-py313.lock candidate/requirements.release-linux-x86_64-py313.lock
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r candidate/requirements.release-linux-x86_64-py313.lock
+      - name: Compare exact checkouts in ABBA order
+        shell: bash
+        run: |
+          set -euo pipefail
+          export D1_OUTPUT="$GITHUB_WORKSPACE/d1-evidence"
+          mkdir -p "$D1_OUTPUT"
+          cp candidate/spike/ux_live_compare.py baseline/spike/ux_live_compare.py
+          for label in A1 B1 B2 A2; do
+            case "$label" in A*) tree=baseline ;; B*) tree=candidate ;; esac
+            (
+              cd "$tree"
+              export D1_BLOCK="$label"
+              export D1_SHA="$(git rev-parse HEAD)"
+              python -m django test spike.ux_live_compare --settings=spike.settings -v 1
+            )
+          done
+          python candidate/scripts/ux_live_compare_report.py "$D1_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ux-live-d1-comparison
+          path: d1-evidence/
+          retention-days: 7
+          if-no-files-found: warn
