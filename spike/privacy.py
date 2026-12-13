@@ -31,7 +31,7 @@ SECTIONS={
     'interests':(m.GroupInterest,'member_id',('id','group_id','state','queued_at')),
     'gratitude':(m.Gratitude,'member_id',('id','agreement_id','created_at')),
     'ticket_handoffs':(m.TicketHandoff,'source_id',('id','ticket_id','reason','automatic','created_at')),
-    'support':(m.SupportTicket,'author_id',('id','category','body','status','created_at')),
+    'support':(m.SupportTicket,'author_id',('id','category','body','final_reply','replied_at','status','created_at')),
     'notifications':(m.Notification,'member_id',('id','kind','object_id','created_at','read_at')),
     'subscriptions':(m.MarketSubscription,'member_id',('id','skill__name','intent','format','next_scan_at')),
     'recurrences':(m.RecurringNeed,'listing__owner_id',('id','listing_id','interval_days','revision','next_due')),
