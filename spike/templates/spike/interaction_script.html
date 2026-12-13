@@ -42,5 +42,28 @@ document.addEventListener('submit',function(e){
  setTimeout(function(){if(e.defaultPrevented)reset(state);},0);
 });
 window.addEventListener('pageshow',function(){for(const state of pending)reset(state);});
+ // Unsaved text stays in the current document only. A canceled or stale submit
+ // must not permanently disarm the leave warning. No browser storage.
+ const guards=Array.from(document.querySelectorAll('form[data-unsaved-guard]')).map(function(form){
+  const guard={form,dirty:!!form.querySelector('.errorlist'),submission:null,timer:null};
+  function clear(){clearTimeout(guard.timer);guard.submission=null;}
+  function edited(){guard.dirty=true;clear();}
+  form.addEventListener('input',edited);
+  form.addEventListener('change',edited);
+  form.addEventListener('submit',function(e){
+   if(e.defaultPrevented||form.hasAttribute('data-live-pending'))return;
+   clear();guard.submission=e;
+   guard.timer=setTimeout(clear,12000);
+   setTimeout(function(){if(e.defaultPrevented&&guard.submission===e)clear();},0);
+  });
+  window.addEventListener('pageshow',clear);
+  return guard;
+ });
+ if(guards.length)window.addEventListener('beforeunload',function(e){
+  if(guards.some(g=>g.dirty&&!(g.submission&&!g.submission.defaultPrevented))){
+   e.preventDefault();e.returnValue='';
+  }
+ });
+
 })();
 </script>
