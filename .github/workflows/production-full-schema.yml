@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - release/production-integration-v1
+      - release/production-config-v1
 permissions:
   contents: read
 jobs:
@@ -40,3 +41,28 @@ jobs:
         run: |
           bash -n ops/production_full_schema_drill.sh
           bash ops/production_full_schema_drill.sh
+      - name: Compose protected runtime settings on the migrated CI fixture
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: synthetic
+          PGDATABASE: postgres
+          AMHH_PRODUCTION_LAB: synthetic-only
+          AMHH_PRODUCTION_MODE: synthetic-acceptance
+          AMHH_PRODUCTION_ORIGIN: https://amhh.example.test
+          AMHH_SECRET_KEY: fixture-only-secret-key-for-disposable-ci-01234567890123456789
+          AMHH_PROXY_TOKEN: fixture-only-proxy-token-for-disposable-ci-0123456789
+          PGSSLMODE: disable
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c "ALTER ROLE amhh_app PASSWORD 'fixture-only-runtime-0123456789'"
+          export PGUSER=amhh_app PGDATABASE=amhh PGPASSWORD=fixture-only-runtime-0123456789
+          export DJANGO_SETTINGS_MODULE=spike.production_settings
+          if AMHH_PRODUCTION_MODE=real python -c 'import spike.production_settings' > /dev/null 2>&1; then
+            echo 'Real admission unexpectedly enabled'; exit 1
+          fi
+          python -m ops.production_runtime check
+          python -c 'import spike.production_wsgi'
+          python -m ops.production_perimeter_probe
+          python -m ops.production_runtime status
