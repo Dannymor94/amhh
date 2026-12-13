@@ -94,3 +94,15 @@ class ResumeTests(TransactionTestCase):
         self.assertFalse(p.discoverable)
         self.client.force_login(b.user)
         self.assertEqual(self.client.get(f'/profiles/{p.pk}/').status_code,404)
+
+    def test_step_position_is_not_completion_percentage(self):
+        a=self.member('position')
+        self.client.force_login(a.user)
+        url='/me/resume/'
+        r=self.client.get(url)
+        self.assertContains(r,'<div class="resume-position" aria-hidden="true"><span class="current"></span><span></span><span></span><span></span><span></span></div>')
+        self.assertEqual(self.client.post(url,{'revision':0,'profile_revision':0,'headline':'Draft','action':'preview'}).status_code,302)
+        r=self.client.get(url+'?step=5')
+        self.assertContains(r,'Шаг 5 из 5')
+        self.assertContains(r,'<div class="resume-position" aria-hidden="true"><span></span><span></span><span></span><span></span><span class="current"></span></div>')
+        self.assertFalse(Profile.objects.filter(member=a).exists())
