@@ -10,6 +10,7 @@ on:
       - ux/aud-simple-v1
       - ux/subscriptions-v1
       - ux/live-v1
+      - release/production-v1
   workflow_dispatch:
 permissions:
   contents: read
