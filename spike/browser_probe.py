@@ -115,6 +115,7 @@ class BrowserProbe(LiveServerTestCase):
                 with rep.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/membership/')) as posted:
                     rep.get_by_role('button',name='Создать приглашение',exact=True).click()
                 self.assertEqual(posted.value.status,200)
+                self.assertEqual(posted.value.request.all_headers().get('origin'),self.live_server_url)
                 expect(rep.locator('#invitation-token')).to_be_visible()
                 token=rep.locator('#invitation-token').inner_text()
                 self.assertTrue(rep.locator('#invitation-link').input_value().endswith('#invite='+token))
