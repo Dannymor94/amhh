@@ -3,6 +3,7 @@ from django import forms
 from django.shortcuts import render, redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 from .views import actor_id, denied
 from .conversations import thread,send,review
@@ -22,12 +23,12 @@ class ReviewForm(forms.Form):
     body=forms.CharField(max_length=2000,required=False,widget=forms.Textarea(attrs={'rows':3}),label='Отзыв')
     aggregate_consent=forms.BooleanField(required=False,label='Разрешаю учитывать оценку в сводном рейтинге собеседника (без текста отзыва)')
 
-def page(request,pk,actor,message_form=None,review_form=None):
+def page(request,pk,actor,message_form=None,review_form=None,status=200):
     try: data=thread(pk,actor,request.GET.get('page',1) if request.method=='GET' else 1)
     except Rejected: return denied()
     return render(request,'spike/thread.html',{**data,
         'message_form':message_form if message_form is not None else MessageForm(initial={'nonce':uuid.uuid4()}),
-        'review_form':review_form if review_form is not None else ReviewForm()})
+        'review_form':review_form if review_form is not None else ReviewForm()},status=status)
 
 @never_cache
 @require_GET
@@ -38,15 +39,21 @@ def thread_page(request,pk):
 
 @never_cache
 @csrf_protect
+@sensitive_post_parameters()
 @require_POST
 def message_send(request,pk):
     actor=actor_id(request)
     if actor is None: return denied()
     form=MessageForm(request.POST)
-    if not form.is_valid(): return page(request,pk,actor,message_form=form)
+    if not form.is_valid(): return page(request,pk,actor,message_form=form,status=400)
     try: send(pk,actor,**form.cleaned_data)
-    except Rejected: return denied()
-    return redirect('thread',pk=pk)
+    except Rejected:
+        form.add_error(None,'Не удалось отправить сообщение. Проверьте состояние договорённости.')
+        # page() independently authorizes read access before echoing a bound form.
+        return page(request,pk,actor,message_form=form,status=409)
+    response=redirect('thread',pk=pk)
+    response['Location']+='#chat-end'
+    return response
 
 @never_cache
 @csrf_protect
