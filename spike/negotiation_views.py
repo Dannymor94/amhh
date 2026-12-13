@@ -2,6 +2,7 @@ from uuid import uuid4
 from django.shortcuts import render,redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET,require_POST
 from .views import actor_id,denied
 from .services import Rejected
@@ -22,6 +23,7 @@ def page(request,pk):
 
 @never_cache
 @csrf_protect
+@sensitive_post_parameters()
 @require_POST
 def send(request,pk):
     actor=actor_id(request)
@@ -32,4 +34,6 @@ def send(request,pk):
     except Rejected:
         form.add_error(None,'Не удалось отправить сообщение: обсуждение закрыто, превышен лимит или запрос устарел.')
         return display(request,pk,actor,form,status=409)
-    return redirect('application_chat',pk=pk)
+    response=redirect('application_chat',pk=pk)
+    response['Location']+='#chat-end'
+    return response
