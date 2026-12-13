@@ -34,12 +34,12 @@ def signup(request):
         try:
             register(form.cleaned_data['token'],form.cleaned_data['username'],form.cleaned_data['password1'])
             response=render(request,'spike/pending.html')
-            response['Referrer-Policy']='no-referrer'
+            response['Referrer-Policy']='same-origin'
             return response
         except (Rejected,ValidationError):
             form.add_error(None,'Регистрация недоступна. Проверьте приглашение.')
     response=render(request,'spike/signup.html',{'form':form})
-    response['Referrer-Policy']='no-referrer'
+    response['Referrer-Policy']='same-origin'
     return response
 
 @never_cache
@@ -56,11 +56,12 @@ def invite_page(request):
         form.add_error(None,'Достигнут лимит приглашений. Дождитесь использования или истечения действующих кодов либо окончания суточного периода.')
         response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':None},status=429)
         response['Cache-Control']='no-store'
+        response['Referrer-Policy']='same-origin'
         return response
     except Rejected: return denied()
     invitation_url=request.build_absolute_uri(reverse('signup'))+'#invite='+token if token else None
     response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token,'invitation_url':invitation_url})
-    response['Referrer-Policy']='no-referrer'
+    response['Referrer-Policy']='same-origin'
     return response
 
 @never_cache
