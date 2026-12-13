@@ -187,12 +187,16 @@ def route_tickets(limit=50):
     return count
 
 @transaction.atomic
-def tickets_page(actor,page=1):
+def tickets_page(actor,page=1,ticket_id=None):
     from .paging import page_rows
     member=lock_members(actor)[actor]
     q=Q(author_id=actor)
     if member.role=='central_admin': q|=Q(assignee_id=actor)
-    qs=SupportTicket.objects.filter(q).order_by('-pk').values('id','category','body','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason','contentreport__id','contentreport__decision','contentappeal__id','contentappeal__decision','contentappeal__reason')
+    qs=SupportTicket.objects.filter(q)
+    if ticket_id is not None:
+        qs=qs.filter(pk=ticket_id)
+        if not qs.exists(): raise Rejected('not found')
+    qs=qs.order_by('-pk').values('id','category','body','final_reply','replied_at','status','author_id','assignee_id','escalated_at','dispute__resolution','submitted_appeal__id','appeal_case__decision','appeal_case__reason','contentreport__id','contentreport__decision','contentappeal__id','contentappeal__decision','contentappeal__reason')
     rows,pager=page_rows(qs,50,page)
     for r in rows:
         assignee=r.pop('assignee_id')
@@ -205,13 +209,28 @@ def tickets_for(actor):
     return tickets_page(actor)[0]
 
 @transaction.atomic
-def close_ticket(actor,pk):
+def close_ticket(actor,pk,reply=None):
     member=lock_members(actor)[actor]
     if member.role!='central_admin': raise Rejected('not authorized')
-    n=SupportTicket.objects.filter(pk=pk,assignee_id=actor,status='open').exclude(author_id=actor).exclude(category__in=['dispute','appeal','content_report','content_appeal']).update(status='closed')
-    if not n: raise Rejected('not authorized or closed')
+    text=text_value(reply,2000) if reply is not None else None
+    ticket=SupportTicket.objects.select_for_update(of=('self',)).filter(pk=pk,assignee_id=actor,category__in=CATEGORIES).exclude(author_id=actor).first()
+    if ticket is None: raise Rejected('not authorized')
+    if ticket.status!='open':
+        # Identical replay after a committed reply does not create another notice or audit record.
+        if ticket.status=='closed' and text is not None and ticket.final_reply==text and ticket.replied_at is not None: return
+        raise Rejected('not authorized or closed')
+    ticket.status='closed'
+    fields=['status']
+    if text is not None:
+        ticket.final_reply=text
+        ticket.replied_at=timezone.now()
+        fields+=['final_reply','replied_at']
+    ticket.save(update_fields=fields)
     from .admin_actions import append
     append(actor,'ticket_closed',pk)
+    if text is not None:
+        from .notifications import notify
+        notify(ticket.author_id,'ticket_reply',pk,f'ticket:reply:{pk}')
 
 @transaction.atomic
 def withdraw_vote(actor,pk):
