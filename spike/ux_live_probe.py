@@ -5,10 +5,11 @@ import os
 import platform
 import time
 from threading import Event
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection,connections
 from django.test import Client, LiveServerTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -26,6 +27,16 @@ def summary(values):
     ordered=sorted(values)
     return {'n':len(ordered),**{f'p{p}':round(ordered[max(0,math.ceil(len(ordered)*p/100)-1)],2)
                                  for p in (50,75,95)}}
+
+def browser_db_check(query):
+    """Run ORM in a separate synchronous thread while Playwright owns the event loop."""
+    def run():
+        try:
+            return query()
+        finally:
+            connections.close_all()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(run).result(timeout=10)
 
 # Test-only response gate. Delay AFTER the real request and database transaction;
 # release in finally, with a bounded fallback even if the browser assertion fails.
@@ -320,8 +331,8 @@ class LiveBaseline(LiveServerTestCase):
                     page.get_by_role('button',name='Сохранить текущий поиск',exact=True).click()
                     expect(page.get_by_role('heading',name='Сохранённое',exact=True)).to_be_visible()
                     expect(page.get_by_text('Поиск сохранён.',exact=True)).to_be_visible()
-                    row=SavedSearch.objects.get(member__user=actor,query__iexact='Python',format='remote')
-                    remove_path=reverse('saved_search_remove',args=[row.pk])
+                    search_id=browser_db_check(lambda:SavedSearch.objects.values_list('pk',flat=True).get(member__user_id=actor.pk,query__iexact='Python',format='remote'))
+                    remove_path=reverse('saved_search_remove',args=[search_id])
                     remove_url=self.live_server_url+remove_path
                     remove_form=page.locator('form[action="'+remove_path+'"]')
                     with page.expect_response(lambda r:r.url==remove_url and r.request.method=='POST') as removal:
@@ -330,7 +341,7 @@ class LiveBaseline(LiveServerTestCase):
                     self.assertTrue(parse_qs(removal.value.request.post_data or '').get('csrfmiddlewaretoken'))
                     self.assertTrue(removal.value.request.headers.get('content-type','').startswith('application/x-www-form-urlencoded'))
                     expect(page.get_by_text('Поиск удалён.',exact=True)).to_be_visible()
-                    self.assertFalse(SavedSearch.objects.filter(pk=row.pk).exists())
+                    self.assertFalse(browser_db_check(lambda:SavedSearch.objects.filter(pk=search_id).exists()))
                     page.reload()
                     expect(page.get_by_text('Поиск удалён.',exact=True)).to_have_count(0)
                     print('LIVE_SEARCH_RECEIPT_PASS native_csrf_remove=PASS persisted=PASS reload=PASS',flush=True)
