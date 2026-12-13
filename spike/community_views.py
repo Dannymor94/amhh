@@ -72,12 +72,15 @@ def action(request,kind,pk):
 def support(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    form=ReportForm(request.POST if request.method=='POST' else None)
+    form=ReportForm(request.POST if request.method=='POST' else None,initial={'category':'suggestion'})
     try:
         if request.method=='POST' and form.is_valid():
             try: c.report(actor,**form.cleaned_data)
             except c.RateLimited: form.add_error(None,'Дневной лимит обращений исчерпан. Новое обращение не создано.')
-            else: return redirect('support')
+            else:
+                request.session['feedback_receipt_actor']=actor
+                return redirect('support')
         rows,pager=c.tickets_page(actor,request.GET.get('page',1))
     except Rejected: return denied()
-    return render(request,'spike/support.html',{'form':form,'rows':rows,'pager':pager,'can_route':request.user.member.role=='central_admin'})
+    sent=request.method=='GET' and request.session.pop('feedback_receipt_actor',None)==actor
+    return render(request,'spike/support.html',{'form':form,'rows':rows,'pager':pager,'sent':sent,'can_route':request.user.member.role=='central_admin'})
