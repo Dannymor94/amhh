@@ -125,9 +125,15 @@ def detail(actor,pk):
     identities=participant_identities(actor,{row['member_id'] for row in roster})
     for row in roster:
         row['participant_profile']=identities.get(row['member_id'])
-    return {'group':group,'own':own,'item':item,'organizer_active':organizer_active,'today':timezone.localdate(),
-        'minimum':group.minimum,'count':rows.filter(state__in=STATES,member__active=True).count(),
-        'occupied':rows.filter(state__in=STATES).count(),'waiting':rows.filter(state='waitlisted',member__active=True).count(),
+    today=timezone.localdate()
+    counts=rows.aggregate(count=Count('pk',filter=Q(state__in=STATES,member__active=True)),
+        occupied=Count('pk',filter=Q(state__in=STATES)),
+        waiting=Count('pk',filter=Q(state='waitlisted',member__active=True)),
+        enrolled=Count('pk',filter=Q(state='enrolled',member__active=True)))
+    return {'group':group,'own':own,'item':item,'organizer_active':organizer_active,'today':today,
+        'minimum':group.minimum,**counts,'needed':max(0,group.minimum-counts['enrolled']),
+        'can_start':own and organizer_active and group.status=='forming'
+            and group.start_on<=today<=group.end_on and counts['enrolled']>=group.minimum,
         'roster':roster}
 
 
