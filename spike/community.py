@@ -100,9 +100,11 @@ def community_page(actor):
     initiatives=list(Initiative.objects.filter(author__active=True).annotate(
         votes=Count('initiativevote',filter=Q(initiativevote__member__active=True),distinct=True)
     ).order_by('-pk').values('id','title','description','status','listing_id','votes','listing__status','decision__reason','decision__votes_snapshot','initiativeacceptance__decision')[:50])
+    from .learning import STATES
     groups=list(LearningGroup.objects.filter(organizer__active=True).exclude(status__in=['cancelled','interrupted'],capacity__gt=0).annotate(
-        count=Count('groupinterest',filter=Q(groupinterest__member__active=True,groupinterest__state__in=['interested','enrolled','attendance_offered','completed','attendance_declined']),distinct=True)
-    ).order_by('-pk').values('id','title','description','status','organizer_id','count','capacity','start_on','end_on','topic')[:50])
+        count=Count('groupinterest',filter=Q(groupinterest__member__active=True,groupinterest__state__in=['interested','enrolled','attendance_offered','completed','attendance_declined']),distinct=True),
+        occupied=Count('groupinterest',filter=Q(groupinterest__state__in=STATES),distinct=True)
+    ).order_by('-pk').values('id','title','description','status','organizer_id','count','occupied','capacity','start_on','end_on','topic')[:50])
     minimum=rules().group_min
     joined=set(GroupInterest.objects.filter(member_id=actor,group_id__in=[g['id'] for g in groups]).values_list('group_id',flat=True))
     voted=set(InitiativeVote.objects.filter(member_id=actor,initiative_id__in=[i['id'] for i in initiatives]).values_list('initiative_id',flat=True))
