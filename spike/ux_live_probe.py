@@ -274,12 +274,13 @@ class LiveBaseline(LiveServerTestCase):
     def test_native_operation_feedback(self):
         from playwright.sync_api import expect
         from urllib.parse import parse_qs, urlsplit
-        from .models import FavoriteListing,SavedSearch
+        from .models import FavoriteListing,SavedSearch,ApplicationMessage,Message
         creds=seed()
         actor=get_user_model().objects.get(username='demo_specialist')
         app=Application.objects.filter(status='pending',member__user=actor).first()
         self.assertIsNotNone(app)
         listing_id=app.listing_id
+        agreement_id=Agreement.objects.get(status='completed').pk
         with sync_playwright() as pw:
             browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
             try:
@@ -379,6 +380,31 @@ class LiveBaseline(LiveServerTestCase):
                     page.reload()
                     expect(page.get_by_text('Поиск удалён.',exact=True)).to_have_count(0)
                     print('LIVE_SEARCH_RECEIPT_PASS native_csrf_remove=PASS persisted=PASS reload=PASS',flush=True)
+                    # A3b: native chat compose, canceled submit and real persisted messages.
+                    for route,pk,model,scope in (('application_chat',app.pk,ApplicationMessage,{'application_id':app.pk}),
+                                                ('thread',agreement_id,Message,{'agreement_id':agreement_id})):
+                        chat_url=self.live_server_url+reverse(route,args=[pk])
+                        page.goto(chat_url)
+                        form=page.locator('form[data-chat-composer]')
+                        body=form.locator('textarea[name=body]')
+                        text='Synthetic chat feedback '+route
+                        body.fill(text)
+                        expect(form.locator('.chat-length')).to_have_text(str(len(text))+' / 2000')
+                        page.evaluate("""() => {
+                            window.addEventListener('submit',e=>e.preventDefault(),{once:true});
+                            document.querySelector('form[data-chat-composer] button').click();
+                        }""")
+                        expect(form).not_to_have_attribute('data-live-pending','')
+                        expect(body).to_have_value(text)
+                        self.assertTrue(page.evaluate("""()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))"""))
+                        self.assertEqual(browser_db_check(lambda:model.objects.filter(**scope,body=text).count()),0)
+                        form.get_by_role('button',name='Отправить',exact=True).click()
+                        expect(page.locator('.bubble.mine').get_by_text(text,exact=True)).to_be_visible()
+                        self.assertTrue(page.url.endswith('#chat-end'),page.url)
+                        expect(page.locator('form[data-chat-composer] textarea')).to_have_value('')
+                        self.assertEqual(browser_db_check(lambda:model.objects.filter(**scope,body=text).count()),1)
+                        self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                    print('LIVE_CHAT_COMPOSER_PASS both_stages=PASS canceled=PASS guard=PASS anchor=PASS persisted=PASS',flush=True)
                 finally:
                     HoldFavoriteResponse.release.set()
                     HoldFavoriteResponse.path=None
