@@ -222,9 +222,12 @@ class UXAudit(LiveServerTestCase):
                             expect(page.get_by_text('synthetic_other_unit_v2',exact=True)).to_have_count(0)
                             page.screenshot(path=str(output/'v2-membership-mobile.png'),full_page=True)
                             card=page.locator('article').filter(has=page.get_by_role('heading',name='demo_pending',exact=True))
-                            card.get_by_role('button',name='Подтвердить',exact=True).click()
+                            with page.expect_navigation(wait_until='domcontentloaded') as navigation:
+                                card.get_by_role('button',name='Подтвердить',exact=True).click()
+                            self.assertEqual(navigation.value.status,200)
                             expect(page.get_by_role('heading',name='demo_pending',exact=True)).to_have_count(0)
                             card=page.locator('article').filter(has=page.get_by_role('heading',name='synthetic_reject_v2',exact=True))
+                            expect(card.get_by_role('heading',name='synthetic_reject_v2',exact=True)).to_be_visible()
                             expect(card.get_by_role('button',name='Отклонить',exact=True)).to_have_count(0)
                             card.get_by_text('Отклонить заявку',exact=True).press('Enter')
                             card.get_by_role('button',name='Отклонить',exact=True).click()
