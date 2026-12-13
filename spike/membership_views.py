@@ -8,6 +8,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.shortcuts import render,redirect
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_POST
 from .views import actor_id,denied
@@ -15,7 +16,7 @@ from .services import Rejected
 from .membership import issue,register,decide,pending,InvitationLimit
 
 class SignupForm(UserCreationForm):
-    token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput)
+    token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput(attrs={'autocomplete':'off'}),help_text='Из ссылки код подставляется автоматически. Если его нет, вставьте код из приглашения.')
     class Meta:
         model=get_user_model()
         fields=('username',)
@@ -23,6 +24,7 @@ class SignupForm(UserCreationForm):
 class InviteForm(forms.Form):
     unit=forms.IntegerField(min_value=1,max_value=2147483647,label='Номер юнита')
 
+@sensitive_post_parameters()
 @never_cache
 @csrf_protect
 @require_http_methods(['GET','POST'])
@@ -34,7 +36,9 @@ def signup(request):
             return render(request,'spike/pending.html')
         except (Rejected,ValidationError):
             form.add_error(None,'Регистрация недоступна. Проверьте приглашение.')
-    return render(request,'spike/editor.html',{'form':form,'heading':'Регистрация по приглашению'})
+    response=render(request,'spike/signup.html',{'form':form})
+    response['Referrer-Policy']='no-referrer'
+    return response
 
 @never_cache
 @csrf_protect
@@ -52,7 +56,10 @@ def invite_page(request):
         response['Cache-Control']='no-store'
         return response
     except Rejected: return denied()
-    return render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token})
+    invitation_url=request.build_absolute_uri(reverse('signup'))+'#invite='+token if token else None
+    response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token,'invitation_url':invitation_url})
+    response['Referrer-Policy']='no-referrer'
+    return response
 
 @never_cache
 @csrf_protect
