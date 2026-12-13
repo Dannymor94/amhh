@@ -64,7 +64,9 @@ CSRF_COOKIE_SAMESITE='Lax'
 SESSION_COOKIE_AGE=3600
 SECURE_HSTS_SECONDS=300
 SECURE_CONTENT_TYPE_NOSNIFF=True
-SECURE_REFERRER_POLICY='no-referrer'
+# Native same-origin form POSTs must keep their Origin/Referer for CSRF checks.
+# Cross-origin navigation still sends no referrer.
+SECURE_REFERRER_POLICY='same-origin'
 X_FRAME_OPTIONS='DENY'
 MIDDLEWARE=['spike.demo_gate.ProxyGate','django.middleware.security.SecurityMiddleware',*MIDDLEWARE,'django.middleware.clickjacking.XFrameOptionsMiddleware']
 SILENCED_SYSTEM_CHECKS=['security.W005','security.W021']
