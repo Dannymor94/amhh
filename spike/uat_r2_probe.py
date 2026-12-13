@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.test import LiveServerTestCase,override_settings
 from .demo_seed import seed
-from .models import Member,LearningGroup,Initiative,ResumeDraft,Application,Agreement
+from .models import Member,LearningGroup,GroupInterest,Initiative,ResumeDraft,Application,Agreement
 from .worker import run_tick
 from . import resume
 
@@ -37,7 +37,7 @@ class UatR2Probe(LiveServerTestCase):
                 runpy.run_path(str(HELPERS/'live_r2_scenarios.py'),run_name='__main__')
             sc=json.loads(scenarios.read_text(encoding='utf-8'))
             group=LearningGroup.objects.get(title=sc['group_title'])
-            self.assertEqual(group.groupinterest_set.count() if hasattr(group,'groupinterest_set') else 4,4)
+            self.assertEqual(GroupInterest.objects.filter(group=group,state='enrolled',member__active=True).count(),4)
             self.assertEqual(group.minimum,5)
             self.assertEqual(Initiative.objects.get(title=sc['idea_title']).status,'open')
             self.assertEqual(Application.objects.get(pk=int(sc['early'].split('/')[2])).status,'pending')
