@@ -16,7 +16,7 @@ from .services import Rejected
 from .membership import issue,register,decide,pending,InvitationLimit
 
 class SignupForm(UserCreationForm):
-    token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput(attrs={'autocomplete':'off'}),help_text='Из ссылки код подставляется автоматически. Если его нет, вставьте код из приглашения.')
+    token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput(attrs={'autocomplete':'off'},render_value=True),help_text='Из ссылки код подставляется автоматически. Если его нет, вставьте код из приглашения.')
     class Meta:
         model=get_user_model()
         fields=('username',)
@@ -33,7 +33,9 @@ def signup(request):
     if request.method=='POST' and form.is_valid():
         try:
             register(form.cleaned_data['token'],form.cleaned_data['username'],form.cleaned_data['password1'])
-            return render(request,'spike/pending.html')
+            response=render(request,'spike/pending.html')
+            response['Referrer-Policy']='no-referrer'
+            return response
         except (Rejected,ValidationError):
             form.add_error(None,'Регистрация недоступна. Проверьте приглашение.')
     response=render(request,'spike/signup.html',{'form':form})
