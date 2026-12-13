@@ -98,3 +98,18 @@ class NegotiationTests(TransactionTestCase):
         self.assertEqual(Message.objects.filter(agreement=agreement).count(),99)
         self.client.force_login(self.admin.user)
         self.assertEqual(self.client.get(url).status_code,404)
+
+    def test_chat_latest_anchor_and_failed_text_after_close(self):
+        from django.urls import reverse
+        self.client.force_login(self.owner.user)
+        path=reverse('application_message_send',args=[self.app.pk])
+        target=reverse('application_chat',args=[self.app.pk])
+        self.assertEqual(self.client.post(path,{'nonce':uuid4(),'body':'Synthetic successful message'}).url,target+'#chat-end')
+        self.assertContains(self.client.get(target),'href="#chat-end"')
+        accept(self.app.pk,self.owner.pk)
+        r=self.client.post(path,{'nonce':uuid4(),'body':'Synthetic unsent <draft>'})
+        self.assertContains(r,'Synthetic unsent &lt;draft&gt;',status_code=409)
+        self.assertNotContains(r,'data-unsaved-guard data-chat-composer method=',status_code=409)
+        self.assertEqual(ApplicationMessage.objects.count(),1)
+        self.client.force_login(self.admin.user)
+        self.assertNotContains(self.client.post(path,{'nonce':uuid4(),'body':'Synthetic unauthorized draft'}),'Synthetic unauthorized draft',status_code=404)
