@@ -1,0 +1,14 @@
+<script>
+(function(){
+"use strict";
+document.querySelectorAll('form[data-chat-composer]').forEach(function(form){
+ const body=form.querySelector('textarea[name=body]'),count=form.querySelector('.chat-length');
+ if(!body||!count)return;
+ const maximum=body.maxLength;
+ if(maximum<1)return;
+ function update(){count.textContent=body.value.length+' / '+maximum;count.hidden=false;}
+ body.addEventListener('input',update);update();
+ window.addEventListener('pageshow',update);
+});
+})();
+</script>
