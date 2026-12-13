@@ -1,0 +1,50 @@
+name: Production runtime guard (synthetic only)
+on:
+  push:
+    branches:
+      - release/production-db-preflight
+permissions:
+  contents: read
+jobs:
+  runtime-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd=pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
+      - name: Create isolated synthetic fixture and test guard
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: synthetic
+          PGDATABASE: postgres
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE amhh_app LOGIN CREATEDB CONNECTION LIMIT 6;
+          CREATE ROLE amhh_migrate LOGIN CONNECTION LIMIT 1;
+          CREATE ROLE synthetic_neighbor LOGIN;
+          CREATE DATABASE amhh;
+          CREATE DATABASE synthetic_neighbor;
+          REVOKE ALL ON DATABASE amhh FROM PUBLIC;
+          REVOKE ALL ON DATABASE synthetic_neighbor FROM PUBLIC;
+          GRANT CONNECT ON DATABASE amhh TO amhh_app, amhh_migrate, synthetic_neighbor;
+          GRANT CONNECT ON DATABASE synthetic_neighbor TO PUBLIC;
+          SQL
+          bash -n ops/production_runtime_guard_drill.sh
+          bash ops/production_runtime_guard_drill.sh
