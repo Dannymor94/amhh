@@ -171,3 +171,51 @@ class CommunityTests(TransactionTestCase):
         self.assertNotContains(self.client.get('/support/'),'Synthetic feedback')
         self.client.logout()
         self.assertEqual(self.client.get('/support/').status_code,404)
+
+    def test_feedback_final_reply_scope_notice_and_replay(self):
+        from .models import Notification,AdminAction
+        from .notifications import notice_destination
+        from .privacy import export_section
+        ticket=c.report(self.a.pk,'suggestion','Synthetic improvement')
+        other=self.member('reply_other','central_admin')
+        SupportTicket.objects.filter(pk=ticket.pk).update(assignee=self.admin)
+        url=f'/community/action/reply_close/{ticket.pk}/'
+        target=f'/support/?ticket={ticket.pk}'
+        for actor in (self.a,self.b,other):
+            self.client.force_login(actor.user)
+            self.assertEqual(self.client.post(url,{'reply':'Unauthorized reply'}).status_code,404)
+        self.assertEqual(self.client.get(target).status_code,404)
+        self.client.force_login(self.admin.user)
+        self.assertContains(self.client.get(target),'Ответить и закрыть')
+        self.assertEqual(self.client.post(url,{'reply':'  '}).status_code,404)
+        self.assertEqual(self.client.post(url,{'reply':'Synthetic response'}).status_code,302)
+        self.assertEqual(self.client.post(url,{'reply':'Synthetic response'}).status_code,302)
+        self.assertEqual(self.client.post(url,{'reply':'Changed response'}).status_code,404)
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.status,ticket.final_reply),('closed','Synthetic response'))
+        self.assertIsNotNone(ticket.replied_at)
+        self.assertEqual(AdminAction.objects.filter(action='ticket_closed',object_id=ticket.pk).count(),1)
+        notice=Notification.objects.get(member=self.a,kind='ticket_reply',object_id=ticket.pk)
+        self.assertEqual(notice_destination(notice.kind,notice.object_id)[0],target)
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get(target),'Synthetic response')
+        self.assertContains(self.client.get('/inbox/'),'Команда ответила на ваше обращение')
+        self.assertEqual(export_section(self.a.user_id,'support',0)['rows'][0]['final_reply'],'Synthetic response')
+        self.client.force_login(self.b.user)
+        self.assertEqual(self.client.get(target).status_code,404)
+        self.assertNotContains(self.client.get('/support/'),'Synthetic response')
+        self.assertFalse(Notification.objects.filter(member=self.b,kind='ticket_reply').exists())
+
+    def test_feedback_reply_csrf_and_special_case_boundary(self):
+        from django.test import Client
+        ticket=c.report(self.a.pk,'support','Synthetic help')
+        SupportTicket.objects.filter(pk=ticket.pk).update(assignee=self.admin)
+        csrf=Client(enforce_csrf_checks=True)
+        csrf.force_login(self.admin.user)
+        url=f'/community/action/reply_close/{ticket.pk}/'
+        self.assertEqual(csrf.post(url,{'reply':'Synthetic response'}).status_code,403)
+        SupportTicket.objects.filter(pk=ticket.pk).update(category='dispute')
+        with self.assertRaises(Rejected): c.close_ticket(self.admin.pk,ticket.pk,reply='Invalid shortcut')
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status,'open')
+        self.assertEqual(ticket.final_reply,'')
