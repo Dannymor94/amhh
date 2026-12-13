@@ -11,8 +11,9 @@
 | A0 baseline | PASS (lab) | 8debf2a, 49007544742 + 49007544713; физический UAT/load не выполнены |
 | A1 motion | PASS (lab) | e2ee5e2 dual CI; LIVE_MOTION_PASS |
 | A2a feedback | PASS (lab) | fd61122 exact dual CI; LIVE_NATIVE_FEEDBACK_PASS |
-| A2b receipts | IMPLEMENTED / CI pending | 94596d8; actor/destination scoped receipts; test_ui_receipts |
-| A3 progress/chat | NOT STARTED | A-Q12–17 |
+| A2b receipts | PASS (lab) | 27c34d0 dual CI; LIVE_SEARCH_RECEIPT_PASS |
+| A3a progress/vote | IMPLEMENTED / CI pending | dc60e70..73bb4bd; test progress and four browser profiles |
+| A3b chat/draft | PREPARED | follows A3a exact CI |
 | D1 UAT A | NOT RUN | exact dual CI + physical UAT |
 | B0 API design | NOT STARTED | Scoped contract and review |
 | B1 badge | NOT STARTED | B-Q01–05/09/11–13 |
@@ -105,3 +106,9 @@ Exact e895bd3: architecture 49027258872 and UX 49027259157 FAIL, 240/241 Django 
 ## A2b — третий прогон: серверная проверка PASS, исправление браузерной проверки
 
 Exact b4953ae: architecture 49061543039 all jobs PASS; UX 49061543045 FAIL in focused browser regression after the saved-search confirmation became visible. Django raised SynchronousOnlyOperation on the test-only ORM read inside Playwright's active event loop. Commit 47aa1cd uses a separate synchronous worker thread for both ORM assertions, returns scalar values and closes thread-local connections; Django async safety remains enabled. All actual browser POST/CSRF/302, deletion, reload and DB assertions retained. No product code or security-policy change. Full exact UX retest pending; A3 gated. No merge/deploy or real data.
+
+## A2b — exact PASS, A3a implementation checkpoint
+
+Exact 27c34d0a64ec00e9d0f0940f01ee340bc44ca79a: architecture 49062105345 PASS, UX 49062105301 PASS; 241 Django, 19 UX, 4 browser regression tests. LIVE_SEARCH_RECEIPT_PASS native_csrf_remove/persisted/reload PASS, LIVE_NATIVE_FEEDBACK_PASS, LIVE_MOTION_PASS. Receipt limitations remain as documented; no physical UAT or production acceptance.
+
+A3 split into A3a progress/vote and A3b chat/draft to isolate failures and preserve security. A3a commits dc60e70..73bb4bd: learning.detail uses one aggregate for occupied/all seat-bearing states, active enrolled, active waitlist, and existing active participation count. Start UI matches service: organizer active, own, forming, actual date range, active enrolled >= stored group.minimum (not global current rules); service remains authoritative under concurrency. Show real occupied/capacity via native progress across detail/catalog/community for active groups; inactive seats remain reserved until release, waitlist separate, closed groups text only. Owner-only minimum bar capped at threshold; no personal roster expansion. Community managed-group occupied count uses same STATES, legacy behavior preserved. Resume 5 segments highlight current step only; no completion claim or inferred completeness. Initiative displays actual own voted status and actual count; native vote/unvote with opt-in pending guard, no automatic task publication or invented target. No new routes, schemas, dependencies, polling, or write policy changes. Added three Django cases and extended browser motion test across desktop, mobile, reduced motion and no JS, including native vote/withdraw and progress. Exact CI pending; A3b after PASS. A2b draft dirty-guard cancellation refinement still outstanding in A3b. No merge/deploy or real data.
