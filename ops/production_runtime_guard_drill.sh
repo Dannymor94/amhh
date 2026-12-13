@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Disposable PostgreSQL CI only; never execute on a real host.
 set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${PGHOST:-} == 127.0.0.1 && ${PGPORT:-} == 5432 && ${PGUSER:-} == postgres && ${PGPASSWORD:-} == synthetic && ${PGDATABASE:-} == postgres ]] || { echo 'DISPOSABLE_CI_ONLY'; exit 1; }
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
 REVOKE CONNECT ON DATABASE synthetic_neighbor FROM PUBLIC;
 REVOKE CONNECT ON DATABASE amhh FROM synthetic_neighbor;
