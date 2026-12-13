@@ -38,6 +38,7 @@ SELECT current_database(),current_user,session_user,
                 OR has_table_privilege(r.oid,c.oid,'TRUNCATE')
                 OR has_table_privilege(r.oid,c.oid,'REFERENCES')
                 OR has_table_privilege(r.oid,c.oid,'TRIGGER')
+                OR has_table_privilege(r.oid,c.oid,'MAINTAIN')
                 OR (c.relname<>'django_migrations' AND NOT (
                     has_table_privilege(r.oid,c.oid,'INSERT') AND has_table_privilege(r.oid,c.oid,'UPDATE')
                     AND has_table_privilege(r.oid,c.oid,'DELETE')))
