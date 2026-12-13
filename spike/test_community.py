@@ -135,3 +135,20 @@ class CommunityTests(TransactionTestCase):
         c.report(self.b.pk,'support','Third')
         self.assertEqual(c.route_tickets(),1)
         self.assertEqual(c.route_tickets(),0)
+
+    def test_vote_feedback_reflects_only_persisted_own_vote(self):
+        from django.urls import reverse
+        item=c.propose(self.a.pk,'Synthetic progress idea','Synthetic terms')
+        self.client.force_login(self.b.user)
+        url=reverse('community')
+        self.assertNotContains(self.client.get(url),'Вы поддержали инициативу.')
+        self.assertEqual(self.client.post(reverse('community_action',args=['vote',item.pk])).status_code,302)
+        self.assertEqual(InitiativeVote.objects.filter(initiative=item,member=self.b).count(),1)
+        self.assertContains(self.client.get(url),'Вы поддержали инициативу.')
+        self.client.force_login(self.a.user)
+        self.assertNotContains(self.client.get(url),'Вы поддержали инициативу.')
+        self.client.force_login(self.b.user)
+        self.assertEqual(self.client.post(reverse('community_action',args=['unvote',item.pk])).status_code,302)
+        self.assertFalse(InitiativeVote.objects.filter(initiative=item,member=self.b).exists())
+        self.assertNotContains(self.client.get(url),'Вы поддержали инициативу.')
+        self.assertFalse(Listing.objects.exists())
