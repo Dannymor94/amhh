@@ -58,6 +58,10 @@ def action(request,kind,pk):
         try: resolve(actor,pk,request.POST.get('decision'),request.POST.get('reason'))
         except Rejected: return denied()
         return redirect('support')
+    if kind=='reply_close':
+        try: c.close_ticket(actor,pk,reply=request.POST.get('reply',''))
+        except Rejected: return denied()
+        return redirect('support')
     if kind not in functions: return denied()
     try:
         if kind=='publish': c.publish_task(actor,pk,request.POST.get('reason'))
@@ -80,7 +84,11 @@ def support(request):
             else:
                 request.session['feedback_receipt_actor']=actor
                 return redirect('support')
-        rows,pager=c.tickets_page(actor,request.GET.get('page',1))
+        target=request.GET.get('ticket') if request.method=='GET' else None
+        if target is not None:
+            if not target.isascii() or not target.isdecimal() or len(target)>19 or not 1<=int(target)<=9223372036854775807: return denied()
+            target=int(target)
+        rows,pager=c.tickets_page(actor,request.GET.get('page',1),ticket_id=target)
     except Rejected: return denied()
     sent=request.method=='GET' and request.session.pop('feedback_receipt_actor',None)==actor
-    return render(request,'spike/support.html',{'form':form,'rows':rows,'pager':pager,'sent':sent,'can_route':request.user.member.role=='central_admin'})
+    return render(request,'spike/support.html',{'form':form,'rows':rows,'pager':pager,'sent':sent,'target':target,'can_route':request.user.member.role=='central_admin'})
