@@ -49,6 +49,7 @@ for grant,revoke,db in [
     ('GRANT INSERT ON django_migrations TO amhh_app','REVOKE INSERT ON django_migrations FROM amhh_app','amhh'),
     ('REVOKE DELETE ON synthetic_business FROM amhh_app','GRANT DELETE ON synthetic_business TO amhh_app','amhh'),
     ('GRANT UPDATE ON SEQUENCE synthetic_business_id_seq TO amhh_app','REVOKE UPDATE ON SEQUENCE synthetic_business_id_seq FROM amhh_app','amhh'),
+    ('GRANT MAINTAIN ON synthetic_business TO amhh_app','REVOKE MAINTAIN ON synthetic_business FROM amhh_app','amhh'),
     ('GRANT amhh_migrate TO amhh_app','REVOKE amhh_migrate FROM amhh_app','postgres'),
 ]:
     execute(grant,db)
@@ -57,5 +58,5 @@ for grant,revoke,db in [
     finally:
         execute(revoke,db)
     check(True)
-print('PROD_RUNTIME_GUARD_PASS baseline/write/wrong-db/8-unsafe-configurations')
+print('PROD_RUNTIME_GUARD_PASS baseline/write/wrong-db/9-unsafe-configurations')
 PY
