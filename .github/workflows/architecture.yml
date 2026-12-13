@@ -11,6 +11,7 @@ on:
       - ux/subscriptions-v1
       - ux/live-v1
       - release/production-v1
+      - release/production-feedback
   workflow_dispatch:
 permissions:
   contents: read
