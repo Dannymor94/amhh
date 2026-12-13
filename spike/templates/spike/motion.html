@@ -35,4 +35,12 @@
  :is(button:not(:disabled),.button,a.goal):active{transform:none}
  .account-menu[open]>.account-panel,.theme-control[open]>.theme-panel,.notice[role=status]{animation:none}
 }
+.live-progress{display:block;width:100%;height:10px;accent-color:var(--accent);border:0;border-radius:8px;overflow:hidden;background:var(--soft);margin:8px 0}
+.live-progress::-webkit-progress-bar{background:var(--soft);border-radius:8px}
+.live-progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
+.live-progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
+.resume-position{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px 0 12px}
+.resume-position span{height:5px;background:var(--line);border-radius:4px}
+.resume-position .current{background:var(--accent)}
+@media(forced-colors:active){.resume-position .current{background:Highlight}.resume-position span{border:1px solid CanvasText}}
 </style>
