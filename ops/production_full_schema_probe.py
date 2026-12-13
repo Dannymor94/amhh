@@ -9,6 +9,7 @@ if (os.environ.get('GITHUB_ACTIONS') != 'true'
 import django
 django.setup()
 from datetime import timedelta
+from urllib.parse import urlencode
 from django.contrib.auth import get_user_model
 from django.db import connection, DatabaseError, transaction
 from django.test import Client
@@ -42,12 +43,12 @@ token=issue(rep.pk,1)
 
 def post(client,path,data):
     data=dict(data,csrfmiddlewaretoken=client.cookies['csrftoken'].value)
-    return client.post(path,data,HTTP_ORIGIN='http://testserver')
+    return client.post(path,urlencode(data),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='http://testserver')
 
 candidate=Client(enforce_csrf_checks=True)
 assert candidate.get('/signup/').status_code==200
 response=post(candidate,'/signup/',{'token':token,'username':'synthetic_full_candidate','password1':password,'password2':password})
-assert response.status_code==200
+assert response.status_code==200, response.status_code
 member=Member.objects.get(user__username='synthetic_full_candidate')
 assert not member.active
 assert candidate.get('/login/').status_code==200
