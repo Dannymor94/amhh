@@ -1,0 +1,35 @@
+name: UAT R2 embedded helper verification (synthetic only)
+on:
+  push:
+    branches: ['uat/live-r2']
+permissions:
+  contents: read
+jobs:
+  helpers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: amhh
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: amhh
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd=pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Install exact frozen Linux wheels
+        run: python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
+      - name: Verify unchanged embedded scripts
+        run: |
+          test "$(git hash-object ops/uat/live_r2_scenarios.py)" = 5b5e2af9b4672c9474e85200a6a2377aea90a745
+          test "$(git hash-object ops/uat/live_r2_http.py)" = ef5b97b6c4bc55abf349f58f1cda33211b3463df
+      - name: Seed, verify persisted fixtures, actual HTTP/CSRF login and access control
+        run: python -m django test spike.uat_r2_probe --settings=spike.settings -v 2
