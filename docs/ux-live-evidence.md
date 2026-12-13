@@ -12,8 +12,8 @@
 | A1 motion | PASS (lab) | e2ee5e2 dual CI; LIVE_MOTION_PASS |
 | A2a feedback | PASS (lab) | fd61122 exact dual CI; LIVE_NATIVE_FEEDBACK_PASS |
 | A2b receipts | PASS (lab) | 27c34d0 dual CI; LIVE_SEARCH_RECEIPT_PASS |
-| A3a progress/vote | IMPLEMENTED / CI pending | dc60e70..73bb4bd; test progress and four browser profiles |
-| A3b chat/draft | PREPARED | follows A3a exact CI |
+| A3a progress/vote | PASS (lab) | 6716d58 exact dual CI; LIVE_PROGRESS_PASS |
+| A3b chat/draft | IMPLEMENTED / CI pending | 88a0c98..02b3e82; native composer, draft and scope regression |
 | D1 UAT A | NOT RUN | exact dual CI + physical UAT |
 | B0 API design | NOT STARTED | Scoped contract and review |
 | B1 badge | NOT STARTED | B-Q01–05/09/11–13 |
@@ -116,3 +116,9 @@ A3 split into A3a progress/vote and A3b chat/draft to isolate failures and prese
 ## A3a — первый CI: архитектура PASS, актуализация браузерной регрессии
 
 Exact fc647b5: architecture 49066562586 all jobs PASS; UX 49066562603 FAIL in Learning flow line 767: previous wording "Для начала обучения необходимо набрать" was replaced by numeric deficit. Native feedback/search receipt and earlier UX steps passed. Existing learning regression now checks exact numeric deficit, native progress value/max, occupied seats and absence of start button both at zero and after one actual enrollment (4becdc1). No application changes, no weakened domain or privacy assertions. New motion/progress browser checks had not yet run in failed workflow. Exact dual CI required; A3b remains gated. No merge/deploy or real data.
+
+## A3a — exact PASS, A3b implementation checkpoint
+
+Exact 6716d58a2082ed6a91d6c3b17be4de00fefba68e: architecture 49067692409 PASS, UX 49067692399 PASS; 244 Django tests; LIVE_PROGRESS_PASS profiles=4 capacity/resume_position/vote_native_nojs PASS, LIVE_MOTION_PASS. Physical device UAT pending.
+
+A3b 88a0c98..02b3e82: both existing chat stages retain native POST, CSRF, nonce and scoped write services. Opt-in pending feedback, local length counter, explicit latest-message link; only successful send redirects with #chat-end (no automatic scroll on history visit or refresh without fragment). Invalid/rejected later send rechecks history authorization before showing bound text with HTTP 400/409; unauthorized remains 404. Read-only participants see their own unsent text only in the response to their rejected submission, not persisted; message POST marked sensitive. No browser storage, new data collection or polling. Shared unsaved-input guard for chat and resume does not permanently clear dirty state on canceled native submit; bounded submission allowance and reset on input/pageshow. Browser navigation warnings depend on browser support and user activation; not a durable draft or a guarantee against transport failure/tab closure. Read observer and permissions unchanged. Two new Django regression cases and focused browser extension covering both chat stages, canceled submit, leave-warning event, latest anchor, count, actual record exactly once. Exact CI pending; A3b not yet accepted. D1 controlled comparison and physical UAT next after PASS, B polling not enabled. No merge/deploy or real data.
