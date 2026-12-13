@@ -164,7 +164,17 @@ class LiveBaseline(LiveServerTestCase):
 
     def test_motion_states(self):
         from playwright.sync_api import expect
+        from django.utils import timezone
+        from .models import Member
+        from .learning import create,change
+        from .community import propose
         creds=seed()
+        teacher=Member.objects.get(user__username='demo_teacher')
+        specialist=Member.objects.get(user__username='demo_specialist')
+        today=timezone.localdate()
+        group=create(teacher.pk,'Synthetic progress group','Program',10,today,today,'18:00 UTC')
+        change(specialist.pk,group.pk,group.revision,'join')
+        idea=propose(teacher.pk,'Synthetic progress vote','Proposal for browser test')
         output=Path('ux-audit-evidence/live-motion')
         output.mkdir(parents=True,exist_ok=True)
         with sync_playwright() as pw:
@@ -232,9 +242,33 @@ class LiveBaseline(LiveServerTestCase):
                             page.locator('#id_skill').fill('synthetic motion no js')
                             page.get_by_role('button',name='Включить уведомления').click()
                             expect(page.get_by_text('Уведомления по выбранным интересам включены.',exact=True)).to_be_visible()
+                        # A3a: real capacity and current step, including no-JS/reduced motion.
+                        page.goto(self.live_server_url+reverse('learning_detail',args=[group.pk]))
+                        capacity=page.get_by_role('progressbar',name='Занято мест')
+                        expect(capacity).to_be_visible()
+                        expect(capacity).to_have_attribute('value','1')
+                        expect(capacity).to_have_attribute('max','10')
+                        expect(page.get_by_role('progressbar',name='Минимум для старта')).to_have_count(0)
+                        if javascript:
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                            page.screenshot(path=str(output/f'group-{width}-{motion}.png'),full_page=True,animations='disabled')
+                        page.goto(self.live_server_url+reverse('resume_builder')+'?step=1')
+                        expect(page.locator('.resume-position span')).to_have_count(5)
+                        expect(page.locator('.resume-position span.current')).to_have_count(1)
+                        expect(page.locator('.resume-position span').first).to_have_class('current')
+                        if javascript:
+                            self.assertFalse(page.evaluate(MEASURE)['overflow'])
+                        if width==1440 or not javascript:
+                            page.goto(self.live_server_url+reverse('community'))
+                            article=page.locator('article').filter(has=page.get_by_role('heading',name='Synthetic progress vote',exact=True))
+                            article.get_by_role('button',name='Поддержать',exact=True).click()
+                            expect(article.get_by_text('Вы поддержали инициативу.',exact=True)).to_be_visible()
+                            article.get_by_role('button',name='Отозвать голос',exact=True).click()
+                            expect(article.get_by_text('Вы поддержали инициативу.',exact=True)).to_have_count(0)
                     finally: ctx.close()
             finally: browser.close()
         print('LIVE_MOTION_PASS profiles=4 palette_modes=8 native_selection=PASS reduced_motion=PASS',flush=True)
+        print('LIVE_PROGRESS_PASS profiles=4 capacity=PASS resume_position=PASS vote_native_nojs=PASS',flush=True)
 
 
     def test_native_operation_feedback(self):
