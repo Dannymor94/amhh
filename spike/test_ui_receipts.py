@@ -15,6 +15,12 @@ class FormClient(Client):
     def post(self,path,data=None,content_type='application/x-www-form-urlencoded',**extra):
         if content_type=='application/x-www-form-urlencoded':
             data=urlencode(data or {},doseq=True)
+            # RequestFactory omits CONTENT_LENGTH for empty data, unlike a
+            # framed HTTP POST. BodyLimit correctly requires an explicit length.
+            # Do not mask deliberately malformed headers in negative tests.
+            if not data:
+                extra.setdefault('CONTENT_LENGTH','0')
+                extra.setdefault('CONTENT_TYPE',content_type)
         return super().post(path,data=data,content_type=content_type,**extra)
 
 
@@ -79,12 +85,15 @@ class UIReceiptTests(TransactionTestCase):
         self.assertContains(r,'Не удалось включить уведомления')
         self.assertEqual(MarketSubscription.objects.filter(member=self.a).count(),19)
         self.assertNotIn(KEY,self.client.session)
-        self.client.post(self.interests,self.payload)
+        self.assertRedirects(self.client.post(self.interests,self.payload),self.interests+'?status=saved',fetch_redirect_response=False)
+        self.assertIn('interests',self.client.session[KEY])
         other=FormClient();other.force_login(self.b.user)
         self.assertNotContains(other.get(self.interests,{'status':'saved'}),saved)
         self.assertEqual(other.post(reverse('delete_watch',args=[MarketSubscription.objects.filter(member=self.a).first().pk]),{'section':'interests'}).status_code,404)
         self.assertNotIn(KEY,other.session)
-        self.client.post(reverse('logout'))
+        self.assertRedirects(self.client.post(reverse('logout')),reverse('login'),fetch_redirect_response=False)
+        self.assertNotIn(KEY,self.client.session)
+        self.assertNotIn('_auth_user_id',self.client.session)
         self.client.force_login(self.b.user)
         self.assertNotContains(self.client.get(self.interests,{'status':'saved'}),saved)
         # Inject invalid server-side session fixtures; these are not client inputs.
@@ -113,7 +122,12 @@ class UIReceiptTests(TransactionTestCase):
         self.assertRedirects(self.client.post(reverse('saved_search_add'),payload),self.saved,fetch_redirect_response=False)
         row=SavedSearch.objects.get(member=self.a)
         self.assertContains(self.client.get(self.saved),self.receipt('saved_market','search_save'),count=1)
-        self.assertRedirects(self.client.post(reverse('saved_search_remove',args=[row.pk])),self.saved,fetch_redirect_response=False)
+        remove_url=reverse('saved_search_remove',args=[row.pk])
+        # A genuinely unframed POST still fails closed, without touching state.
+        self.assertEqual(self.client.generic('POST',remove_url,b'',content_type='application/x-www-form-urlencoded',CONTENT_LENGTH='').status_code,411)
+        self.assertTrue(SavedSearch.objects.filter(pk=row.pk,member=self.a).exists())
+        self.assertNotIn(KEY,self.client.session)
+        self.assertRedirects(self.client.post(remove_url),self.saved,fetch_redirect_response=False)
         self.assertFalse(SavedSearch.objects.exists())
         self.assertContains(self.client.get(self.saved),self.receipt('saved_market','search_remove'),count=1)
         self.assertEqual(self.client.post(reverse('saved_search_remove',args=[row.pk])).status_code,404)
