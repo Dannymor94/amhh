@@ -1,0 +1,29 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Регистрация в AM HH</h1>
+<p>Создайте аккаунт по приглашению. После подтверждения представителем юнита откроется доступ к сообществу. Резюме и профиль можно заполнить позже.</p>
+<article class="card">
+<form method="post" action="{% url 'signup' %}" id="signup-form">
+{% csrf_token %}{{ form.non_field_errors }}
+{% for field in form.visible_fields %}
+<div class="editor-field">{{ field.errors }}{{ field.label_tag }}{{ field }}{% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}</div>
+{% endfor %}
+<button>Зарегистрироваться</button>
+</form>
+<p><a href="{% url 'login' %}">Уже есть аккаунт? Войти</a></p>
+</article>
+<script>
+(function(){
+"use strict";
+const prefix="#invite=";
+if(!location.hash.startsWith(prefix))return;
+const token=location.hash.slice(prefix.length);
+if(!/^[A-Za-z0-9_-]{20,100}$/.test(token))return;
+const field=document.getElementById("id_token");
+if(!field||field.value)return;
+field.value=token;
+// Fragments are not sent in HTTP requests. Remove from the visible URL after
+// transfer into the native form. Never submit automatically or persist token.
+try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+})();
+</script>
+{% endblock %}
