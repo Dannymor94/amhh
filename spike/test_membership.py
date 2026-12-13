@@ -104,3 +104,13 @@ class MembershipFlow(TransactionTestCase):
         self.assertEqual(self.client.get('/').status_code,404)
         decide(self.rep.pk,member.pk,True)
         self.assertEqual(self.client.get('/').status_code,200)
+
+    def test_registration_validation_retains_invite_not_password(self):
+        token=issue(self.rep.pk,1)
+        response=self.client.post('/signup/',{'token':token,'username':'synthetic_retry','password1':'Synthetic-only!493','password2':'Synthetic-other!494'})
+        self.assertContains(response,token)
+        self.assertNotContains(response,'Synthetic-only!493')
+        self.assertNotContains(response,'Synthetic-other!494')
+        self.assertFalse(Invitation.objects.filter(used_by__isnull=False).exists())
+        self.assertIn('no-store',response['Cache-Control'])
+        self.assertEqual(response['Referrer-Policy'],'no-referrer')
