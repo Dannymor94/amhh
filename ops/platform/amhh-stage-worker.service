@@ -1,0 +1,28 @@
+[Unit]
+Description=AM HH synthetic staging automation
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+[Service]
+User=amhh-stage
+Group=amhh-stage
+WorkingDirectory=/opt/projects/amhh-stage/current
+EnvironmentFile=/etc/amhh-stage/stage.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+MemoryHigh=128M
+MemoryMax=192M
+TasksMax=16
+ExecStartPre=/opt/projects/amhh-stage/current/.venv/bin/python -m ops.shared_stage check
+ExecStartPre=/opt/projects/amhh-stage/current/.venv/bin/python -m django migrate --check
+ExecStart=/opt/projects/amhh-stage/current/.venv/bin/python -m django automation_tick --watch --interval 5
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+[Install]
+WantedBy=multi-user.target
