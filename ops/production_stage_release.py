@@ -1,5 +1,5 @@
 """Stage a release in disposable acceptance only. Never activate services or touch DB."""
-import hashlib,json,os,platform,re,stat,subprocess,sys,tarfile,tempfile,venv
+import hashlib,json,os,platform,pwd,re,stat,subprocess,sys,tarfile,tempfile,venv
 from pathlib import Path
 
 LOCK='requirements.release-linux-x86_64-py313.lock'
@@ -17,8 +17,11 @@ def digest(path):
     with path.open('rb') as src: return hashlib.file_digest(src,'sha256').hexdigest()
 
 def stage(repo,revision,wheels,root):
-    if (os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('AMHH_PRODUCTION_LAB')!='synthetic-only'):
-        raise RuntimeError('release staging admission remains blocked')
+    ci=(os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('AMHH_PRODUCTION_LAB')=='synthetic-only')
+    host=(os.getenv('AMHH_PLATFORM_STAGE')=='synthetic-only' and os.geteuid()!=0
+          and pwd.getpwuid(os.geteuid()).pw_name=='amhh-stage'
+          and Path(root)==Path('/opt/projects/amhh-stage/releases'))
+    if not (ci or host): raise RuntimeError('release staging admission remains blocked')
     if sys.version_info[:2]!=(3,13) or platform.system()!='Linux' or platform.machine()!='x86_64':
         raise RuntimeError('unsupported release platform')
     if not re.fullmatch(r'[0-9a-f]{40}',revision):
@@ -26,6 +29,7 @@ def stage(repo,revision,wheels,root):
     repo=Path(repo)
     wheels=Path(wheels)
     root=private_root(root)
+    if host and root.resolve()!=root: raise ValueError('canonical stage root required')
     if not repo.is_absolute() or not wheels.is_absolute() or not wheels.is_dir() or wheels.is_symlink():
         raise ValueError('absolute source and wheel directory required')
     actual=subprocess.check_output(['git','-C',str(repo),'rev-parse','--verify',revision+'^{commit}'],text=True,timeout=10).strip()
