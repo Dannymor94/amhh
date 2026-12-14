@@ -5,6 +5,7 @@ on:
       - release/production-package-v1
       - release/production-bundle-v1
       - release/production-admission-v1
+      - release/vnedrum-platform-v1
 permissions:
   contents: read
 jobs:
