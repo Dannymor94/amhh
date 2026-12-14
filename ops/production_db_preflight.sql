@@ -54,6 +54,7 @@ SELECT jsonb_build_object(
     'maintenance_database',current_database()='postgres',
     'server_version_num',current_setting('server_version_num')::int,
     'postgres_17_qualified',current_setting('server_version_num')::int BETWEEN 170000 AND 179999,
+    'postgres_16_qualified',current_setting('server_version_num')::int BETWEEN 160000 AND 169999,
     'target_exists',EXISTS(SELECT 1 FROM target),
     'target_allows_connections',(SELECT datallowconn FROM target),
     'target_public_connect',(SELECT EXISTS(
