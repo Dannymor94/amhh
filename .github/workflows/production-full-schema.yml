@@ -42,17 +42,29 @@ jobs:
         run: |
           bash -n ops/production_full_schema_drill.sh
           bash ops/production_full_schema_drill.sh
-      - name: Select matching PostgreSQL 17 client tools
+      - name: Select pinned PostgreSQL 17 client tools from disposable service
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          pg_dump --version
-          if [[ ! -x /usr/lib/postgresql/17/bin/pg_dump ]]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends postgresql-client-17
-          fi
-          /usr/lib/postgresql/17/bin/pg_dump --version
-          /usr/lib/postgresql/17/bin/pg_restore --version
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          [[ "$POSTGRES_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          bin=$(mktemp -d)
+          for name in pg_dump pg_restore; do
+            cat > "$bin/$name" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          [[ ${GITHUB_ACTIONS:-} == true && ${POSTGRES_CONTAINER:-} =~ ^[a-f0-9]{64}$ ]]
+          args=()
+          for key in PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE PGSSLROOTCERT PGCONNECT_TIMEOUT PGGSSENCMODE PGOPTIONS; do
+            if [[ -v "$key" ]]; then args+=(-e "$key"); fi
+          done
+          exec docker exec -i "${args[@]}" "$POSTGRES_CONTAINER" "$(basename "$0")" "$@"
+          SH
+            chmod 700 "$bin/$name"
+            "$bin/$name" --version
+          done
+          echo "POSTGRES_CONTAINER=$POSTGRES_CONTAINER" >> "$GITHUB_ENV"
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Compose protected runtime settings on the migrated CI fixture
         env:
           PGHOST: 127.0.0.1
