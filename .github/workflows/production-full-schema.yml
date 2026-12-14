@@ -42,6 +42,17 @@ jobs:
         run: |
           bash -n ops/production_full_schema_drill.sh
           bash ops/production_full_schema_drill.sh
+      - name: Select matching PostgreSQL 17 client tools
+        run: |
+          set -euo pipefail
+          pg_dump --version
+          if [[ ! -x /usr/lib/postgresql/17/bin/pg_dump ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client-17
+          fi
+          /usr/lib/postgresql/17/bin/pg_dump --version
+          /usr/lib/postgresql/17/bin/pg_restore --version
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Compose protected runtime settings on the migrated CI fixture
         env:
           PGHOST: 127.0.0.1
