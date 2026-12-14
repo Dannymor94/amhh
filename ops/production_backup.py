@@ -55,7 +55,9 @@ def backup(folder):
         if 'sslrootcert' in cfg['OPTIONS']: env['PGSSLROOTCERT']=cfg['OPTIONS']['sslrootcert']
         for binary in ('pg_dump','pg_restore'):
             version=subprocess.check_output([binary,'--version'],env=env,text=True,timeout=5)
-            if not re.search(r'\b17\.[0-9]+\b',version): raise RuntimeError('PostgreSQL 17 client required')
+            if not re.search(r'\b17\.[0-9]+\b',version):
+                print('PRODUCTION_BACKUP_CLIENT_MAJOR_MISMATCH',file=sys.stderr)
+                raise RuntimeError('PostgreSQL 17 client required')
         fd,temp=tempfile.mkstemp(prefix='.amhh-prod-',suffix='.partial',dir=folder)
         path=Path(temp)
         try:
