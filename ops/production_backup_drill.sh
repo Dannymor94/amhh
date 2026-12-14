@@ -48,7 +48,7 @@ admin psql -X -v ON_ERROR_STOP=1 <<'SQL'
 CREATE DATABASE amhh_restore_ci;
 REVOKE ALL ON DATABASE amhh_restore_ci FROM PUBLIC;
 SQL
-admin pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d amhh_restore_ci "$work/receiver/$name"
+admin pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d amhh_restore_ci < "$work/receiver/$name"
 query="SELECT u.username,t.status,t.final_reply FROM spike_supportticket t JOIN spike_member m ON m.id=t.author_id JOIN auth_user u ON u.id=m.user_id WHERE u.username='synthetic_full_candidate'"
 [[ "$(admin psql -X -qAt -d amhh_restore_ci -c "$query")" == 'synthetic_full_candidate|closed|synthetic full schema answer' ]]
 avatar="SELECT encode(png,'hex') FROM spike_avatar"
