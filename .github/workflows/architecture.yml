@@ -14,6 +14,7 @@ on:
       - release/production-feedback
       - release/production-admission-v1
       - release/vnedrum-platform-v1
+      - release/amhh-stage-readiness
   workflow_dispatch:
 permissions:
   contents: read

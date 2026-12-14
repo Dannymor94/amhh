@@ -13,7 +13,7 @@ def version(binary,args):
 # Preliminary sizing only. Actual concurrent load and neighbor capacity need review.
 MIN_DISK=3*1024**3
 MIN_MEMORY=1024**3
-PORTS=(8013,8014)
+PORTS=(8015,8016)
 RESERVED_PATHS=('/opt/projects/amhh','/opt/projects/amhh-stage','/etc/amhh','/etc/amhh-stage',
                  '/etc/caddy/sites/amhh.caddy','/etc/caddy/sites/amhh-stage.caddy',
                  '/etc/systemd/system/amhh-web.service','/etc/systemd/system/amhh-worker.service',
@@ -94,7 +94,7 @@ def assess(host,report=None):
         findings.append('PG16_CLIENTS_REVIEW')
     for key,minimum in (('available_memory_bytes',MIN_MEMORY),('free_disk_bytes',MIN_DISK)):
         if not integer(host.get(key)) or host[key]<minimum: findings.append(key.upper()+'_REVIEW')
-    if host.get('listening_ports')!={'8013':False,'8014':False}: findings.append('UPSTREAM_PORT_REVIEW')
+    if host.get('listening_ports')!={'8015':False,'8016':False}: findings.append('UPSTREAM_PORT_REVIEW')
     if host.get('reserved_paths_present')!=[]: findings.append('RESERVED_PATH_OWNERSHIP_REVIEW')
     db_issues,headroom=db_assessment(report)
     findings+=db_issues

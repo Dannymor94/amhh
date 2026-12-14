@@ -6,7 +6,7 @@ class HostPreflightTests(unittest.TestCase):
         self.host={'linux_x86_64':True,'python_313':True,'systemd_binary':True,
             'systemd_runtime':True,'clients':{'psql':16,'pg_dump':16,'pg_restore':16},
             'available_memory_bytes':MIN_MEMORY,'free_disk_bytes':MIN_DISK,
-            'logical_cpus':2,'listening_ports':{'8013':False,'8014':False},
+            'logical_cpus':2,'listening_ports':{'8015':False,'8016':False},
             'reserved_paths_present':[]}
         self.db={'report_version':1,'maintenance_database':True,'server_version_num':160012,
             'postgres_16_qualified':True,'target_exists':False,
@@ -36,7 +36,7 @@ class HostPreflightTests(unittest.TestCase):
 
     def test_host_conflicts_and_unavailable_facts(self):
         result=assess(dict(self.host,free_disk_bytes=0,available_memory_bytes=None,
-            listening_ports={'8013':True,'8014':False},reserved_paths_present=['/opt/projects/amhh'],
+            listening_ports={'8015':True,'8016':False},reserved_paths_present=['/opt/projects/amhh'],
             clients={'psql':18,'pg_dump':18,'pg_restore':18}),self.db)
         self.assertEqual(result['automatic_checks'],'review')
         for code in ('FREE_DISK_BYTES_REVIEW','AVAILABLE_MEMORY_BYTES_REVIEW','UPSTREAM_PORT_REVIEW',

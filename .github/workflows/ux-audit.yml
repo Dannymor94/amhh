@@ -1,13 +1,13 @@
 name: RC2 UX audit (synthetic only)
 on:
   push:
-    branches: ['audit/ux-playwright-rc2','ux/context-v1','ux/context-v2','core-market/v1','release/ready-v1','ux/release-v1','ux/aud-simple-v1','ux/subscriptions-v1','ux/live-v1','release/production-v1','release/production-feedback','release/production-admission-v1','release/vnedrum-platform-v1']
+    branches: ['audit/ux-playwright-rc2','ux/context-v1','ux/context-v2','core-market/v1','release/ready-v1','ux/release-v1','ux/aud-simple-v1','ux/subscriptions-v1','ux/live-v1','release/production-v1','release/production-feedback','release/production-admission-v1','release/vnedrum-platform-v1','release/amhh-stage-readiness']
 permissions:
   contents: read
 jobs:
   ux-audit:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1')) && 15 || 10 }}
+    timeout-minutes: ${{ (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1' || github.ref == 'refs/heads/release/amhh-stage-readiness')) && 15 || 10 }}
     services:
       postgres:
         image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
@@ -30,7 +30,7 @@ jobs:
           python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock
           python -m pip install -c requirements.lock playwright==1.65.3
       - name: UX-LIVE native operation feedback (isolated synthetic lab)
-        if: (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1'))
+        if: (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1' || github.ref == 'refs/heads/release/amhh-stage-readiness'))
         timeout-minutes: 2
         run: python -m django test spike.ux_live_probe.LiveBaseline.test_native_operation_feedback --settings=spike.settings -v 2
       - name: Focused UX fix regression
@@ -50,11 +50,11 @@ jobs:
       - name: Measure real Django screens with Playwright
         run: python -m django test spike.ux_audit_probe --settings=spike.settings -v 2
       - name: UX-LIVE baseline and motion (isolated synthetic lab)
-        if: (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1'))
+        if: (github.ref == 'refs/heads/ux/live-v1' || (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1' || github.ref == 'refs/heads/release/amhh-stage-readiness'))
         timeout-minutes: 3
         run: python -m django test spike.ux_live_probe.LiveBaseline.test_baseline spike.ux_live_probe.LiveBaseline.test_motion_states --settings=spike.settings -v 2
       - name: PROD-A1 invite and feedback browser check
-        if: (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1')
+        if: (github.ref == 'refs/heads/release/production-v1' || github.ref == 'refs/heads/release/production-feedback' || github.ref == 'refs/heads/release/production-admission-v1' || github.ref == 'refs/heads/release/vnedrum-platform-v1' || github.ref == 'refs/heads/release/amhh-stage-readiness')
         run: python -m django test spike.production_ux_probe --settings=spike.settings -v 2
       - name: Server and existing browser regressions
         run: |

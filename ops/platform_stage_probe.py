@@ -12,7 +12,7 @@ def main():
     headers={'Host':'stage.example.test','X-Forwarded-Proto':'https','X-AMHH-Proxy':os.environ['AMHH_PROXY_TOKEN']}
     cookie={}
     def request(path,body=None,authorized=True):
-        conn=http.client.HTTPConnection('127.0.0.1',8014,timeout=5)
+        conn=http.client.HTTPConnection('127.0.0.1',8015,timeout=5)
         h=dict(headers) if authorized else {'Host':'stage.example.test','X-Forwarded-Proto':'https'}
         if cookie:h['Cookie']='; '.join(k+'='+v for k,v in cookie.items())
         if body is not None:h.update({'Content-Type':'application/x-www-form-urlencoded','Origin':'https://stage.example.test'})
@@ -61,7 +61,7 @@ def main():
         args,env=command(main[0])
         assert args[:3]==['-m','gunicorn','spike.platform_stage_wsgi:application']
         assert env['DJANGO_SETTINGS_MODULE']=='spike.platform_stage_settings'
-        assert args[args.index('--bind')+1]=='127.0.0.1:8014'
+        assert args[args.index('--bind')+1]=='127.0.0.1:8015'
         p=start(args,env=env)
         for _ in range(50):
             if p.poll() is not None:raise AssertionError('web exited')

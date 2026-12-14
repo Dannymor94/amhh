@@ -12,7 +12,7 @@ STAGE_DOMAIN {
         Cache-Control "no-store"
         X-Robots-Tag "noindex, nofollow, noarchive"
     }
-    reverse_proxy 127.0.0.1:8014 {
+    reverse_proxy 127.0.0.1:8015 {
         header_up Host STAGE_DOMAIN
         header_up X-Forwarded-Proto https
         header_up -X-Forwarded-Host
