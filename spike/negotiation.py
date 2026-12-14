@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .models import Application,ApplicationMessage,Listing,Agreement,Member
 from .services import Rejected,lock_members
+from .conversations import MessageNonceConflict
 from .contacts import blocked
 from .search import listings,available_listings
 from .notifications import notify
@@ -56,7 +57,7 @@ def send(actor,pk,nonce,body):
     body=body.strip()
     prior=ApplicationMessage.objects.filter(application_id=pk,sender_id=actor,nonce=nonce).first()
     if prior:
-        if prior.body!=body: raise Rejected('nonce conflict')
+        if prior.body!=body: raise MessageNonceConflict('nonce conflict')
         return prior
     if not writable(scope(actor,pk)): raise Rejected('discussion closed')
     if ApplicationMessage.objects.filter(application_id=pk).count()>=THREAD_LIMIT: raise Rejected('thread limit')
