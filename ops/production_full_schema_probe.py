@@ -59,9 +59,18 @@ rep_client.force_login(rep.user)
 assert rep_client.get('/membership/').status_code==200
 assert post(rep_client,f'/membership/{member.pk}/decision/',{'decision':'approve'}).status_code==302
 assert candidate.get('/').status_code==200
-assert candidate.get('/support/').status_code==200
-assert post(candidate,'/support/',{'category':'suggestion','body':'synthetic full schema feedback'}).status_code==302
-assert b'feedback-receipt' in candidate.get('/support/').content
+from uuid import uuid4
+from django.test import override_settings
+with override_settings(REQUIRE_FEEDBACK_NONCE=True):
+    assert candidate.get('/support/').status_code==200
+    payload={'category':'suggestion','body':'synthetic full schema feedback','nonce':str(uuid4())}
+    assert post(candidate,'/support/',payload).status_code==302
+    assert b'feedback-receipt' in candidate.get('/support/').content
+    assert post(candidate,'/support/',payload).status_code==302
+    assert b'feedback-receipt' in candidate.get('/support/').content
+    conflict=post(candidate,'/support/',dict(payload,body='changed synthetic full schema feedback'))
+    assert conflict.status_code==200
+    assert 'Эта отправка уже использована'.encode() in conflict.content
 ticket=SupportTicket.objects.get(author=member)
 connection.close()
 result=run_tick()
@@ -86,4 +95,4 @@ assert notice.read_at is not None
 assert b'synthetic full schema answer' in candidate.get(f'/support/?ticket={ticket.pk}').content
 assert rep_client.get(f'/support/?ticket={ticket.pk}').status_code==404
 connection.close()
-print('PROD_FULL_SCHEMA_PASS restricted_migration/populated_upgrade/runtime/registration/feedback/worker/notice/scope')
+print('PROD_FULL_SCHEMA_PASS restricted_migration/populated_upgrade/runtime/registration/feedback/replay/worker/notice/scope')
