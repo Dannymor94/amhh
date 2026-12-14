@@ -183,3 +183,59 @@ pg pg_restore -U amhh --exit-on-error --single-transaction --no-owner --no-acl -
 [[ "$(pg psql -X -At -U amhh -d neighbor -c 'SELECT value FROM sentinel')" == neighbor-unchanged ]]
 # No DROP or restore into source/neighbor. Service container is disposed by CI.
 echo 'SHARED_DB_PASS restricted_role=1 wrong_target=1 cross_db_denied=2 timeouts=1 persistence=1 backup_restore=1 neighbor_unchanged=1'
+
+# Rehearse a database-specific ACL change and rollback on a fresh CI fixture.
+pg psql -X -v ON_ERROR_STOP=1 -U amhh -d postgres <<'SQL'
+CREATE DATABASE acl_drill OWNER neighbor_app;
+CREATE ROLE acl_drill_maintenance LOGIN PASSWORD 'synthetic-maintenance-ci-only';
+SQL
+python - <<'PY'
+import psycopg
+
+def open_db(role, password, database='acl_drill'):
+    return psycopg.connect(host='127.0.0.1', port=5432, dbname=database,
+                           user=role, password=password, connect_timeout=5)
+
+def check_connection(role, password):
+    with open_db(role, password) as conn:
+        assert conn.execute('SELECT current_user, current_database()').fetchone() == (role, 'acl_drill')
+
+def acl(admin):
+    return admin.execute("""
+        SELECT a.grantee, a.grantor, a.privilege_type, a.is_grantable
+        FROM pg_database d, LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+        WHERE d.datname = 'acl_drill' ORDER BY 1, 2, 3, 4
+    """).fetchall()
+
+owner = ('neighbor_app', 'synthetic-neighbor-ci-only')
+maintenance = ('acl_drill_maintenance', 'synthetic-maintenance-ci-only')
+unrelated = ('amhh_stage_app', 'synthetic-stage-ci-only')
+with open_db('amhh', 'synthetic', 'postgres') as admin:
+    before = acl(admin)
+    admin.commit()
+    for credentials in (owner, maintenance, unrelated):
+        check_connection(*credentials)
+
+    with admin.transaction():
+        admin.execute('SET LOCAL lock_timeout = 2000')
+        admin.execute('GRANT CONNECT ON DATABASE acl_drill TO acl_drill_maintenance')
+        admin.execute('REVOKE CONNECT ON DATABASE acl_drill FROM PUBLIC')
+    for credentials in (owner, maintenance):
+        check_connection(*credentials)
+    try:
+        check_connection(*unrelated)
+    except psycopg.OperationalError as error:
+        if 'permission denied for database' not in str(error):
+            raise
+    else:
+        raise AssertionError('unrelated login retained CONNECT')
+
+    with admin.transaction():
+        admin.execute('SET LOCAL lock_timeout = 2000')
+        admin.execute('GRANT CONNECT ON DATABASE acl_drill TO PUBLIC')
+        admin.execute('REVOKE CONNECT ON DATABASE acl_drill FROM acl_drill_maintenance')
+        assert acl(admin) == before
+    for credentials in (owner, maintenance, unrelated):
+        check_connection(*credentials)
+print('DATABASE_ACL_ROLLBACK_PASS fresh_connections=9 original_effective_acl=1')
+PY
