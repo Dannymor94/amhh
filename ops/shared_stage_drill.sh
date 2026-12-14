@@ -84,6 +84,10 @@ for db,user,password in [('neighbor','amhh_stage_app','synthetic-stage-ci-only')
     else: raise AssertionError('cross database access permitted')
 PY
 python -m ops.shared_stage_restart_probe "$work/accounts.json"
+if [[ ${AMHH_PLATFORM_CI:-} == pg16 ]]; then
+    AMHH_STAGE_ORIGIN=https://stage.example.test AMHH_PLATFORM_STAGE=synthetic-only python -m ops.platform_stage_probe "$work/accounts.json"
+    export AMHH_PLATFORM_STAGE=synthetic-only
+fi
 # One designated synthetic account, actual guarded offline CLI. No web/worker running.
 python - "$work" <<'PY'
 import sys,django
