@@ -1,0 +1,43 @@
+name: Production release staging (synthetic only)
+on:
+  push:
+    branches:
+      - release/production-package-v1
+      - release/production-bundle-v1
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Stage exact revision with offline wheels
+        env:
+          AMHH_PRODUCTION_LAB: synthetic-only
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -m 700 "$work/releases" "$work/wheels"
+          python -m pip --isolated download --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.release-linux-x86_64-py313.lock -d "$work/wheels"
+          revision=$(git rev-parse HEAD)
+          stage() { python -m ops.production_stage_release "$PWD" "$revision" "$work/wheels" "$work/releases"; }
+          if AMHH_PRODUCTION_LAB= stage; then echo 'Missing admission gate accepted'; exit 1; fi
+          stage
+          test -f "$work/releases/$revision/STAGED.json"
+          test ! -e "$work/releases/current"
+          if stage; then echo 'Existing release overwritten'; exit 1; fi
+          python - "$work/releases/$revision/STAGED.json" "$revision" <<'PY'
+          import json,sys
+          with open(sys.argv[1]) as f: data=json.load(f)
+          assert data['revision']==sys.argv[2] and data['activated'] is False
+          assert data['status']=='staged-synthetic-only'
+          PY
+          echo 'PROD_RELEASE_STAGING_PASS exact_commit/offline_wheels/admission/no_overwrite/no_activation'
