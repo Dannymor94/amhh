@@ -6,13 +6,21 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 from .views import actor_id, denied
-from .conversations import thread,send,review
+from .conversations import thread,send,review,MessageNonceConflict
 from .services import Rejected,confirm,propose_terms,approve_terms,decline_terms
 from .models import Agreement
 
 class MessageForm(forms.Form):
     nonce=forms.UUIDField(widget=forms.HiddenInput)
     body=forms.CharField(max_length=2000,widget=forms.Textarea(attrs={'rows':3}),label='Сообщение')
+
+def conflict_draft(form):
+    # The server has confirmed the prior nonce committed with different text.
+    # The changed draft was not sent. Only an explicit subsequent POST can send it.
+    draft=MessageForm({'nonce':uuid.uuid4(),'body':form.cleaned_data['body']})
+    draft.is_valid()
+    draft.add_error(None,'Предыдущая отправка уже сохранена. Изменённый текст не отправлен. Проверьте переписку и нажмите «Отправить», только если хотите отправить его новым сообщением.')
+    return draft
 
 class ReviewForm(forms.Form):
     def __init__(self,*args,**kwargs):
@@ -47,6 +55,8 @@ def message_send(request,pk):
     form=MessageForm(request.POST)
     if not form.is_valid(): return page(request,pk,actor,message_form=form,status=400)
     try: send(pk,actor,**form.cleaned_data)
+    except MessageNonceConflict:
+        return page(request,pk,actor,message_form=conflict_draft(form),status=409)
     except Rejected:
         form.add_error(None,'Не удалось отправить сообщение. Проверьте состояние договорённости.')
         # page() independently authorizes read access before echoing a bound form.
