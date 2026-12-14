@@ -381,6 +381,7 @@ class LiveBaseline(LiveServerTestCase):
                     expect(page.get_by_text('Поиск удалён.',exact=True)).to_have_count(0)
                     print('LIVE_SEARCH_RECEIPT_PASS native_csrf_remove=PASS persisted=PASS reload=PASS',flush=True)
                     # A3b: native chat compose, canceled submit and real persisted messages.
+                    page.clock.install()
                     for route,pk,model,scope in (('application_chat',app.pk,ApplicationMessage,{'application_id':app.pk}),
                                                 ('thread',agreement_id,Message,{'agreement_id':agreement_id})):
                         chat_url=self.live_server_url+reverse(route,args=[pk])
@@ -401,7 +402,6 @@ class LiveBaseline(LiveServerTestCase):
                         # Simulate a submit event without navigation. No request is
                         # sent by dispatchEvent; this isolates the stale UI state.
                         nonce=form.locator('input[name=nonce]').input_value()
-                        page.clock.install()
                         page.evaluate("""() => document.querySelector('form[data-chat-composer]').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))""")
                         expect(form).to_have_attribute('data-live-pending','')
                         page.clock.fast_forward(12050)
