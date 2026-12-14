@@ -5,6 +5,7 @@ on:
       - release/production-integration-v1
       - release/production-config-v1
       - release/production-ops-v1
+      - release/production-bundle-v1
 permissions:
   contents: read
 jobs:
@@ -92,3 +93,19 @@ jobs:
           python -m ops.production_runtime status
           bash -n ops/production_backup_drill.sh
           bash ops/production_backup_drill.sh
+          python -m unittest ops.test_production_alert -v
+          python -m ops.production_alert observe
+          python - <<'PY'
+          import django
+          django.setup()
+          from datetime import timedelta
+          from django.utils import timezone
+          from spike.models import WorkerHeartbeat
+          WorkerHeartbeat.objects.filter(name='outbox').update(last_tick=timezone.now()-timedelta(minutes=10))
+          PY
+          result=0
+          python -m ops.production_alert observe || result=$?
+          [[ "$result" == 2 ]]
+          python -m django automation_tick
+          python -m ops.production_alert observe
+          echo 'PROD_MONITOR_PASS healthy/stale/recovered/mock_delivery'
