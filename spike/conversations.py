@@ -7,6 +7,8 @@ from .market_contract import evidence_for_agreement
 from .services import lock_members, Rejected
 from .paging import page_rows
 
+class MessageNonceConflict(Rejected): pass
+
 def parties(row):
     return {row.application.member_id,row.application.listing.owner_id}
 
@@ -61,7 +63,7 @@ def send(pk,actor,nonce,body):
     if not isinstance(nonce,UUID) or not isinstance(body,str) or not body.strip() or len(body)>2000:
         raise Rejected('invalid message')
     item,created=Message.objects.get_or_create(agreement=row,sender_id=actor,nonce=nonce,defaults={'body':body.strip()})
-    if not created and item.body!=body.strip(): raise Rejected('nonce conflict')
+    if not created and item.body!=body.strip(): raise MessageNonceConflict('nonce conflict')
     if created:
         from .notifications import notify
         other=next(iter(parties(row)-{actor}))
