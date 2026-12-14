@@ -6,6 +6,7 @@ on:
       - release/production-config-v1
       - release/production-ops-v1
       - release/production-bundle-v1
+      - release/production-admission-v1
 permissions:
   contents: read
 jobs:
