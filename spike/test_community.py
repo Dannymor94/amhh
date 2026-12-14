@@ -219,3 +219,28 @@ class CommunityTests(TransactionTestCase):
         ticket.refresh_from_db()
         self.assertEqual(ticket.status,'open')
         self.assertEqual(ticket.final_reply,'')
+
+    def test_feedback_nonce_exact_replay_conflict_and_scope(self):
+        from uuid import uuid4
+        from django.test import override_settings
+        with override_settings(REQUIRE_FEEDBACK_NONCE=True):
+            self.client.force_login(self.a.user)
+            page=self.client.get('/support/')
+            nonce=str(page.context['form'].initial['nonce'])
+            original={'category':'suggestion','body':'Synthetic nonce feedback','nonce':nonce}
+            self.assertContains(self.client.post('/support/',{'category':'suggestion','body':'Missing nonce'}),'errorlist')
+            self.assertEqual(SupportTicket.objects.count(),0)
+            for _ in range(2):
+                self.assertEqual(self.client.post('/support/',original).status_code,302)
+                self.assertContains(self.client.get('/support/'),'feedback-receipt')
+            self.assertEqual(SupportTicket.objects.filter(author=self.a).count(),1)
+            changed=self.client.post('/support/',dict(original,body='Changed synthetic text'))
+            self.assertContains(changed,'Эта отправка уже использована')
+            self.assertContains(changed,'Changed synthetic text')
+            self.assertEqual(SupportTicket.objects.filter(author=self.a).count(),1)
+            self.client.force_login(self.b.user)
+            self.assertEqual(self.client.post('/support/',original).status_code,302)
+            self.assertEqual(SupportTicket.objects.filter(author=self.b).count(),1)
+            self.client.force_login(self.a.user)
+            self.assertEqual(self.client.post('/support/',dict(original,nonce=str(uuid4()))).status_code,302)
+            self.assertEqual(SupportTicket.objects.filter(author=self.a).count(),2)
