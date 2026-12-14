@@ -10,6 +10,7 @@ from .conversations import scope
 from .rules import rules
 
 class RateLimited(Rejected): pass
+class FeedbackConflict(Rejected): pass
 CATEGORIES={'support','technical','complaint','suggestion'}
 
 def text_value(value,limit):
@@ -121,12 +122,21 @@ def community_page(actor):
     return {'initiatives':initiatives,'groups':groups,'admin':member.role=='central_admin'}
 
 @transaction.atomic
-def report(actor,category,body):
+def report(actor,category,body,nonce=None):
     lock_members(actor)
     if category not in CATEGORIES: raise Rejected('invalid category')
+    body=text_value(body,2000)
+    if nonce is not None:
+        from uuid import UUID
+        if not isinstance(nonce,UUID): raise Rejected('invalid submission')
+        existing=SupportTicket.objects.filter(author_id=actor,submit_nonce=nonce).first()
+        if existing is not None:
+            if existing.category!=category or existing.body!=body:
+                raise FeedbackConflict('submission conflict')
+            return existing
     if SupportTicket.objects.filter(author_id=actor,created_at__gt=timezone.now()-timedelta(days=1)).count()>=rules().ticket_daily:
         raise RateLimited('daily ticket limit')
-    return SupportTicket.objects.create(author_id=actor,category=category,body=text_value(body,2000))
+    return SupportTicket.objects.create(author_id=actor,category=category,body=body,submit_nonce=nonce)
 
 @transaction.atomic
 def route_tickets(limit=50):
