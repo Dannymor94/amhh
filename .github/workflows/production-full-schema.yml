@@ -4,12 +4,13 @@ on:
     branches:
       - release/production-integration-v1
       - release/production-config-v1
+      - release/production-ops-v1
 permissions:
   contents: read
 jobs:
   full-schema:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
@@ -66,3 +67,5 @@ jobs:
           python -c 'import spike.production_wsgi'
           python -m ops.production_perimeter_probe
           python -m ops.production_runtime status
+          bash -n ops/production_backup_drill.sh
+          bash ops/production_backup_drill.sh
