@@ -31,15 +31,21 @@ apps=MigrationExecutor(connection).loader.project_state([('spike','0053_avatar')
 m=apps.get_model('spike','Member').objects.create(unit=99,active=False)
 apps.get_model('spike','SupportTicket').objects.create(author=m,category='suggestion',body='synthetic legacy feedback',status='closed')
 PY
-migration python -m django migrate --noinput
-migration python -m django makemigrations --check --dry-run
-psql -X -v ON_ERROR_STOP=1 -d amhh <<'SQL'
-SET ROLE amhh_migrate;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO amhh_app;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO amhh_app;
-REVOKE INSERT, UPDATE, DELETE ON django_migrations FROM amhh_app;
-RESET ROLE;
+# Test actual guarded upgrade with runtime disabled, not just a Django command.
+psql -X -v ON_ERROR_STOP=1 -c "ALTER ROLE amhh_migrate PASSWORD 'fixture-only-migration-0123456789'"
+maintenance() { PGDATABASE=amhh PGUSER=amhh_migrate PGPASSWORD=fixture-only-migration-0123456789 PGSSLMODE=disable AMHH_PRODUCTION_MODE=synthetic-acceptance DJANGO_SETTINGS_MODULE=spike.production_migration_settings "$@"; }
+if maintenance python -m ops.production_migrate migrate; then
+    echo 'Maintenance accepted live runtime login'; exit 1
+fi
+psql -X -v ON_ERROR_STOP=1 -c 'ALTER ROLE amhh_app NOLOGIN'
+maintenance python -m ops.production_migrate check
+maintenance python -m ops.production_migrate migrate
+maintenance python -m ops.production_migrate migrate
+maintenance python -m django makemigrations --check --dry-run
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+ALTER ROLE amhh_migrate NOLOGIN;
+ALTER ROLE amhh_app LOGIN;
 SQL
-psql -X -v ON_ERROR_STOP=1 -c 'ALTER ROLE amhh_migrate NOLOGIN'
+echo 'PROD_MAINTENANCE_PASS refusal_when_runtime_enabled=1 upgrade=1 replay=1'
 runtime python -m django migrate --check
 runtime python -m ops.production_full_schema_probe
