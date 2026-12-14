@@ -12,6 +12,7 @@ on:
       - ux/live-v1
       - release/production-v1
       - release/production-feedback
+      - release/production-admission-v1
   workflow_dispatch:
 permissions:
   contents: read
