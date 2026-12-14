@@ -20,6 +20,7 @@ function reset(state){
  pending.delete(state);
  state.form.removeAttribute('data-live-pending');
  if(state.button)state.button.removeAttribute('data-live-submitter');
+ if(state.retry)state.retry.remove();
  if(active===state){active=null;status.textContent='';}
 }
 document.addEventListener('submit',function(e){
@@ -29,7 +30,7 @@ document.addEventListener('submit',function(e){
  // Preserve browser validation, native navigation, submitter name/value and formnovalidate.
  // Never disable controls or replace native submission with fetch.
  status.textContent='';
- const state={form,button:e.submitter||null,delay:null,long:null};
+ const state={form,button:e.submitter||null,delay:null,long:null,retry:null};
  pending.add(state);active=state;form.setAttribute('data-live-pending','');
  if(state.button)state.button.setAttribute('data-live-submitter','');
  state.delay=setTimeout(function(){
@@ -37,6 +38,18 @@ document.addEventListener('submit',function(e){
  },250);
  state.long=setTimeout(function(){
   if(active===state)status.textContent='Ответ ещё не получен. Не отправляйте действие повторно; проверьте результат.';
+  // Chat is idempotent on its original nonce. Let the user recover from
+  // interrupted navigation without automatic retry, new nonce or text loss.
+  if(pending.has(state)&&form.hasAttribute('data-chat-composer')){
+   const retry=document.createElement('button');
+   retry.type='button';retry.className='secondary';retry.textContent='Снять ожидание';
+   retry.setAttribute('data-chat-reset-pending','');
+   retry.addEventListener('click',function(){
+    reset(state);
+    status.textContent='Ожидание снято. Проверьте переписку; повтор той же отправки не создаст копию.';
+   });
+   state.retry=retry;form.appendChild(retry);
+  }
  },12000);
  // A later listener may cancel this native submit.
  setTimeout(function(){if(e.defaultPrevented)reset(state);},0);
