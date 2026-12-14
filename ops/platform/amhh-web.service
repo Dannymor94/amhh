@@ -1,0 +1,28 @@
+# Draft. Do not install or enable until real admission is approved.
+[Unit]
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+[Service]
+User=amhh
+Group=amhh
+WorkingDirectory=/opt/projects/amhh/current
+EnvironmentFile=/etc/amhh/runtime.env
+Environment=DJANGO_SETTINGS_MODULE=spike.production_settings
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+MemoryHigh=256M
+MemoryMax=384M
+TasksMax=32
+ExecStartPre=/opt/projects/amhh/current/.venv/bin/python -m ops.production_runtime check
+ExecStart=/opt/projects/amhh/current/.venv/bin/python -m gunicorn spike.production_wsgi:application --bind 127.0.0.1:8013 --workers 1 --timeout 30 --access-logfile /dev/null
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+[Install]
+WantedBy=multi-user.target
