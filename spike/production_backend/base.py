@@ -1,4 +1,4 @@
-"""Production runtime connection guard; not enabled by any settings yet."""
+"""Production-shaped runtime guard, admission remains CI-only."""
 from django.db.backends.postgresql.base import DatabaseWrapper as PostgreSQLWrapper
 from django.core.exceptions import ImproperlyConfigured
 
@@ -46,7 +46,9 @@ SELECT current_database(),current_user,session_user,
                     has_table_privilege(r.oid,c.oid,'INSERT') OR has_table_privilege(r.oid,c.oid,'UPDATE')
                     OR has_table_privilege(r.oid,c.oid,'DELETE'))))),
        EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=n.oid AND c.relkind='S'
-              AND (NOT has_sequence_privilege(r.oid,c.oid,'USAGE') OR has_sequence_privilege(r.oid,c.oid,'UPDATE')))
+              AND (NOT has_sequence_privilege(r.oid,c.oid,'USAGE') OR NOT has_sequence_privilege(r.oid,c.oid,'SELECT') OR has_sequence_privilege(r.oid,c.oid,'UPDATE'))),
+       migrator.rolcanlogin,
+       EXISTS(SELECT 1 FROM pg_stat_activity x WHERE x.usename='amhh_migrate')
 FROM pg_roles r JOIN pg_database d ON d.datname=current_database()
 JOIN pg_namespace n ON n.nspname='public'
 JOIN pg_roles migrator ON migrator.rolname='amhh_migrate'
@@ -61,8 +63,8 @@ def validate_connection(conn):
         raise ImproperlyConfigured('unexpected production DB, role or PostgreSQL major')
     if (row[4] or not 1<=row[5]<=8 or any(row[6:12])
             or not row[12] or any(row[13:15])
-            or not all(row[15:17]) or not 1<=row[17]<=2
-            or any(row[18:20]) or not row[20] or any(row[21:24])):
+            or not all(row[15:17]) or row[17]!=1
+            or any(row[18:20]) or not row[20] or any(row[21:26])):
         raise ImproperlyConfigured('production runtime database isolation policy failed')
     return {'database':row[0],'role':row[1],'server_version_num':row[3],'connection_limit':row[5]}
 
