@@ -5,6 +5,7 @@ if os.getenv('AMHH_RELEASE_CANDIDATE')!='synthetic-only':
     raise ImproperlyConfigured('explicit closed synthetic release candidate required')
 from .shared_stage_settings import *
 DEMO_ROLE_CHOOSER=False
+REQUIRE_FEEDBACK_NONCE=True
 DATA_UPLOAD_MAX_MEMORY_SIZE=65536
 DATA_UPLOAD_MAX_NUMBER_FIELDS=128
 DATA_UPLOAD_MAX_NUMBER_FILES=0
