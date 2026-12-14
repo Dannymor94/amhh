@@ -42,7 +42,7 @@ with connect() as conn:
     conn.execute("INSERT INTO synthetic_business(body) VALUES ('synthetic')")
     assert conn.execute("SELECT count(*) FROM synthetic_business").fetchone()[0]==1
 check(False,'postgres')
-for grant,revoke,db in [
+cases=[
     ('ALTER ROLE amhh_app CREATEDB','ALTER ROLE amhh_app NOCREATEDB','postgres'),
     ('GRANT CONNECT ON DATABASE synthetic_neighbor TO PUBLIC','REVOKE CONNECT ON DATABASE synthetic_neighbor FROM PUBLIC','postgres'),
     ('GRANT CONNECT ON DATABASE amhh TO synthetic_neighbor','REVOKE CONNECT ON DATABASE amhh FROM synthetic_neighbor','postgres'),
@@ -50,16 +50,20 @@ for grant,revoke,db in [
     ('GRANT INSERT ON django_migrations TO amhh_app','REVOKE INSERT ON django_migrations FROM amhh_app','amhh'),
     ('REVOKE DELETE ON synthetic_business FROM amhh_app','GRANT DELETE ON synthetic_business TO amhh_app','amhh'),
     ('GRANT UPDATE ON SEQUENCE synthetic_business_id_seq TO amhh_app','REVOKE UPDATE ON SEQUENCE synthetic_business_id_seq FROM amhh_app','amhh'),
-    ('GRANT MAINTAIN ON synthetic_business TO amhh_app','REVOKE MAINTAIN ON synthetic_business FROM amhh_app','amhh'),
     ('GRANT amhh_migrate TO amhh_app','REVOKE amhh_migrate FROM amhh_app','postgres'),
     ('ALTER ROLE amhh_migrate LOGIN','ALTER ROLE amhh_migrate NOLOGIN','postgres'),
     ('REVOKE SELECT ON SEQUENCE synthetic_business_id_seq FROM amhh_app','GRANT SELECT ON SEQUENCE synthetic_business_id_seq TO amhh_app','amhh'),
-]:
+]
+with connect() as conn:
+    major=conn.info.server_version//10000
+if major>=17:
+    cases.append(('GRANT MAINTAIN ON synthetic_business TO amhh_app','REVOKE MAINTAIN ON synthetic_business FROM amhh_app','amhh'))
+for grant,revoke,db in cases:
     execute(grant,db)
     try:
         check(False)
     finally:
         execute(revoke,db)
     check(True)
-print('PROD_RUNTIME_GUARD_PASS baseline/write/wrong-db/11-unsafe-configurations')
+print(f'PROD_RUNTIME_GUARD_PASS baseline/write/wrong-db/{len(cases)}-unsafe-configurations')
 PY
