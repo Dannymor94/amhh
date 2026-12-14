@@ -53,11 +53,13 @@ def backup(folder):
                    PGSSLMODE=cfg['OPTIONS']['sslmode'],PGCONNECT_TIMEOUT='5',
                    PGGSSENCMODE='disable',PGOPTIONS=cfg['OPTIONS']['options'])
         if 'sslrootcert' in cfg['OPTIONS']: env['PGSSLROOTCERT']=cfg['OPTIONS']['sslrootcert']
+        server_major=connection.connection.info.server_version//10000
+        if server_major not in (16,17): raise RuntimeError('unqualified database major')
         for binary in ('pg_dump','pg_restore'):
             version=subprocess.check_output([binary,'--version'],env=env,text=True,timeout=5)
-            if not re.search(r'\b17\.[0-9]+\b',version):
+            if not re.search(r'\b'+str(server_major)+r'\.[0-9]+\b',version):
                 print('PRODUCTION_BACKUP_CLIENT_MAJOR_MISMATCH',file=sys.stderr)
-                raise RuntimeError('PostgreSQL 17 client required')
+                raise RuntimeError('matching PostgreSQL client required')
         fd,temp=tempfile.mkstemp(prefix='.amhh-prod-',suffix='.partial',dir=folder)
         path=Path(temp)
         try:
