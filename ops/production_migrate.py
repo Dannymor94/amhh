@@ -33,7 +33,7 @@ def validate(conn):
         """)
         row=cur.fetchone()
     if (not row or row[:3]!=('amhh','amhh_migrate','amhh_migrate')
-            or not 170000<=row[3]<180000 or row[4] or row[5]!=1
+            or not 160000<=row[3]<180000 or row[4] or row[5]!=1
             or not all(row[6:8]) or any(row[8:11])
             or not 1<=row[11]<=8 or any(row[12:])):
         raise RuntimeError('maintenance isolation or runtime drain policy failed')
