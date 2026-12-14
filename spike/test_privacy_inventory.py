@@ -13,7 +13,7 @@ class PrivacyInventoryTests(SimpleTestCase):
         self.assertIn('final_reply',by_model['spike.SupportTicket']['fields'])
         self.assertIn('png',by_model['spike.Avatar']['fields'])
         self.assertEqual(by_model['spike.RecoveryCode']['category'],'credentials_and_abuse_controls')
-        self.assertTrue(all('id' in r['fields'] or r['model']=='sessions.Session' for r in rows))
+        self.assertTrue(all(r['primary_key'] in r['fields'] for r in rows))
 
     def test_missing_classification_fails_closed(self):
         with patch.dict(GROUPS,{'account_and_membership':()}):
