@@ -145,7 +145,7 @@ class MembershipFlow(TransactionTestCase):
         self.assertNotContains(rejected,'Ожидает подтверждения')
         self.assertNotContains(rejected,'Проверить статус')
         self.assertEqual(self.client.get('/').status_code,404)
-        self.assertEqual(self.client.get('/privacy/').status_code,200)
+        self.assertEqual(self.client.get('/account/privacy/').status_code,200)
         other=register(issue(self.rep.pk,1),'synthetic_status_other','Synthetic-only!493')
         self.client.force_login(other.user)
         self.assertContains(self.client.get('/membership/status/'),'Ожидает подтверждения')
