@@ -101,7 +101,20 @@ class MemberLoginView(LoginView):
 def membership_status(request):
     if not request.user.is_authenticated: return redirect('login')
     if actor_id(request) is not None: return redirect('opportunities')
-    return render(request,'spike/pending.html',{'signed_in':True})
+    # Only the signed-in member's own admission state. No reviewer identity,
+    # reasons or other participants are disclosed by this screen.
+    from .models import Member,Invitation,MembershipDecision
+    member=Member.objects.filter(user_id=request.user.pk).first()
+    status='unavailable'
+    if member is not None:
+        decision=MembershipDecision.objects.filter(member=member).values_list('approved',flat=True).first()
+        if decision is False:
+            status='rejected'
+        elif decision is True:
+            status='unavailable'
+        elif not member.active and member.minimized_at is None and Invitation.objects.filter(used_by=member).exists():
+            status='pending'
+    return render(request,'spike/pending.html',{'signed_in':True,'membership_state':status})
 
 
 @method_decorator(never_cache,name='dispatch')
