@@ -1,0 +1,11 @@
+# PROD-05E — standalone server preflight (2026-12-14)
+
+Previous host-preflight candidate 459154bd523324ef76c11f0fa026b51d35f57082: full-schema CI 49344908711 PASS, including disabled migration login and sequence read permission enforcement. The standalone tool in ops/amhh-preflight.py copies the approved host assessment and exact DBA read-only SQL, checked by source-parity tests. No third-party dependencies, Git checkout or package installation needed on the target. Diagnostic Python 3.10+ supported by the test matrix; the release runtime remains Linux x86_64 CPython 3.13 only.
+
+Download/review the exact committed file and transfer it to the authorized target server. Run as the ordinary operator, not root:
+```sh
+python3 amhh-preflight.py /opt
+```
+Only when the DBA has independently verified the local socket and authorized a read-only query under the current OS identity, optionally include `--local-db`. It connects exclusively via /var/run/postgresql port 5432 to postgres, uses no inherited PG overrides or password prompt, disables psql startup scripts, runs the exact BEGIN READ ONLY inventory with bounded timeouts, captures diagnostics without emitting them. It does not create roles/DBs, change ACLs, install packages, bind ports, change services, scan the network or inspect member data. Authentication failure is a sanitized unavailable result, not a reason to weaken auth. For remote/containerized PostgreSQL or other socket/port use the existing authorized DBA procedure in production-host-acceptance-v1.md and pass `--db-report /private/path/report.json`; never include credentials. No sudo escalation is performed or required by the tool.
+
+Output: basic local host and safe reserved-path/port facts, server version, number of neighboring DBs with PUBLIC CONNECT, reserved target presence, connection headroom and review codes. No raw database names outside reserved AM HH names, addresses, environment dump or query errors. Review locally before sharing privately. No automatic upload. A candidate result is not authorization. Sizing and connection thresholds are preliminary, actual operator/DBA approval, load, HBA/TLS/ACL review, ownership, private stage and external backup/alerts remain mandatory. Current app settings still block real mode. No live install or real data.
