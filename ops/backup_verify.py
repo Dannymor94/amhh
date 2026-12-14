@@ -12,9 +12,9 @@ import sys
 NAME=re.compile(r'amhh-stage-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{16})\.dump')
 MAX_BYTES=256*1024*1024
 
-def verify(path,expected):
+def verify(path,expected,*,name_pattern=NAME):
     path=Path(path)
-    name=NAME.fullmatch(path.name)
+    name=name_pattern.fullmatch(path.name)
     if not path.is_absolute() or not name or not re.fullmatch(r'[a-f0-9]{64}',expected) or name[1]!=expected[:16]:
         raise ValueError('invalid backup identity')
     parent=path.parent.lstat()
