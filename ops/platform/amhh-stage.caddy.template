@@ -1,0 +1,22 @@
+# Render outside Git. Substitute only reviewed stage domain, port, user,
+# password hash and distinct proxy token. No real values in repository.
+STAGE_DOMAIN {
+    encode gzip
+    basic_auth {
+        REVIEWER_USER REVIEWER_BCRYPT_HASH
+    }
+    request_body {
+        max_size 65536
+    }
+    header {
+        Cache-Control "no-store"
+        X-Robots-Tag "noindex, nofollow, noarchive"
+    }
+    reverse_proxy 127.0.0.1:8014 {
+        header_up Host STAGE_DOMAIN
+        header_up X-Forwarded-Proto https
+        header_up -X-Forwarded-Host
+        header_up -Authorization
+        header_up X-AMHH-Proxy PROXY_TOKEN
+    }
+}
