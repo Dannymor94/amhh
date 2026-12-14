@@ -6,7 +6,8 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET,require_POST
 from .views import actor_id,denied
 from .services import Rejected
-from .conversation_views import MessageForm
+from .conversation_views import MessageForm,conflict_draft
+from .conversations import MessageNonceConflict
 from . import negotiation
 
 def display(request,pk,actor,form=None,status=200):
@@ -31,6 +32,8 @@ def send(request,pk):
     form=MessageForm(request.POST)
     if not form.is_valid(): return display(request,pk,actor,form,status=400)
     try: negotiation.send(actor,pk,**form.cleaned_data)
+    except MessageNonceConflict:
+        return display(request,pk,actor,conflict_draft(form),status=409)
     except Rejected:
         form.add_error(None,'Не удалось отправить сообщение: обсуждение закрыто, превышен лимит или запрос устарел.')
         return display(request,pk,actor,form,status=409)
