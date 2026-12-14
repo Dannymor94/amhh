@@ -13,6 +13,7 @@ on:
       - release/production-v1
       - release/production-feedback
       - release/production-admission-v1
+      - release/vnedrum-platform-v1
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +23,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        image: postgres:16
         env:
           POSTGRES_USER: amhh
           POSTGRES_PASSWORD: synthetic
@@ -108,7 +109,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        image: postgres:16
         env:
           POSTGRES_USER: amhh
           POSTGRES_PASSWORD: synthetic
@@ -131,5 +132,22 @@ jobs:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           bash -n ops/shared_stage_drill.sh
+          set -euo pipefail
+          bin=$(mktemp -d)
+          for name in pg_dump pg_restore; do
+            cat > "$bin/$name" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          [[ ${GITHUB_ACTIONS:-} == true && ${POSTGRES_CONTAINER:-} =~ ^[a-f0-9]{64}$ ]]
+          args=()
+          for key in PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE PGSSLROOTCERT PGCONNECT_TIMEOUT PGGSSENCMODE PGOPTIONS; do
+            if [[ -v "$key" ]]; then args+=(-e "$key"); fi
+          done
+          exec docker exec -i "${args[@]}" "$POSTGRES_CONTAINER" "$(basename "$0")" "$@"
+          SH
+            chmod 700 "$bin/$name"
+          done
+          export PATH="$bin:$PATH"
           pg_dump --version
-          bash ops/shared_stage_drill.sh
+          pg_restore --version
+          AMHH_PLATFORM_CI=pg16 bash ops/shared_stage_drill.sh
