@@ -398,13 +398,27 @@ class LiveBaseline(LiveServerTestCase):
                         expect(body).to_have_value(text)
                         self.assertTrue(page.evaluate("""()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))"""))
                         self.assertEqual(browser_db_check(lambda:model.objects.filter(**scope,body=text).count()),0)
+                        # Simulate a submit event without navigation. No request is
+                        # sent by dispatchEvent; this isolates the stale UI state.
+                        nonce=form.locator('input[name=nonce]').input_value()
+                        page.clock.install()
+                        page.evaluate("""() => document.querySelector('form[data-chat-composer]').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))""")
+                        expect(form).to_have_attribute('data-live-pending','')
+                        page.clock.fast_forward(12050)
+                        reset=form.get_by_role('button',name='Снять ожидание',exact=True)
+                        expect(reset).to_be_visible()
+                        reset.click()
+                        expect(form).not_to_have_attribute('data-live-pending','')
+                        expect(body).to_have_value(text)
+                        expect(form.locator('input[name=nonce]')).to_have_value(nonce)
+                        self.assertEqual(browser_db_check(lambda:model.objects.filter(**scope,body=text).count()),0)
                         form.get_by_role('button',name='Отправить',exact=True).click()
                         expect(page.locator('.bubble.mine').get_by_text(text,exact=True)).to_be_visible()
                         self.assertTrue(page.url.endswith('#chat-end'),page.url)
                         expect(page.locator('form[data-chat-composer] textarea')).to_have_value('')
                         self.assertEqual(browser_db_check(lambda:model.objects.filter(**scope,body=text).count()),1)
                         self.assertFalse(page.evaluate(MEASURE)['overflow'])
-                    print('LIVE_CHAT_COMPOSER_PASS both_stages=PASS canceled=PASS guard=PASS anchor=PASS persisted=PASS',flush=True)
+                    print('LIVE_CHAT_COMPOSER_PASS both_stages=PASS canceled=PASS stale_reset=PASS guard=PASS anchor=PASS persisted=PASS',flush=True)
                 finally:
                     HoldFavoriteResponse.release.set()
                     HoldFavoriteResponse.path=None
