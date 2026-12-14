@@ -67,6 +67,6 @@ def inventory():
     if missing or obsolete:
         raise ValueError('unclassified or obsolete schema inventory: '+','.join(sorted(missing|obsolete)))
     return [{'model':label,'table':models[label]._meta.db_table,
-             'category':classified[label],
+             'category':classified[label],'primary_key':models[label]._meta.pk.name,
              'fields':[f.name for f in models[label]._meta.local_fields]}
             for label in sorted(models)]
