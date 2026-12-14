@@ -1,4 +1,6 @@
+import uuid
 from django import forms
+from django.conf import settings
 from django.shortcuts import render,redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -12,6 +14,10 @@ class ProposalForm(forms.Form):
     description=forms.CharField(max_length=2000,label='Описание',widget=forms.Textarea(attrs={'rows':4}))
 
 class ReportForm(forms.Form):
+    nonce=forms.UUIDField(widget=forms.HiddenInput,required=False)
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields['nonce'].required=getattr(settings,'REQUIRE_FEEDBACK_NONCE',False)
     category=forms.ChoiceField(choices=[('support','Помощь'),('technical','Техническая ошибка'),('complaint','Жалоба'),('suggestion','Предложение')],label='Категория')
     body=forms.CharField(max_length=2000,label='Обращение',widget=forms.Textarea(attrs={'rows':4}))
 
@@ -76,10 +82,11 @@ def action(request,kind,pk):
 def support(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    form=ReportForm(request.POST if request.method=='POST' else None,initial={'category':'suggestion'})
+    form=ReportForm(request.POST if request.method=='POST' else None,initial={'category':'suggestion','nonce':uuid.uuid4()})
     try:
         if request.method=='POST' and form.is_valid():
             try: c.report(actor,**form.cleaned_data)
+            except c.FeedbackConflict: form.add_error(None,'Эта отправка уже использована. Проверьте прежнее обращение. Для нового обращения откройте новую форму; текущий текст сохранён ниже.')
             except c.RateLimited: form.add_error(None,'Дневной лимит обращений исчерпан. Новое обращение не создано.')
             else:
                 request.session['feedback_receipt_actor']=actor
