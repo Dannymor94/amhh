@@ -67,8 +67,9 @@ def backup(folder):
                 out.flush()
                 os.fsync(out.fileno())
             if not 0<path.stat().st_size<=MAX_BYTES: raise RuntimeError('invalid dump size')
-            subprocess.run(['pg_restore','--list',str(path)],stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL,env=env,check=True,timeout=30)
+            with path.open('rb') as src:
+                subprocess.run(['pg_restore','--list'],stdin=src,stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL,env=env,check=True,timeout=30)
             with path.open('rb') as src: digest=hashlib.file_digest(src,'sha256').hexdigest()
             final=folder/('amhh-prod-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')+'-'+digest[:16]+'.dump')
             os.link(path,final)  # never overwrite an existing archive
