@@ -227,6 +227,7 @@ class Gratitude(models.Model):
         constraints = [models.UniqueConstraint(fields=('agreement','member'), name='one_gratitude')]
 
 class SupportTicket(models.Model):
+    submit_nonce = models.UUIDField(null=True,blank=True)
     final_reply = models.TextField(blank=True,default='')
     replied_at = models.DateTimeField(null=True,blank=True)
     escalated_at = models.DateTimeField(null=True,blank=True)
@@ -237,6 +238,8 @@ class SupportTicket(models.Model):
     body = models.TextField()
     status = models.CharField(max_length=16, default='open')
     created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=('author','submit_nonce'),name='one_feedback_submission')]
 
 class Invitation(models.Model):
     issuer = models.ForeignKey(Member,on_delete=models.PROTECT)
