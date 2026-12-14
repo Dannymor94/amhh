@@ -38,7 +38,8 @@ SELECT current_database(),current_user,session_user,
                 OR has_table_privilege(r.oid,c.oid,'TRUNCATE')
                 OR has_table_privilege(r.oid,c.oid,'REFERENCES')
                 OR has_table_privilege(r.oid,c.oid,'TRIGGER')
-                OR has_table_privilege(r.oid,c.oid,'MAINTAIN')
+                OR CASE WHEN current_setting('server_version_num')::integer>=170000
+                        THEN has_table_privilege(r.oid,c.oid,'MAINTAIN') ELSE false END
                 OR (c.relname<>'django_migrations' AND NOT (
                     has_table_privilege(r.oid,c.oid,'INSERT') AND has_table_privilege(r.oid,c.oid,'UPDATE')
                     AND has_table_privilege(r.oid,c.oid,'DELETE')))
@@ -59,7 +60,7 @@ def validate_connection(conn):
     with conn.cursor() as cur:
         cur.execute(SQL)
         row=cur.fetchone()
-    if not row or row[:3]!=('amhh','amhh_app','amhh_app') or not 170000<=row[3]<180000:
+    if not row or row[:3]!=('amhh','amhh_app','amhh_app') or not 160000<=row[3]<180000:
         raise ImproperlyConfigured('unexpected production DB, role or PostgreSQL major')
     if (row[4] or not 1<=row[5]<=8 or any(row[6:12])
             or not row[12] or any(row[13:15])
