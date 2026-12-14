@@ -32,7 +32,7 @@ class StandalonePreflightTests(unittest.TestCase):
         self.assertFalse(value['installation_authorized'])
 
     def test_explicit_query_ignores_ambient_pg_settings(self):
-        fixture={'report_version':1,'server_version_num':170012,'other_app_dbs_with_public_connect':0,'target_exists':False}
+        fixture={'report_version':1,'server_version_num':160012,'other_app_dbs_with_public_connect':0,'target_exists':False}
         with patch.dict(os.environ,{'PGHOST':'wrong.example','PGUSER':'wrong','PGPASSWORD':'secret','PGOPTIONS':'unsafe'}):
             with patch.object(standalone.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(fixture),'')) as mock:
                 self.assertEqual(standalone.local_report(),fixture)
