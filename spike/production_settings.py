@@ -23,3 +23,6 @@ MIDDLEWARE=['spike.production_gate.ProductionProxyGate',
     *MIDDLEWARE,'spike.request_budget.RequestBudget',
     'django.middleware.clickjacking.XFrameOptionsMiddleware']
 SILENCED_SYSTEM_CHECKS=['security.W005','security.W021']
+
+# Native feedback requests must have a stable submission identity in production.
+REQUIRE_FEEDBACK_NONCE=True
