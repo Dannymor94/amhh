@@ -1,0 +1,25 @@
+name: Production preflight tool (read only)
+on:
+  push:
+    branches:
+      - release/production-preflight-tool-v1
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python: ['3.10','3.13']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ matrix.python }}
+      - name: No dependencies or network DB needed
+        run: |
+          python -m unittest ops.test_production_host_preflight ops.test_preflight_standalone -v
+          python ops/amhh-preflight.py /opt
