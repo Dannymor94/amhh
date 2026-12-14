@@ -8,15 +8,20 @@ on:
       - release/production-bundle-v1
       - release/production-admission-v1
       - release/production-host-preflight-v1
+      - release/vnedrum-platform-v1
 permissions:
   contents: read
 jobs:
   full-schema:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['postgres:16','postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9']
     services:
       postgres:
-        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        image: ${{ matrix.image }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: synthetic
@@ -45,12 +50,13 @@ jobs:
         run: |
           bash -n ops/production_full_schema_drill.sh
           bash ops/production_full_schema_drill.sh
-      - name: Select pinned PostgreSQL 17 client tools from disposable service
+      - name: Select matching client tools from disposable service
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           [[ "$POSTGRES_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          docker image inspect "$(docker inspect --format '{{.Image}}' "$POSTGRES_CONTAINER")" --format '{{json .RepoDigests}}'
           bin=$(mktemp -d)
           for name in pg_dump pg_restore; do
             cat > "$bin/$name" <<'SH'
