@@ -6,8 +6,9 @@ from .host_inventory import version
 # Preliminary sizing only. Actual concurrent load and neighbor capacity need review.
 MIN_DISK=3*1024**3
 MIN_MEMORY=1024**3
-PORTS=(18081,18082)
-RESERVED_PATHS=('/opt/amhh','/etc/amhh','/opt/amhh-stage','/etc/amhh-stage',
+PORTS=(8013,8014)
+RESERVED_PATHS=('/opt/projects/amhh','/opt/projects/amhh-stage','/etc/amhh','/etc/amhh-stage',
+                 '/etc/caddy/sites/amhh.caddy','/etc/caddy/sites/amhh-stage.caddy',
                  '/etc/systemd/system/amhh-web.service','/etc/systemd/system/amhh-worker.service',
                  '/etc/systemd/system/amhh-stage-web.service','/etc/systemd/system/amhh-stage-worker.service')
 
@@ -56,7 +57,7 @@ def db_assessment(report):
     issues=[]
     major=report.get('server_version_num')
     if report.get('maintenance_database') is not True: issues.append('DBA_WRONG_MAINTENANCE_DB')
-    if not integer(major) or not 170000<=major<180000 or report.get('postgres_17_qualified') is not True:
+    if not integer(major) or not 160000<=major<170000 or report.get('postgres_16_qualified') is not True:
         issues.append('DB_MAJOR_UNQUALIFIED')
     if report.get('target_exists') is not False: issues.append('TARGET_EXISTS_OR_UNKNOWN_REVIEW')
     roles=report.get('roles')
@@ -82,11 +83,11 @@ def assess(host,report=None):
     findings=[]
     for key in ('linux_x86_64','python_313','systemd_binary','systemd_runtime'):
         if host.get(key) is not True: findings.append(key.upper()+'_REVIEW')
-    if host.get('clients')!={'psql':17,'pg_dump':17,'pg_restore':17}:
-        findings.append('PG17_CLIENTS_REVIEW')
+    if host.get('clients')!={'psql':16,'pg_dump':16,'pg_restore':16}:
+        findings.append('PG16_CLIENTS_REVIEW')
     for key,minimum in (('available_memory_bytes',MIN_MEMORY),('free_disk_bytes',MIN_DISK)):
         if not integer(host.get(key)) or host[key]<minimum: findings.append(key.upper()+'_REVIEW')
-    if host.get('listening_ports')!={'18081':False,'18082':False}: findings.append('UPSTREAM_PORT_REVIEW')
+    if host.get('listening_ports')!={'8013':False,'8014':False}: findings.append('UPSTREAM_PORT_REVIEW')
     if host.get('reserved_paths_present')!=[]: findings.append('RESERVED_PATH_OWNERSHIP_REVIEW')
     db_issues,headroom=db_assessment(report)
     findings+=db_issues
