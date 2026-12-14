@@ -18,6 +18,19 @@ class NegotiationTests(TransactionTestCase):
         self.listing=publish(self.owner.pk,{'kind':'work','intent':'hire','title':'Synthetic vacancy','description':'Terms','capacity':1})
         self.app=apply(self.listing.pk,self.candidate.pk,'Initial reply')
         self.url=f'/applications/{self.app.pk}/conversation/'
+    def test_confirmed_early_chat_conflict_can_send_explicit_new_draft(self):
+        self.client.force_login(self.owner.user)
+        path=self.url+'send/'
+        nonce=uuid4()
+        self.assertEqual(self.client.post(path,{'nonce':nonce,'body':'Original synthetic text'}).status_code,302)
+        response=self.client.post(path,{'nonce':nonce,'body':'Changed synthetic text'})
+        self.assertContains(response,'Предыдущая отправка уже сохранена',status_code=409)
+        self.assertEqual(ApplicationMessage.objects.count(),1)
+        fresh=response.context['form']['nonce'].value()
+        self.assertNotEqual(str(fresh),str(nonce))
+        self.assertEqual(self.client.post(path,{'nonce':fresh,'body':'Changed synthetic text'}).status_code,302)
+        self.assertEqual(ApplicationMessage.objects.count(),2)
+
     def test_scoped_chat_and_closed_history(self):
         self.client.force_login(self.owner.user)
         self.assertContains(self.client.get(self.url),'Initial reply')
