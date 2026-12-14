@@ -1,5 +1,5 @@
 """Explicit staging maintenance; never creates, drops or restores a database."""
-import os,sys,json,subprocess,tempfile,hashlib,stat,re,shutil
+import os,sys,json,subprocess,tempfile,hashlib,stat,re,shutil,resource
 from pathlib import Path
 from datetime import datetime,UTC
 
@@ -50,17 +50,31 @@ def main():
                    PGUSER=cfg['USER'],PGPASSWORD=cfg['PASSWORD'],PGSSLMODE=cfg['OPTIONS']['sslmode'],
                    PGCONNECT_TIMEOUT='5',PGGSSENCMODE='disable',PGOPTIONS=cfg['OPTIONS']['options'])
         if 'sslrootcert' in cfg['OPTIONS']:env['PGSSLROOTCERT']=cfg['OPTIONS']['sslrootcert']
+        # Use the same major as the verified live database, not the runner default.
+        from django.db.migrations.executor import MigrationExecutor
+        executor=MigrationExecutor(connection)
+        executor.loader.check_consistent_history(connection)
+        if executor.migration_plan(executor.loader.graph.leaf_nodes()): raise RuntimeError('pending migrations')
+        major=data['server_version_num']//10000
+        if os.getenv('AMHH_PLATFORM_STAGE')=='synthetic-only':
+            for binary in ('pg_dump','pg_restore'):
+                output=subprocess.check_output([binary,'--version'],env=env,text=True,timeout=5)
+                if not re.search(r'\b'+str(major)+r'\.[0-9]+\b',output):
+                    raise RuntimeError('matching PostgreSQL client required')
+        def limit_file():
+            resource.setrlimit(resource.RLIMIT_FSIZE,(256*1024*1024,256*1024*1024))
         # PostgreSQL role quota also covers the extra pg_dump connection.
         fd,tmp=tempfile.mkstemp(prefix='.amhh-stage-',suffix='.partial',dir=folder)
         path=Path(tmp)
         try:
             with os.fdopen(fd,'wb') as out:
                 subprocess.run(['pg_dump','--no-password','-Fc','--no-owner','--no-acl'],
-                    env=env,stdout=out,stderr=subprocess.DEVNULL,check=True,timeout=600)
+                    env=env,stdout=out,stderr=subprocess.DEVNULL,check=True,timeout=600,preexec_fn=limit_file)
                 out.flush();os.fsync(out.fileno())
             if not path.stat().st_size:raise RuntimeError('empty backup')
-            subprocess.run(['pg_restore','--list',str(path)],stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL,check=True,timeout=30)
+            with path.open('rb') as src:
+                subprocess.run(['pg_restore','--list'],stdin=src,env=env,stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL,check=True,timeout=30)
             with path.open('rb') as src:digest=hashlib.file_digest(src,'sha256').hexdigest()
             final=folder/('amhh-stage-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')+'-'+digest[:16]+'.dump')
             os.link(path,final) # no overwrite
