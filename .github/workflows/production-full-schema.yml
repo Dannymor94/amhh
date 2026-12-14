@@ -7,6 +7,7 @@ on:
       - release/production-ops-v1
       - release/production-bundle-v1
       - release/production-admission-v1
+      - release/production-host-preflight-v1
 permissions:
   contents: read
 jobs:
@@ -92,6 +93,16 @@ jobs:
           python -c 'import spike.production_wsgi'
           python -m ops.production_perimeter_probe
           python -m ops.production_runtime status
+          python -m unittest ops.test_production_host_preflight -v
+          admin() { PGUSER=postgres PGPASSWORD=synthetic PGDATABASE=postgres psql -X -v ON_ERROR_STOP=1 "$@"; }
+          admin -c 'ALTER ROLE amhh_migrate LOGIN'
+          if python -m ops.production_runtime check; then echo 'Active migrator accepted'; exit 1; fi
+          admin -c 'ALTER ROLE amhh_migrate NOLOGIN'
+          admin -d amhh -c 'REVOKE SELECT ON ALL SEQUENCES IN SCHEMA public FROM amhh_app'
+          if python -m ops.production_runtime check; then echo 'Missing backup sequence grants accepted'; exit 1; fi
+          admin -d amhh -c 'GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO amhh_app'
+          python -m ops.production_runtime check
+          echo 'PROD_RUNTIME_MAINTENANCE_EXCLUSION_PASS active_migrator_denied/missing_sequence_select_denied'
           bash -n ops/production_backup_drill.sh
           bash ops/production_backup_drill.sh
           python -m unittest ops.test_production_alert -v
