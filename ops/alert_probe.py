@@ -30,7 +30,7 @@ def endpoint(value):
 
 def deliver(url,event):
     request=Request(endpoint(url),data=json.dumps(event,separators=(',',':')).encode(),method='POST',headers={
-        'Content-Type':'application/json','Idempotency-Key':event['id'],'User-Agent':'AMHH-stage-alert/1'})
+        'Content-Type':'application/json','Idempotency-Key':event['id'],'User-Agent':'AMHH-alert/1'})
     opener=build_opener(ProxyHandler({}),HTTPSHandler(context=ssl.create_default_context()),NoRedirect())
     try:
         with opener.open(request,timeout=5) as response:
@@ -61,28 +61,28 @@ def locked(path):
     finally:
         os.close(fd)
 
-def validate(state):
+def validate(state,*,source='amhh-stage'):
     if not isinstance(state,dict) or set(state)!={'delivered','pending'} or state['delivered'] not in STATES:
         raise ValueError('invalid state')
     pending=state['pending']
     if pending is not None:
-        if not isinstance(pending,dict) or set(pending)!={'id','source','state'} or pending['state'] not in STATES or pending['state']==state['delivered'] or pending['source']!='amhh-stage':
+        if not isinstance(pending,dict) or set(pending)!={'id','source','state'} or pending['state'] not in STATES or pending['state']==state['delivered'] or pending['source']!=source:
             raise ValueError('invalid pending event')
         if not isinstance(pending['id'],str) or str(uuid.UUID(pending['id']))!=pending['id']: raise ValueError('invalid event id')
     return state
 
-def load(path):
+def load(path,*,source='amhh-stage'):
     try: fd=os.open(path/'state.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     except FileNotFoundError: return {'delivered':'healthy','pending':None}
     try:
         checked_fd(fd)
         data=os.read(fd,MAX_STATE+1)
         if len(data)>MAX_STATE: raise ValueError('state too large')
-        return validate(json.loads(data))
+        return validate(json.loads(data),source=source)
     finally: os.close(fd)
 
-def save(path,state):
-    validate(state)
+def save(path,state,*,source='amhh-stage'):
+    validate(state,source=source)
     fd,name=tempfile.mkstemp(prefix='.state-',dir=path)
     try:
         with os.fdopen(fd,'w') as stream:
@@ -96,20 +96,21 @@ def save(path,state):
     finally:
         if os.path.exists(name): os.unlink(name)
 
-def tick(path,observe,send):
+def tick(path,observe,send,*,source='amhh-stage'):
+    if source not in {'amhh-stage','amhh-production-lab'}: raise ValueError('invalid alert source')
     path=private_directory(path)
     with locked(path):
-        state=load(path)
+        state=load(path,source=source)
         observed=observe()
         if observed not in STATES: raise ValueError('invalid observation')
         if state['pending'] is None and observed!=state['delivered']:
-            state['pending']={'id':str(uuid.uuid4()),'source':'amhh-stage','state':observed}
-            save(path,state)  # persist before any external effect
+            state['pending']={'id':str(uuid.uuid4()),'source':source,'state':observed}
+            save(path,state,source=source)  # persist before any external effect
         event=state['pending']
         if event is not None:
             if not send(dict(event)): return False
             state={'delivered':event['state'],'pending':None}
-            save(path,state)
+            save(path,state,source=source)
         return True
 
 def observe():
