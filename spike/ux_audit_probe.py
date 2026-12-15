@@ -232,7 +232,8 @@ class UXAudit(LiveServerTestCase):
                             card.get_by_text('Отклонить заявку',exact=True).press('Enter')
                             card.get_by_role('button',name='Отклонить',exact=True).click()
                             expect(page.get_by_text('Нет заявок, ожидающих подтверждения.')).to_be_visible()
-                            expect(page.get_by_label('Номер юнита')).to_be_visible()
+                            expect(page.locator('#id_unit')).to_be_hidden()
+                            expect(page.get_by_role('button',name='Создать ссылку-приглашение')).to_be_visible()
                         else:
                             self.assertEqual(page.request.get(self.live_server_url+'/').status,200)
                             self.assertEqual(page.request.get(self.live_server_url+'/membership/').status,404)
