@@ -23,6 +23,11 @@ def main():
     executor.loader.check_consistent_history(connection)
     if executor.migration_plan(executor.loader.graph.leaf_nodes()):
         raise RuntimeError('pending migrations')
+    from django.conf import settings
+    if getattr(settings,'REAL_MVP',False):
+        from spike.models import Member
+        if not Member.objects.filter(active=True,role='central_admin',user__is_active=True).exists():
+            raise RuntimeError('active initial administrator required')
     connection.close()
     if sys.argv[1]=='check':
         print(json.dumps({'database_guard':metadata,'migrations':'current'},sort_keys=True))
