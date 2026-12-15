@@ -45,6 +45,7 @@ urlpatterns = [
     path('operations/privacy/',privacy_views.queue,name='privacy_queue'),
     path('operations/privacy/<int:pk>/acknowledge/',privacy_views.acknowledge,name='privacy_acknowledge'),
     path('register/',self_registration_views.signup,name='self_signup'),
+    path('rules-and-privacy/',self_registration_views.public_rules,name='public_rules'),
     path('signup/',membership_views.signup,name='signup'),
     path('membership/new/',self_registration_views.queue,name='registration_queue'),
     path('membership/new/<int:pk>/',self_registration_views.review,name='registration_review'),
