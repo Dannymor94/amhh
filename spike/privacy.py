@@ -66,7 +66,7 @@ def export_section(user_id,section,after):
     if type(after) is not int or after<0 or after>9223372036854775807: raise Rejected('invalid cursor')
     if section=='account':
         user=member.user
-        rows=[{'username':user.username,'email':user.email,'first_name':user.first_name,'last_name':user.last_name,'joined':user.date_joined,'member_id':member.pk,'unit':member.unit,'role':member.role,'active':member.active}] if after==0 else []
+        rows=[{'username':user.username,'email':user.email,'first_name':user.first_name,'last_name':user.last_name,'joined':user.date_joined,'member_id':member.pk,'unit':member.unit,'role':member.role,'active':member.active,'self_registered_at':member.self_registered_at,'registration_reviewed_at':member.registration_reviewed_at,'registration_policy_version':member.registration_policy_version,'registration_policy_digest':member.registration_policy_digest,'registration_adult_declared':member.registration_adult_declared}] if after==0 else []
         return {'section':section,'rows':rows,'next_after':None}
     model,owner,fields=SECTIONS[section]
     rows=list(model.objects.filter(**{owner:member.pk},pk__gt=after).order_by('pk').values(*fields)[:PAGE_SIZE+1])
