@@ -125,7 +125,12 @@ def _minimize(request_id,confirmation=None):
     member.support_release=False
     member.user=None
     member.minimized_at=now
-    member.save(update_fields=['active','unit','support_until','support_release','user','minimized_at'])
+    member.self_registered_at=None
+    member.registration_reviewed_at=None
+    member.registration_policy_version=''
+    member.registration_policy_digest=''
+    member.registration_adult_declared=False
+    member.save(update_fields=['active','unit','support_until','support_release','user','minimized_at','self_registered_at','registration_reviewed_at','registration_policy_version','registration_policy_digest','registration_adult_declared'])
     user.delete()
     from .opportunity_map import suppress_snapshot
     suppress_snapshot(markets=True,profiles=True)
