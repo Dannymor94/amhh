@@ -95,7 +95,7 @@ def _minimize(request_id,confirmation=None):
     skill_ids.update(bounded_ids(m.Skill.objects.filter(listing__pk__in=listing_ids).distinct()))
     skill_ids.update(bounded_ids(m.Skill.objects.filter(marketsubscription__pk__in=watches).distinct()))
     own_notices=bounded_ids(m.Notification.objects.filter(member=member))
-    derived=bounded_ids(m.Notification.objects.filter(kind__in=['market_match','listing_due','market_repeat'],object_id__in=listing_ids).exclude(member=member))
+    derived=bounded_ids(m.Notification.objects.filter(Q(kind__in=['market_match','listing_due','market_repeat'],object_id__in=listing_ids)|Q(kind='new_member',object_id=member.pk)).exclude(member=member))
     favorites=bounded_ids(m.FavoriteListing.objects.filter(Q(member=member)|Q(listing_id__in=listing_ids)))
     searches=bounded_ids(m.SavedSearch.objects.filter(member=member))
     sessions=collect_sessions(user.pk)
