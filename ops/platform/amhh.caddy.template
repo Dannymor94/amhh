@@ -1,0 +1,20 @@
+# Proposed production only, after release-specific owner approval.
+# Render outside Git. Keep stage fragment and all neighbor sites unchanged.
+amhh.vnedrum.ru {
+    encode gzip
+    request_body {
+        max_size 65536
+    }
+    header {
+        Cache-Control "no-store"
+        X-Robots-Tag "noindex, nofollow, noarchive"
+    }
+    reverse_proxy 127.0.0.1:8016 {
+        header_up Host amhh.vnedrum.ru
+        header_up X-Forwarded-Proto https
+        header_up -X-Forwarded-Host
+        header_up -Authorization
+        header_up X-AMHH-Client-IP {http.request.remote.host}
+        header_up X-AMHH-Proxy PROXY_TOKEN
+    }
+}
