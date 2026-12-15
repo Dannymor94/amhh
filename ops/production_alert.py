@@ -23,6 +23,14 @@ def observe():
     return 'unavailable'
 
 def main():
+    if os.getenv('AMHH_PRODUCTION_MODE')=='real-mvp':
+        # observe() runs the guarded runtime status; no native alert transport here.
+        if os.getenv('DJANGO_SETTINGS_MODULE')!='spike.production_settings' or sys.argv[1:]!=['observe']:
+            print('PRODUCTION_MONITOR_ADMISSION_REFUSED')
+            return 1
+        state=observe()
+        print(json.dumps({'state':state}))
+        return {'healthy':0,'attention':2,'unavailable':1}[state]
     if (os.getenv('GITHUB_ACTIONS')!='true'
             or os.getenv('AMHH_PRODUCTION_LAB')!='synthetic-only'
             or os.getenv('AMHH_PRODUCTION_MODE')!='synthetic-acceptance'
