@@ -39,7 +39,9 @@ def issue(actor,unit):
     return token
 
 @transaction.atomic
-def register(token,username,password):
+def register(token,username,password,*,policy_digest=None,rules=False,notice=False,adult=False):
+    from .admission_policy import current,evidence
+    acceptance=evidence(current(),policy_digest,rules,notice,adult)
     if not isinstance(token,str) or not 20<=len(token)<=100:
         raise Rejected('invalid invitation')
     entry=Invitation.objects.filter(digest=digest(token)).values('issuer_id').first()
@@ -58,7 +60,10 @@ def register(token,username,password):
         raise Rejected('registration unavailable')
     member=Member.objects.create(user=user,unit=invite.unit,active=False)
     invite.used_by=member
-    invite.save(update_fields=['used_by'])
+    if acceptance:
+        for key,value in acceptance.items(): setattr(invite,key,value)
+        invite.admission_at=timezone.now()
+    invite.save(update_fields=['used_by',*acceptance.keys(),*(['admission_at'] if acceptance else [])])
     return member
 
 @transaction.atomic
