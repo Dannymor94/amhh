@@ -34,7 +34,7 @@ def propose(actor,target,password):
     if actor==target or type(target) is not int: raise Rejected('invalid target')
     members=lock_members(actor,target)
     a,t=members[actor],members[target]
-    if a.role!='central_admin' or t.role!='member' or not t.user_id: raise Rejected('not authorized')
+    if a.role!='central_admin' or t.role!='member' or not t.user_id or (t.self_registered_at and not t.registration_reviewed_at): raise Rejected('not authorized')
     source_user=verify(a,password)
     source_proof=proof(a,source_user)
     if not get_user_model().objects.filter(pk=t.user_id,is_active=True).exists(): raise Rejected('target unavailable')
@@ -72,7 +72,7 @@ def decide(actor,pk,action,password):
     a,t=members[item.source_id],members[item.target_id]
     now=timezone.now()
     if action=='accept':
-        if item.expires_at<=now or not a.active or not t.active or a.role!='central_admin' or t.role!='member' or not a.user_id or not t.user_id or obligations(a,now): raise Rejected('transfer unavailable')
+        if item.expires_at<=now or not a.active or not t.active or a.role!='central_admin' or t.role!='member' or not a.user_id or not t.user_id or (t.self_registered_at and not t.registration_reviewed_at) or obligations(a,now): raise Rejected('transfer unavailable')
         source_user=get_user_model().objects.select_for_update().filter(pk=a.user_id,is_active=True).first()
         if not source_user or not hmac.compare_digest(item.source_proof,proof(a,source_user)): raise Rejected('source credentials changed; new proposal required')
         # Fresh salt on the same verified target password changes the Django
