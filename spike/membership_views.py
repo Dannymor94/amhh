@@ -16,6 +16,15 @@ from .services import Rejected
 from .membership import issue,register,decide,pending,InvitationLimit
 
 class SignupForm(UserCreationForm):
+    def __init__(self,*args,**kwargs):
+        from .admission_policy import current
+        self.policy=current()
+        super().__init__(*args,**kwargs)
+        if self.policy:
+            self.fields['policy_digest']=forms.CharField(widget=forms.HiddenInput,initial=self.policy['digest'])
+            self.fields['rules']=forms.BooleanField(label='Принимаю правила сообщества')
+            self.fields['notice']=forms.BooleanField(label='Ознакомился с уведомлением об обработке данных')
+            self.fields['adult']=forms.BooleanField(label='Мне исполнилось 18 лет')
     token=forms.CharField(max_length=100,label='Код приглашения',widget=forms.PasswordInput(attrs={'autocomplete':'off'},render_value=True),help_text='Из ссылки код подставляется автоматически. Если его нет, вставьте код из приглашения.')
     class Meta:
         model=get_user_model()
@@ -32,13 +41,15 @@ def signup(request):
     form=SignupForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         try:
-            register(form.cleaned_data['token'],form.cleaned_data['username'],form.cleaned_data['password1'])
+            register(form.cleaned_data['token'],form.cleaned_data['username'],form.cleaned_data['password1'],
+                     policy_digest=form.cleaned_data.get('policy_digest'),rules=form.cleaned_data.get('rules',False),
+                     notice=form.cleaned_data.get('notice',False),adult=form.cleaned_data.get('adult',False))
             response=render(request,'spike/pending.html')
             response['Referrer-Policy']='same-origin'
             return response
         except (Rejected,ValidationError):
             form.add_error(None,'Регистрация недоступна. Проверьте приглашение.')
-    response=render(request,'spike/signup.html',{'form':form})
+    response=render(request,'spike/signup.html',{'form':form,'admission_policy':form.policy})
     response['Referrer-Policy']='same-origin'
     return response
 
