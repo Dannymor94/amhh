@@ -17,3 +17,5 @@ SILENCED_SYSTEM_CHECKS=[]
 
 # Caddy must overwrite this header; do not trust user-supplied forwarding data.
 REQUIRE_SIGNUP_PROXY_IP=True
+
+FAIR_ANONYMOUS_BUDGET=True
