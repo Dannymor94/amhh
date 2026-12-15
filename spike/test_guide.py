@@ -50,3 +50,20 @@ class GuideTests(TransactionTestCase):
         self.assertContains(self.client.get('/for-you/'),'Проверить входящие отклики')
         self.assertContains(self.client.get('/more/'),'Безопасность аккаунта')
         self.assertNotContains(self.client.get('/more/'),'Пульс платформы')
+
+    def test_publication_choice_is_direct_read_only_and_role_scoped(self):
+        self.client.force_login(self.a.user)
+        self.assertContains(self.client.get('/for-you/'),'href="/publish/"')
+        response=self.client.get('/publish/')
+        self.assertContains(response,'Создать объявление')
+        self.assertNotContains(response,'Подготовка аккаунта')
+        for intent in ('seek_job','hire','seek_service','offer_service','seek_learning','teach'):
+            self.assertContains(response,'/listings/new/?intent='+intent,count=1)
+            self.assertEqual(self.client.get('/listings/new/?intent='+intent).context['form'].initial['intent'],intent)
+        self.assertFalse(Listing.objects.exists())
+        self.assertFalse(Profile.objects.exists())
+        self.assertEqual(self.client.post('/publish/').status_code,405)
+        self.client.force_login(self.pending.user)
+        self.assertEqual(self.client.get('/publish/').status_code,404)
+        self.client.logout()
+        self.assertEqual(self.client.get('/publish/').status_code,404)
