@@ -3,7 +3,8 @@
 <p>Создайте аккаунт по приглашению. После подтверждения представителем юнита откроется доступ к сообществу. Резюме и профиль можно заполнить позже.</p><p class="muted">Нет приглашения? Обратитесь к знакомому представителю вашего сообщества. Не нужно регистрироваться повторно, если заявка уже отправлена.</p>
 <article class="card">
 <form method="post" action="{% url 'signup' %}" id="signup-form">
-{% csrf_token %}{{ form.non_field_errors }}
+{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field.errors }}{{ field }}{% endfor %}
+{% if admission_policy %}<details class="card"><summary>Правила сообщества ({{ admission_policy.version }})</summary>{{ admission_policy.rules|linebreaksbr }}</details><details class="card"><summary>Уведомление об обработке данных</summary>{{ admission_policy.privacy_notice|linebreaksbr }}</details>{% endif %}
 {% for field in form.visible_fields %}
 <div class="editor-field">{{ field.errors }}{{ field.label_tag }}{{ field }}{% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}</div>
 {% endfor %}
