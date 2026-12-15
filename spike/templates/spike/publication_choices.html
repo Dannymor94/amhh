@@ -1,0 +1,13 @@
+{% extends "spike/base.html" %}{% block title %}Создать объявление — AM HH{% endblock %}{% block content %}
+<h1>Создать объявление</h1>
+<p>Выберите, что хотите найти или предложить.</p>
+<div class="goal-grid" id="publication-choices">
+{% for name,first,first_label,second,second_label,kind in goals %}
+<article class="card{% if kind == 'learning' %} learning-card{% elif kind == 'freelance' %} freelance-card{% endif %}">
+<h2>{{ name }}</h2><div class="actions">
+<a class="button" href="{% url 'listing_new' %}?intent={{ first }}">{{ first_label }}</a>
+<a class="button secondary" href="{% url 'listing_new' %}?intent={{ second }}">{{ second_label }}</a>
+</div></article>{% endfor %}
+</div>
+<p><a href="{% url 'personal_feed' %}">На главную</a></p>
+{% endblock %}
