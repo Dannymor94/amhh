@@ -4,10 +4,13 @@ import os
 import sys
 
 def main():
-    if os.environ.get('DJANGO_SETTINGS_MODULE')!='spike.production_settings':
+    module=os.environ.get('DJANGO_SETTINGS_MODULE')
+    offline=module=='spike.production_prepare_settings'
+    if module!='spike.production_settings' and not offline:
         raise RuntimeError('explicit production settings required')
     if len(sys.argv)!=2 or sys.argv[1] not in {'check','status','worker'}:
         raise RuntimeError('usage: python -m ops.production_runtime check|status|worker')
+    if offline and sys.argv[1]!='check': raise RuntimeError('offline preparation allows check only')
     import django
     django.setup()
     from django.db import connection
