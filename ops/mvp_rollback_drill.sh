@@ -40,7 +40,7 @@ django.setup()
 from spike.models import Member,Notification,SupportTicket
 from spike.self_registration import register,mark_reviewed
 admin=Member.objects.get(user__username='synthetic_rollback_admin')
-member=register('Synthetic newcomer','synthetic_rollback_new','Synthetic-Newcomer!493','Synthetic-Newcomer!493')
+member=register('Synthetic newcomer','synthetic_rollback_new','Quartz!River-8396','Quartz!River-8396')
 assert member.active and Notification.objects.filter(member=admin,kind='new_member',object_id=member.pk).count()==1
 mark_reviewed(admin.pk,member.pk)
 assert SupportTicket.objects.filter(body='synthetic pre-upgrade sentinel').count()==1
@@ -66,7 +66,7 @@ client=Client()
 assert client.post('/login/',{'username':'synthetic_rollback_admin','password':'Synthetic-Rollback!493'}).status_code==302
 assert client.get('/inbox/').status_code==200
 assert client.get('/operations/audit/').status_code==200
-candidate=register(issue(admin.pk,1),'synthetic_rollback_legacy','Synthetic-Legacy!493')
+candidate=register(issue(admin.pk,1),'synthetic_rollback_legacy','Copper!Cloud-7396')
 assert not candidate.active
 PY
 [[ "$(psql -X -qAt -d "$source" -c "SELECT count(*) FROM auth_user WHERE username='synthetic_rollback_new'")" == 1 ]]
