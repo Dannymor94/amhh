@@ -11,7 +11,7 @@ from django.test import Client
 from urllib.parse import urlencode
 
 headers={'HTTP_HOST':'amhh.example.test','HTTP_X_FORWARDED_PROTO':'https',
-         'HTTP_X_AMHH_PROXY':settings.PRODUCTION_PROXY_TOKEN}
+         'HTTP_X_AMHH_PROXY':settings.PRODUCTION_PROXY_TOKEN,'HTTP_X_AMHH_CLIENT_IP':'192.0.2.21'}
 client=Client(enforce_csrf_checks=True)
 assert client.get('/login/',HTTP_HOST='amhh.example.test').status_code==403
 assert client.get('/login/',**dict(headers,HTTP_X_FORWARDED_PROTO='https,http')).status_code==403
@@ -45,7 +45,7 @@ assert signup.get('/register/',**headers).status_code==200
 payload={'first_name':'Synthetic self member','username':'synthetic_perimeter_self','password1':'Synthetic-runtime!493','password2':'Synthetic-runtime!493','csrfmiddlewaretoken':signup.cookies['csrftoken'].value}
 def register(data,extra):
     return signup.post('/register/',urlencode(data),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='https://amhh.example.test',**dict(headers,**extra))
-assert register(payload,{}).status_code==503
+assert register(payload,{'HTTP_X_AMHH_CLIENT_IP':''}).status_code==503
 assert register(dict(payload,password2='different'),{'HTTP_X_AMHH_CLIENT_IP':'192.0.2.61'}).status_code==200
 assert not Member.objects.filter(user__username=payload['username']).exists()
 assert register(payload,{'HTTP_X_AMHH_CLIENT_IP':'192.0.2.61'}).status_code==302
