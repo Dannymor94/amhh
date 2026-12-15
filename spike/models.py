@@ -247,6 +247,10 @@ class Invitation(models.Model):
     digest = models.CharField(max_length=64,unique=True)
     expires_at = models.DateTimeField()
     used_by = models.OneToOneField(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+    admission_version=models.CharField(max_length=64,blank=True,default='')
+    admission_digest=models.CharField(max_length=64,blank=True,default='')
+    adult_declared=models.BooleanField(default=False)
+    admission_at=models.DateTimeField(null=True,blank=True)
 
 class MembershipDecision(models.Model):
     member = models.OneToOneField(Member,on_delete=models.PROTECT,related_name='+')
