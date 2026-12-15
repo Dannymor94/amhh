@@ -162,7 +162,7 @@ class MembershipFlow(TransactionTestCase):
         self.rep.user=User.objects.create_user(username='synthetic_quick_invite_rep')
         self.rep.save(update_fields=['user'])
         self.client.force_login(self.rep.user)
-        self.assertContains(self.client.get('/more/'),'Пригласить участника и подтвердить заявки')
+        self.assertContains(self.client.get('/more/'),'Приглашения')
         self.assertContains(self.client.get('/membership/'),'Приглашение для вашего юнита 1')
         response=self.client.post('/membership/',{})
         self.assertEqual(response.status_code,200)
@@ -172,7 +172,7 @@ class MembershipFlow(TransactionTestCase):
         self.assertEqual(Invitation.objects.count(),1)
         ordinary=Member.objects.create(active=True,unit=1,user=User.objects.create_user(username='synthetic_quick_invite_ordinary'))
         self.client.force_login(ordinary.user)
-        self.assertNotContains(self.client.get('/more/'),'Пригласить участника и подтвердить заявки')
+        self.assertNotContains(self.client.get('/more/'),'Новые участники')
         self.assertEqual(self.client.post('/membership/',{}).status_code,404)
 
     def test_central_admin_selects_unit_explicitly(self):
