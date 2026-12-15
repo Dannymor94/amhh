@@ -10,6 +10,7 @@ PAGE_SIZE=100
 # Explicit allowlist: never serialize auth hashes, code/nonce/digests, raw event
 # payloads, other people's messages/reviews, admin notes or session data.
 SECTIONS={
+    'admission':(m.Invitation,'used_by_id',('id','unit','admission_version','admission_digest','adult_declared','admission_at')),
     'avatars':(m.Avatar,'member_id',('id','kind','png','updated_at')),
     'resume_draft':(m.ResumeDraft,'member_id',('id','data','step','updated_at')),
     'profile':(m.Profile,'member_id',('id','resume_experience','resume_education','resume_projects','desired_salary','headline','summary','experience','interests','region','display_name','education','portfolio','work_format','employer_name','employer_about','employer_discoverable','reputation_opt_in','contact_opt_in','moderation_hidden','discoverable','recommendations_opt_in','open_until','revision')),
