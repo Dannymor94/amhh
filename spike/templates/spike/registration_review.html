@@ -1,0 +1,15 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Новый участник</h1>
+<article class="card">
+<h2>{{ item.name }}</h2><p>Логин: {{ item.username }}</p><p>Участник №{{ item.id }}</p>
+<p>Регистрация: {{ item.registered_at|date:"d.m.Y H:i" }}</p>
+{% if not item.active %}<p>Доступ отозван.</p>{% elif item.reviewed_at %}<p role="status">Участник проверен.</p>{% else %}
+<p>Участник уже пользуется сервисом. Проверка не ограничивает его действия.</p>
+<form method="post" action="{% url 'registration_checked' item.id %}">{% csrf_token %}<button>Проверен</button></form>
+{% endif %}
+{% if item.active %}
+<details><summary>Отозвать доступ</summary><form method="post" action="{% url 'membership_revoke' item.id %}">{% csrf_token %}<label><input type="checkbox" name="confirm" value="revoke" required> Подтверждаю отзыв доступа</label><button class="secondary">Отозвать доступ</button></form></details>
+{% endif %}
+</article>
+<p><a href="{% url 'registration_queue' %}">Новые участники</a></p>
+{% endblock %}
