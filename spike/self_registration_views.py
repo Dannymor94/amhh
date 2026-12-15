@@ -1,7 +1,5 @@
 """Public self-signup and scoped post-registration review."""
-import hashlib,hmac,ipaddress
 from django import forms
-from django.conf import settings
 from django.contrib.auth import get_user_model,login
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
@@ -11,7 +9,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods,require_GET,require_POST
 from .admission_policy import current
-from .request_budget import consume,BUCKETS,refuse
+from .request_budget import anonymous_client_limit,refuse
 from . import self_registration as service
 from .services import Rejected
 from .views import actor_id,denied
@@ -43,14 +41,11 @@ class RegistrationForm(UserCreationForm):
             self.fields['adult']=forms.BooleanField(label='Мне исполнилось 18 лет')
 
 def signup_budget(request):
-    raw=request.META.get('HTTP_X_AMHH_CLIENT_IP') if getattr(settings,'REQUIRE_SIGNUP_PROXY_IP',False) else request.META.get('REMOTE_ADDR')
+    if getattr(request,'amhh_anonymous_budget_checked',False): return None
     try:
-        address=ipaddress.ip_address(raw)
-    except (ValueError,TypeError):
+        delay=anonymous_client_limit(request)
+    except ValueError:
         return refuse(503,'Регистрация временно недоступна.',5)
-    digest=hmac.new(settings.SECRET_KEY.encode(),b'amhh-signup-ip-v1:'+address.packed,hashlib.sha256).digest()
-    bucket=2+2*BUCKETS+int.from_bytes(digest[:4],'big')%BUCKETS
-    delay=consume(bucket,6)
     return refuse(429,'Слишком много попыток. Повторите позже.',delay) if delay is not None else None
 
 @sensitive_post_parameters()
