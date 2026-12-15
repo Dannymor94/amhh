@@ -13,3 +13,10 @@ def page(request):
     try: data=guide(actor)
     except Rejected: return denied()
     return render(request,'spike/guide.html',{'guide':data})
+
+@never_cache
+@require_GET
+def publication_choices(request):
+    if actor_id(request) is None: return denied()
+    from .guide import GOALS
+    return render(request,'spike/publication_choices.html',{'goals':GOALS})
