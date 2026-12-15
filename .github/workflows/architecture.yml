@@ -18,6 +18,7 @@ on:
       - release/mvp-readiness-v1
       - release/mvp-s1
       - release/mvp-s2
+      - release/mvp-s3
   workflow_dispatch:
 permissions:
   contents: read
