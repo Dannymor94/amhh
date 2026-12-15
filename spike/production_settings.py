@@ -26,3 +26,5 @@ SILENCED_SYSTEM_CHECKS=['security.W005','security.W021']
 
 # Native feedback requests must have a stable submission identity in production.
 REQUIRE_FEEDBACK_NONCE=True
+
+REQUIRE_SIGNUP_PROXY_IP=True
