@@ -12,6 +12,7 @@ on:
       - release/amhh-stage-readiness
       - release/mvp-readiness-v1
       - release/mvp-s1
+      - release/mvp-s2
 permissions:
   contents: read
 jobs:
