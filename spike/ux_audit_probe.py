@@ -218,7 +218,7 @@ class UXAudit(LiveServerTestCase):
                         elif username=='demo_rep':
                             page.goto(self.live_server_url+'/membership/')
                             expect(page.get_by_role('heading',name='Ожидают подтверждения')).to_be_visible()
-                            expect(page.get_by_label('Номер юнита')).to_be_hidden()
+                            expect(page.locator('#id_unit')).to_be_hidden()
                             expect(page.get_by_text('synthetic_other_unit_v2',exact=True)).to_have_count(0)
                             page.screenshot(path=str(output/'v2-membership-mobile.png'),full_page=True)
                             card=page.locator('article').filter(has=page.get_by_role('heading',name='demo_pending',exact=True))
