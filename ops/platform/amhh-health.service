@@ -1,0 +1,20 @@
+# Local health only. Independent off-host receiver/observer remains mandatory.
+[Unit]
+Description=AM HH production automation health
+[Service]
+User=amhh
+Group=amhh
+WorkingDirectory=/opt/projects/amhh/current
+EnvironmentFile=/etc/amhh/runtime.env
+Environment=DJANGO_SETTINGS_MODULE=spike.production_settings
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+MemoryMax=128M
+TasksMax=16
+Type=oneshot
+TimeoutStartSec=20
+ExecStart=/opt/projects/amhh/current/.venv/bin/python -m ops.production_alert observe
