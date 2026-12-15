@@ -9,7 +9,7 @@ def main():
     assert os.getenv('PGHOST')=='127.0.0.1' and os.getenv('PGDATABASE')=='amhh_stage'
     assert os.getenv('DJANGO_SETTINGS_MODULE')=='spike.shared_stage_settings'
     password=json.loads(Path(sys.argv[1]).read_text())['password']
-    headers={'Host':'stage.example.test','X-Forwarded-Proto':'https','X-AMHH-Proxy':os.environ['AMHH_PROXY_TOKEN']}
+    headers={'Host':'stage.example.test','X-Forwarded-Proto':'https','X-AMHH-Proxy':os.environ['AMHH_PROXY_TOKEN'],'X-AMHH-Client-IP':'192.0.2.31'}
     cookie={}
     def request(path,body=None,authorized=True):
         conn=http.client.HTTPConnection('127.0.0.1',8015,timeout=5)
