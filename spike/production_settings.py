@@ -1,10 +1,13 @@
-"""Production-shaped configuration. Real admission deliberately blocked."""
+"""Production-shaped configuration. Native admission requires explicit release-specific approval."""
 import os
 from django.core.exceptions import ImproperlyConfigured
 
-# The owner has authorized preparation, not real-member admission. This revision
-# can only be exercised by the disposable CI job. An env switch is not approval.
-if (os.environ.get('AMHH_PRODUCTION_MODE')!='synthetic-acceptance'
+REAL_MVP=os.environ.get('AMHH_PRODUCTION_MODE')=='real-mvp'
+if REAL_MVP:
+    from .production_activation import require_real_host
+    MVP_ADMISSION_POLICY=require_real_host(os.environ)
+    MVP_ADMISSION_REQUIRED=True
+elif (os.environ.get('AMHH_PRODUCTION_MODE')!='synthetic-acceptance'
         or os.environ.get('GITHUB_ACTIONS')!='true'
         or os.environ.get('AMHH_PRODUCTION_LAB')!='synthetic-only'
         or os.environ.get('PGHOST')!='127.0.0.1'
