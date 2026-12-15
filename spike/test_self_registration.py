@@ -119,3 +119,26 @@ class SelfRegistrationTests(TransactionTestCase):
             member=Member.objects.get(user__username=self.data['username'])
             self.assertEqual(member.registration_policy_digest,current()['digest'])
             self.assertTrue(member.registration_adult_declared)
+
+    def test_concurrent_duplicate_creates_one_account_and_notice(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import close_old_connections,connection
+        from django.core.exceptions import ValidationError
+        barrier=Barrier(2)
+        def attempt():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    service.register('Synthetic race','synthetic_signup_race',PASSWORD,PASSWORD)
+                    return 'created'
+                except (Rejected,ValidationError):
+                    return 'refused'
+            finally:
+                connection.close()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(lambda _:attempt(),range(2)))
+        self.assertCountEqual(outcomes,['created','refused'])
+        member=Member.objects.get(user__username='synthetic_signup_race')
+        self.assertEqual(Notification.objects.filter(kind='new_member',object_id=member.pk).count(),1)
