@@ -13,6 +13,7 @@ on:
       - release/mvp-readiness-v1
       - release/mvp-s1
       - release/mvp-s2
+      - release/mvp-s3
 permissions:
   contents: read
 jobs:
@@ -78,6 +79,23 @@ jobs:
           done
           echo "POSTGRES_CONTAINER=$POSTGRES_CONTAINER" >> "$GITHUB_ENV"
           echo "$bin" >> "$GITHUB_PATH"
+      - name: Checkout exact previous staging source for rollback rehearsal
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 17248e940f4e035cc8890d9e606cf8b73948252c
+          path: rollback-baseline
+          persist-credentials: false
+      - name: Rehearse isolated pre-MVP restore using exact old code
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: synthetic
+          PGDATABASE: postgres
+          AMHH_PRODUCTION_LAB: synthetic-only
+        run: |
+          bash -n ops/mvp_rollback_drill.sh
+          bash ops/mvp_rollback_drill.sh rollback-baseline
       - name: Compose protected runtime settings on the migrated CI fixture
         env:
           PGHOST: 127.0.0.1
