@@ -21,7 +21,11 @@ def stage(repo,revision,wheels,root):
     host=(os.getenv('AMHH_PLATFORM_STAGE')=='synthetic-only' and os.geteuid()!=0
           and pwd.getpwuid(os.geteuid()).pw_name=='amhh-stage'
           and Path(root)==Path('/opt/projects/amhh-stage/releases'))
-    if not (ci or host): raise RuntimeError('release staging admission remains blocked')
+    offline=(os.getenv('AMHH_PRODUCTION_MODE')=='offline-preparation' and not os.getenv('GITHUB_ACTIONS')
+             and not os.getenv('AMHH_PRODUCTION_LAB') and os.geteuid()!=0
+             and pwd.getpwuid(os.geteuid()).pw_name=='amhh'
+             and Path(root)==Path('/opt/projects/amhh/releases'))
+    if not (ci or host or offline): raise RuntimeError('release staging admission remains blocked')
     if sys.version_info[:2]!=(3,13) or platform.system()!='Linux' or platform.machine()!='x86_64':
         raise RuntimeError('unsupported release platform')
     if not re.fullmatch(r'[0-9a-f]{40}',revision):
@@ -29,7 +33,7 @@ def stage(repo,revision,wheels,root):
     repo=Path(repo)
     wheels=Path(wheels)
     root=private_root(root)
-    if host and root.resolve()!=root: raise ValueError('canonical stage root required')
+    if (host or offline) and root.resolve()!=root: raise ValueError('canonical stage root required')
     if not repo.is_absolute() or not wheels.is_absolute() or not wheels.is_dir() or wheels.is_symlink():
         raise ValueError('absolute source and wheel directory required')
     actual=subprocess.check_output(['git','-C',str(repo),'rev-parse','--verify',revision+'^{commit}'],text=True,timeout=10).strip()
@@ -64,7 +68,7 @@ def stage(repo,revision,wheels,root):
         subprocess.run([str(py),'-m','django','test','spike.test_production_config','--settings=spike.settings','-v','1'],
                        cwd=dest,env=env,check=True,timeout=60)
         result={'revision':revision,'lock_sha256':digest(lock),'platform':'linux-x86_64-py313',
-                'status':'staged-synthetic-only','activated':False}
+                'status':'staged-offline-preparation' if offline else 'staged-synthetic-only','activated':False}
         marker=dest/'STAGED.json'
         with marker.open('x') as out:
             json.dump(result,out,sort_keys=True)
