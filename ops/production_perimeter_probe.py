@@ -55,3 +55,19 @@ assert signup.get('/for-you/',**headers).status_code==200
 assert signup.get('/membership/new/',**headers).status_code==404
 assert Notification.objects.filter(kind='new_member',object_id=m.pk).count()==1
 print('PROD_COMPOSED_PERIMETER_PASS proxy/origin/cookies/csrf/demo/body/runtime/self_signup')
+
+# Exercise separate admission pools through the composed runtime, not only
+# mocked middleware. One noisy signup client must retain login access.
+noisy=Client(enforce_csrf_checks=True)
+noisy_headers=dict(headers,HTTP_X_AMHH_CLIENT_IP='192.0.2.75')
+assert noisy.get('/register/',**noisy_headers).status_code==200
+bad=dict(payload,username='synthetic_signup_noise',password2='different',csrfmiddlewaretoken=noisy.cookies['csrftoken'].value)
+for _ in range(6):
+    assert noisy.post('/register/',urlencode(bad),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='https://amhh.example.test',**noisy_headers).status_code==200
+assert noisy.post('/register/',urlencode(bad),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='https://amhh.example.test',**noisy_headers).status_code==429
+assert not Member.objects.filter(user__username=bad['username']).exists()
+assert noisy.get('/login/',**noisy_headers).status_code==200
+valid={'username':'synthetic_full_candidate','password':'Synthetic-runtime!493','csrfmiddlewaretoken':noisy.cookies['csrftoken'].value}
+assert noisy.post('/login/',urlencode(valid),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='https://amhh.example.test',**noisy_headers).status_code==302
+assert noisy.get('/',**noisy_headers).status_code==200
+print('MVP_FAIR_ADMISSION_RUNTIME_PASS signup_cap=1 same_client_login=1 no_account_on_invalid=1')
