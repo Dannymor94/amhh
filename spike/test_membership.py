@@ -156,3 +156,32 @@ class MembershipFlow(TransactionTestCase):
         revoke_member(self.rep.pk,other.pk)
         self.assertContains(self.client.get('/membership/status/'),'Доступ к сообществу недоступен')
         self.assertEqual(self.client.get('/').status_code,404)
+
+    def test_one_click_representative_invite_and_tamper_denial(self):
+        User=get_user_model()
+        self.rep.user=User.objects.create_user(username='synthetic_quick_invite_rep')
+        self.rep.save(update_fields=['user'])
+        self.client.force_login(self.rep.user)
+        self.assertContains(self.client.get('/more/'),'Пригласить участника и подтвердить заявки')
+        self.assertContains(self.client.get('/membership/'),'Приглашение для вашего юнита 1')
+        response=self.client.post('/membership/',{})
+        self.assertEqual(response.status_code,200)
+        self.assertTrue(response.context['token'])
+        self.assertEqual(Invitation.objects.get().unit,1)
+        self.assertEqual(self.client.post('/membership/',{'unit':2}).status_code,404)
+        self.assertEqual(Invitation.objects.count(),1)
+        ordinary=Member.objects.create(active=True,unit=1,user=User.objects.create_user(username='synthetic_quick_invite_ordinary'))
+        self.client.force_login(ordinary.user)
+        self.assertNotContains(self.client.get('/more/'),'Пригласить участника и подтвердить заявки')
+        self.assertEqual(self.client.post('/membership/',{}).status_code,404)
+
+    def test_central_admin_selects_unit_explicitly(self):
+        admin=Member.objects.create(active=True,unit=1,role='central_admin',
+            user=get_user_model().objects.create_user(username='synthetic_quick_invite_admin'))
+        self.client.force_login(admin.user)
+        response=self.client.post('/membership/',{})
+        self.assertFalse(response.context['token'])
+        self.assertFalse(Invitation.objects.exists())
+        response=self.client.post('/membership/',{'unit':42})
+        self.assertTrue(response.context['token'])
+        self.assertEqual(Invitation.objects.get().unit,42)
