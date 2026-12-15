@@ -38,4 +38,20 @@ assert client.cookies['sessionid']['httponly']
 assert client.get('/',**headers).status_code==200
 assert client.get('/',**dict(headers,HTTP_HOST='amhh.example.test:444')).status_code==403
 assert client.post('/support/',{'body':'fixture'},HTTP_ORIGIN='https://amhh.example.test',**headers).status_code==415
-print('PROD_COMPOSED_PERIMETER_PASS proxy/origin/cookies/csrf/demo/body/runtime')
+# New self-registration must work on the actual restricted runtime and proxy perimeter.
+from spike.models import Member,Notification
+signup=Client(enforce_csrf_checks=True)
+assert signup.get('/register/',**headers).status_code==200
+payload={'first_name':'Synthetic self member','username':'synthetic_perimeter_self','password1':'Synthetic-runtime!493','password2':'Synthetic-runtime!493','csrfmiddlewaretoken':signup.cookies['csrftoken'].value}
+def register(data,extra):
+    return signup.post('/register/',urlencode(data),content_type='application/x-www-form-urlencoded',HTTP_ORIGIN='https://amhh.example.test',**dict(headers,**extra))
+assert register(payload,{}).status_code==503
+assert register(dict(payload,password2='different'),{'HTTP_X_AMHH_CLIENT_IP':'192.0.2.61'}).status_code==200
+assert not Member.objects.filter(user__username=payload['username']).exists()
+assert register(payload,{'HTTP_X_AMHH_CLIENT_IP':'192.0.2.61'}).status_code==302
+m=Member.objects.get(user__username=payload['username'])
+assert m.active and m.role=='member' and m.unit==0 and m.registration_reviewed_at is None
+assert signup.get('/for-you/',**headers).status_code==200
+assert signup.get('/membership/new/',**headers).status_code==404
+assert Notification.objects.filter(kind='new_member',object_id=m.pk).count()==1
+print('PROD_COMPOSED_PERIMETER_PASS proxy/origin/cookies/csrf/demo/body/runtime/self_signup')
