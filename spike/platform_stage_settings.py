@@ -14,3 +14,6 @@ globals().update(web_config(env))
 MIDDLEWARE=['spike.production_gate.ProductionProxyGate',*MIDDLEWARE[1:]]
 REQUIRE_FEEDBACK_NONCE=True
 SILENCED_SYSTEM_CHECKS=[]
+
+# Caddy must overwrite this header; do not trust user-supplied forwarding data.
+REQUIRE_SIGNUP_PROXY_IP=True
