@@ -17,6 +17,7 @@ urlpatterns = [
     path('applications/<int:pk>/hiring-stage/',recruitment_views.stage,name='hiring_stage'),
     path('more/',views.more,name='more'),
     path('guide/',guide_views.page,name='guide'),
+    path('publish/',guide_views.publication_choices,name='publication_choices'),
     path('saved/',saved_market_views.saved,name='saved_market'),
     path('saved/listings/<int:pk>/',saved_market_views.listing,name='favorite_listing'),
     path('saved/searches/new/',saved_market_views.save,name='saved_search_add'),
