@@ -111,9 +111,10 @@ class BrowserProbe(LiveServerTestCase):
                 rep.get_by_role('link',name='Ещё и настройки',exact=True).click()
                 rep.locator('details').filter(has=rep.locator('summary',has_text='Управление')).locator('summary').click()
                 rep.get_by_role('link',name='Приглашения').click()
-                rep.get_by_label('Номер юнита').fill('3')
+                expect(rep.locator('#id_unit')).to_have_value('3')
+                expect(rep.locator('#id_unit')).to_be_hidden()
                 with rep.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/membership/')) as posted:
-                    rep.get_by_role('button',name='Создать приглашение',exact=True).click()
+                    rep.get_by_role('button',name='Создать ссылку-приглашение',exact=True).click()
                 self.assertEqual(posted.value.status,200)
                 self.assertEqual(posted.value.request.all_headers().get('origin'),self.live_server_url)
                 expect(rep.locator('#invitation-token')).to_be_visible()
