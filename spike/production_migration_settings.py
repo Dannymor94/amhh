@@ -2,7 +2,10 @@
 import os
 from django.core.exceptions import ImproperlyConfigured
 
-if (os.environ.get('AMHH_PRODUCTION_MODE')!='synthetic-acceptance'
+if os.environ.get('AMHH_PRODUCTION_MODE')=='offline-preparation':
+    from .production_preparation import require_offline_host
+    require_offline_host(os.environ)
+elif (os.environ.get('AMHH_PRODUCTION_MODE')!='synthetic-acceptance'
         or os.environ.get('GITHUB_ACTIONS')!='true'
         or os.environ.get('AMHH_PRODUCTION_LAB')!='synthetic-only'
         or os.environ.get('PGHOST')!='127.0.0.1'
