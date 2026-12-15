@@ -1,5 +1,6 @@
 """Synthetic browser check for PROD-A1; no production host access."""
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from django.test import LiveServerTestCase, override_settings
 from playwright.sync_api import sync_playwright
 from .membership import issue, decide
@@ -104,5 +105,40 @@ class ProductionEntryProbe(LiveServerTestCase):
                 operator.get_by_text('Участник проверен.',exact=True).wait_for()
                 self.assertEqual(user.request.get(self.live_server_url+'/').status,200)
                 print('MVP_SELF_SIGNUP_BROWSER_PASS widths=320,390,1440 mismatch=1 immediate_access=1 admin_notice=1 review=1',flush=True)
+            finally:
+                browser.close()
+
+    def test_publication_chooser_two_clicks_from_home(self):
+        password='Synthetic-only!493'
+        member=Member.objects.create(active=True,unit=0,
+            user=get_user_model().objects.create_user(username='synthetic_choose_member',password=password),
+            self_registered_at=timezone.now())
+        from .models import Listing,Profile
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='chrome',headless=True,args=['--no-sandbox'])
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.goto(self.live_server_url+'/login/')
+                page.locator('#id_username').fill(member.user.username)
+                page.locator('#id_password').fill(password)
+                page.get_by_role('button',name='Войти',exact=True).click()
+                for width in (320,390,1440):
+                    page.set_viewport_size({'width':width,'height':844})
+                    page.goto(self.live_server_url+'/for-you/')
+                    page.locator('main').get_by_role('link',name='Создать объявление',exact=True).click()
+                    page.wait_for_url('**/publish/')
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    self.assertEqual(page.locator('#publication-choices a').count(),6)
+                page.set_viewport_size({'width':390,'height':844})
+                for intent in ('seek_job','hire','seek_service','offer_service','seek_learning','teach'):
+                    page.goto(self.live_server_url+'/for-you/')
+                    page.locator('main').get_by_role('link',name='Создать объявление',exact=True).click()
+                    page.locator('#publication-choices a[href$="intent='+intent+'"]').click()
+                    page.wait_for_url('**/listings/new/?intent='+intent)
+                    self.assertEqual(page.locator('#id_intent').input_value(),intent)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                self.assertFalse(browser_db_check(lambda:Listing.objects.filter(owner_id=member.pk).exists()))
+                self.assertFalse(browser_db_check(lambda:Profile.objects.filter(member_id=member.pk).exists()))
+                print('MVP_PUBLICATION_CHOOSER_PASS widths=320,390,1440 intents=6 clicks=2 no_side_effects=1',flush=True)
             finally:
                 browser.close()
