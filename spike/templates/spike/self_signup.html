@@ -1,0 +1,43 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Регистрация в AM HH</h1>
+<p>Создайте аккаунт и сразу пользуйтесь сообществом.</p>
+<article class="card">
+<form method="post" action="{% url 'self_signup' %}" id="self-signup-form">
+{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field.errors }}{{ field }}{% endfor %}
+{% for field in form.visible_fields %}
+{% if field.name == 'rules' and admission_policy %}
+<details class="card"><summary>Правила сообщества ({{ admission_policy.version }})</summary>{{ admission_policy.rules|linebreaksbr }}</details>
+<details class="card"><summary>Уведомление об обработке данных</summary>{{ admission_policy.privacy_notice|linebreaksbr }}</details>
+{% endif %}
+<div class="editor-field">{{ field.errors }}{{ field.label_tag }}{{ field }}{% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}</div>
+{% endfor %}
+<p id="password-match" role="status" aria-live="polite"></p>
+<button type="button" class="secondary" id="password-visibility" hidden aria-pressed="false">Показать пароли</button>
+<button type="submit">Зарегистрироваться</button>
+</form>
+<p><a href="{% url 'login' %}">Уже есть аккаунт? Войти</a></p>
+</article>
+<script>
+(function(){
+"use strict";
+const a=document.getElementById("id_password1"),b=document.getElementById("id_password2"),
+status=document.getElementById("password-match"),toggle=document.getElementById("password-visibility");
+if(!a||!b||!status||!toggle)return;
+b.setAttribute("aria-describedby","password-match");
+function update(){
+const mismatch=b.value.length>0&&a.value!==b.value;
+status.textContent=b.value.length?(mismatch?"Пароли не совпадают":"Пароли совпадают"):"";
+b.setCustomValidity(mismatch?"Пароли не совпадают":"");
+if(mismatch)b.setAttribute("aria-invalid","true");else b.removeAttribute("aria-invalid");
+}
+a.addEventListener("input",update);b.addEventListener("input",update);
+toggle.hidden=false;toggle.style.display="inline-flex";
+toggle.addEventListener("click",function(){
+const reveal=a.type==="password";a.type=b.type=reveal?"text":"password";
+toggle.setAttribute("aria-pressed",String(reveal));
+toggle.textContent=reveal?"Скрыть пароли":"Показать пароли";
+});
+update();
+})();
+</script>
+{% endblock %}
