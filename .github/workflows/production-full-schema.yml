@@ -11,6 +11,7 @@ on:
       - release/vnedrum-platform-v1
       - release/amhh-stage-readiness
       - release/mvp-readiness-v1
+      - release/mvp-s1
 permissions:
   contents: read
 jobs:
