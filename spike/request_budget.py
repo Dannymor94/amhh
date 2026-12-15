@@ -66,7 +66,7 @@ def consume(key,limit):
 # Fixed cardinality; collisions and shared NAT remain conservative limits.
 ANON_GROUPS={'signup':0,'login':1,'recovery':2,'other':3}
 ANON_WRITE_LIMITS={'signup':6,'login':10,'recovery':6,'other':10}
-ANON_BASE=2+2*BUCKETS
+ANON_BASE=2+3*BUCKETS  # reserve the legacy standalone signup bucket range
 ANON_GLOBAL_BASE=ANON_BASE+8*BUCKETS
 
 def anonymous_group(path):
