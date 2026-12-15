@@ -1,0 +1,6 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Правила и приватность</h1>
+<p>Версия: {{ admission_policy.version }}</p>
+<article class="card"><h2>Правила сообщества</h2>{{ admission_policy.rules|linebreaksbr }}</article>
+<article class="card"><h2>Уведомление об обработке данных</h2>{{ admission_policy.privacy_notice|linebreaksbr }}</article>
+{% endblock %}
