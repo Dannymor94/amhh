@@ -48,19 +48,27 @@ def signup(request):
 def invite_page(request):
     actor=actor_id(request)
     if actor is None: return denied()
-    form=InviteForm(request.POST if request.method=='POST' else None)
+    member=request.user.member
+    own_unit=member.unit if member.role=='unit_representative' else None
+    data=request.POST if request.method=='POST' else None
+    if data is not None and own_unit is not None and 'unit' not in data:
+        data=data.copy()
+        data['unit']=own_unit
+    form=InviteForm(data,initial={'unit':own_unit} if own_unit is not None else None)
+    if own_unit is not None:
+        form.fields['unit'].widget=forms.HiddenInput()
     try:
         rows=pending(actor)
         token=issue(actor,form.cleaned_data['unit']) if request.method=='POST' and form.is_valid() else None
     except InvitationLimit:
         form.add_error(None,'Достигнут лимит приглашений. Дождитесь использования или истечения действующих кодов либо окончания суточного периода.')
-        response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':None},status=429)
+        response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':None,'own_unit':own_unit},status=429)
         response['Cache-Control']='no-store'
         response['Referrer-Policy']='same-origin'
         return response
     except Rejected: return denied()
     invitation_url=request.build_absolute_uri(reverse('signup'))+'#invite='+token if token else None
-    response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token,'invitation_url':invitation_url})
+    response=render(request,'spike/invite.html',{'form':form,'rows':rows,'token':token,'invitation_url':invitation_url,'own_unit':own_unit})
     response['Referrer-Policy']='same-origin'
     return response
 
