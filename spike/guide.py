@@ -52,7 +52,7 @@ def guide(actor):
     add(ongoing,'Открыть сотрудничество','Проверьте актуальные договорённости и промежуточный прогресс.','workspace','#agreements')
     current_actions=actions[:3]
     add(not has_profile or not has_skills,'Заполнить профиль','Укажите специализацию и навыки. Видимость и рекомендации включаются отдельно по желанию.','resume_builder')
-    add(not active and not draft,'Создать потребность или предложение','Выберите направление или сначала изучите рынок.','guide','#goals')
+    add(not active and not draft,'Создать потребность или предложение','Выберите направление или сначала изучите рынок.','publication_choices')
     add(not has_watch,'Настроить уведомления по интересам','Бесплатные уведомления только внутри AM HH; можно отключить в любое время.','interests')
     add(not recovery,'Подготовить резервный код','Сохраните новый код в безопасном месте, не отправляйте его другим людям.','recovery_issue')
     return {'current_actions':current_actions,'actions':actions[:6], 'more_actions':len(actions)>6, 'has_profile':has_profile,'has_skills':has_skills,'has_recovery':recovery,
