@@ -3,7 +3,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import reverse_lazy
 from . import views, account_views, conversation_views, map_views, community_views, membership_views, inbox_views, rules_views, market_views, recovery_views, privacy_views, admin_views, finance_views, initiative_review_views, escalation_views, contact_views, moderation_views, handover_views, saved_market_views, milestone_views, learning_views, ticket_handoff_views, content_appeal_views, metric_views, budget_views, guide_views
 
-from . import recruitment_views, negotiation_views, messaging_views, resume_views, avatar_views
+from . import recruitment_views, negotiation_views, messaging_views, resume_views, avatar_views, self_registration_views
 
 urlpatterns = [
     path('me/avatar/<str:kind>/',avatar_views.edit,name='avatar_edit'),
@@ -43,7 +43,11 @@ urlpatterns = [
     path('account/privacy/',privacy_views.page,name='privacy'),
     path('operations/privacy/',privacy_views.queue,name='privacy_queue'),
     path('operations/privacy/<int:pk>/acknowledge/',privacy_views.acknowledge,name='privacy_acknowledge'),
+    path('register/',self_registration_views.signup,name='self_signup'),
     path('signup/',membership_views.signup,name='signup'),
+    path('membership/new/',self_registration_views.queue,name='registration_queue'),
+    path('membership/new/<int:pk>/',self_registration_views.review,name='registration_review'),
+    path('membership/new/<int:pk>/checked/',self_registration_views.checked,name='registration_checked'),
     path('membership/status/',membership_views.membership_status,name='membership_status'),
     path('membership/',membership_views.invite_page,name='invite'),
     path('membership/managed/',membership_views.managed,name='managed_members'),
