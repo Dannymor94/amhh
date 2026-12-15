@@ -32,7 +32,7 @@ def db_config(env,*,purpose):
         raise ImproperlyConfigured('dedicated production database and role required')
     if not DNS.fullmatch(host):
         raise ImproperlyConfigured('invalid single database endpoint')
-    if password.lower().startswith(('synthetic','change-me','changeme','placeholder','example')):
+    if password.lower().startswith(('synthetic','change-me','changeme','placeholder','example','generate')):
         raise ImproperlyConfigured('test or placeholder database credential rejected')
     sslmode=required(env,'PGSSLMODE')
     opts={'connect_timeout':5,'sslmode':sslmode,'gssencmode':'disable',
@@ -67,7 +67,7 @@ def web_config(env):
         raise ImproperlyConfigured('canonical HTTPS origin required')
     key=required(env,'AMHH_SECRET_KEY',50)
     proxy=required(env,'AMHH_PROXY_TOKEN',43)
-    if key==proxy or any(v.lower().startswith(('synthetic','django-insecure','change-me','changeme','placeholder','example')) for v in (key,proxy)):
+    if key==proxy or any(v.lower().startswith(('synthetic','django-insecure','change-me','changeme','placeholder','example','generate')) for v in (key,proxy)):
         raise ImproperlyConfigured('distinct non-placeholder service secrets required')
     return {'SECRET_KEY':key,'PRODUCTION_PROXY_TOKEN':proxy,'PRODUCTION_ORIGIN':canonical,
             'ALLOWED_HOSTS':[host],'CSRF_TRUSTED_ORIGINS':[canonical],
