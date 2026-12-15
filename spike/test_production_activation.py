@@ -1,5 +1,5 @@
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase,override_settings
 from unittest.mock import patch
 from types import SimpleNamespace
 from .production_activation import validate_records,require_real_host,ORIGIN
@@ -27,3 +27,15 @@ class ActivationTests(SimpleTestCase):
                     require_real_host(dict(self.env,**change))
         with patch('spike.production_activation.os.geteuid',return_value=1001),patch('spike.production_activation.pwd.getpwuid',return_value=SimpleNamespace(pw_name='amhh')),patch('spike.production_activation.read_root_json',side_effect=FileNotFoundError):
             with self.assertRaises(ImproperlyConfigured): require_real_host(self.env)
+
+    def test_synthetic_banner_is_default_and_policy_is_not_public(self):
+        self.assertContains(self.client.get('/login/'),'Только синтетические данные')
+        self.assertEqual(self.client.get('/rules-and-privacy/').status_code,404)
+        with override_settings(REAL_MVP=True,MVP_ADMISSION_REQUIRED=True,MVP_ADMISSION_POLICY=self.policy):
+            login=self.client.get('/login/')
+            self.assertNotContains(login,'Только синтетические данные')
+            self.assertContains(login,'Правила и приватность')
+            page=self.client.get('/rules-and-privacy/')
+            self.assertContains(page,'Synthetic rules only')
+            self.assertContains(page,'Synthetic notice only')
+            self.assertContains(self.client.get('/register/'),'Мне исполнилось 18 лет')
