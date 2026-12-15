@@ -1,0 +1,6 @@
+{% extends "spike/base.html" %}{% block content %}
+<h1>Новые участники</h1>
+<p>Пользователи уже могут работать. Проверяйте принадлежность к сообществу независимо от регистрации.</p>
+{% for item in rows %}<article class="card"><h2>{{ item.user__first_name }}</h2><p>{{ item.user__username }} · №{{ item.id }}</p><a class="button secondary" href="{% url 'registration_review' item.id %}">Открыть участника</a></article>{% empty %}<p>Новых непроверенных участников нет.</p>{% endfor %}
+{% if pager.total > 1 %}<nav class="tabs">{% if pager.previous %}<a href="?page={{ pager.previous }}">Назад</a>{% endif %}<span>{{ pager.number }} / {{ pager.total }}</span>{% if pager.next %}<a href="?page={{ pager.next }}">Далее</a>{% endif %}</nav>{% endif %}
+{% endblock %}
