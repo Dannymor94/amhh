@@ -12,9 +12,9 @@ class Member(models.Model):
     minimized_at = models.DateTimeField(null=True,blank=True)
     self_registered_at=models.DateTimeField(null=True,blank=True)
     registration_reviewed_at=models.DateTimeField(null=True,blank=True)
-    registration_policy_version=models.CharField(max_length=64,blank=True,default='')
-    registration_policy_digest=models.CharField(max_length=64,blank=True,default='')
-    registration_adult_declared=models.BooleanField(default=False)
+    registration_policy_version=models.CharField(max_length=64,blank=True,default='',db_default='')
+    registration_policy_digest=models.CharField(max_length=64,blank=True,default='',db_default='')
+    registration_adult_declared=models.BooleanField(default=False,db_default=False)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
@@ -252,9 +252,9 @@ class Invitation(models.Model):
     digest = models.CharField(max_length=64,unique=True)
     expires_at = models.DateTimeField()
     used_by = models.OneToOneField(Member,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
-    admission_version=models.CharField(max_length=64,blank=True,default='')
-    admission_digest=models.CharField(max_length=64,blank=True,default='')
-    adult_declared=models.BooleanField(default=False)
+    admission_version=models.CharField(max_length=64,blank=True,default='',db_default='')
+    admission_digest=models.CharField(max_length=64,blank=True,default='',db_default='')
+    adult_declared=models.BooleanField(default=False,db_default=False)
     admission_at=models.DateTimeField(null=True,blank=True)
 
 class MembershipDecision(models.Model):
