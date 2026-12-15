@@ -6,6 +6,7 @@ from .paging import page_rows
 
 LABELS={'finance_reviewed':'Независимо рассмотрена версия финансового отчёта','budget_proposed':'Предложен план бюджета','budget_approved':'Утверждён план бюджета','budget_rejected':'Отклонён план бюджета','budget_withdrawn':'Отозван план бюджета','ticket_auto_handoff':'Автоматическая передача при плановом отсутствии','content_appeal_reviewed':'Независимо рассмотрено ограничение модерации','ticket_handoff':'Обращение передано другому ответственному','handover_proposed':'Предложена передача полномочий','handover_accepted':'Полномочия переданы','handover_declined':'Передача отклонена','handover_cancelled':'Передача отменена','content_hidden':'Публикация или профиль скрыты','content_kept':'Жалоба на содержание рассмотрена','content_restored':'Видимость восстановлена',
     'rules_changed':'Изменение правил автоматизации',
+    'registration_reviewed':'Проверен новый участник',
     'membership_approved':'Членство подтверждено',
     'membership_rejected':'Членство отклонено',
     'membership_revoked':'Членство отозвано',
