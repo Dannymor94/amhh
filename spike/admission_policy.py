@@ -6,12 +6,14 @@ approved and retained externally; never infer legal consent from these flags.
 import hashlib,json,re
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from .services import Rejected
 
 def current():
     bundle=getattr(settings,'MVP_ADMISSION_POLICY',None)
     required=getattr(settings,'MVP_ADMISSION_REQUIRED',False)
     if bundle is None and not required: return None
+    return validate_bundle(bundle)
+
+def validate_bundle(bundle):
     if not isinstance(bundle,dict) or set(bundle)!={'version','rules','privacy_notice','age_policy'}:
         raise ImproperlyConfigured('approved admission documents missing')
     version=bundle['version']
@@ -28,6 +30,7 @@ def current():
     return {**bundle,'digest':digest}
 
 def evidence(bundle,digest=None,rules=False,notice=False,adult=False):
+    from .services import Rejected
     if bundle is None: return {}
     if digest!=bundle['digest'] or rules is not True or notice is not True or adult is not True:
         raise Rejected('admission document acknowledgement required')
