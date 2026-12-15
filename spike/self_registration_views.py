@@ -101,3 +101,11 @@ def queue(request):
     try: rows,pager=service.review_queue(actor,request.GET.get('page',1))
     except Rejected: return denied()
     return render(request,'spike/registration_queue.html',{'rows':rows,'pager':pager})
+
+@never_cache
+@require_GET
+def public_rules(request):
+    from django.conf import settings
+    from django.http import Http404
+    if not getattr(settings,'REAL_MVP',False): raise Http404
+    return render(request,'spike/public_rules.html',{'admission_policy':current()})
