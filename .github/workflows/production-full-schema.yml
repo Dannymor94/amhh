@@ -117,6 +117,9 @@ jobs:
           if AMHH_PRODUCTION_MODE=real python -c 'import spike.production_settings' > /dev/null 2>&1; then
             echo 'Real admission unexpectedly enabled'; exit 1
           fi
+          if AMHH_PRODUCTION_MODE=real-mvp python -c 'import spike.production_settings' > /dev/null 2>&1; then
+            echo 'Native admission unexpectedly enabled in CI'; exit 1
+          fi
           python -m ops.production_runtime check
           python -c 'import spike.production_wsgi'
           python -m ops.production_perimeter_probe
