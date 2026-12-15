@@ -10,6 +10,11 @@ class Member(models.Model):
     support_until = models.DateTimeField(null=True,blank=True)
     support_release=models.BooleanField(default=False)
     minimized_at = models.DateTimeField(null=True,blank=True)
+    self_registered_at=models.DateTimeField(null=True,blank=True)
+    registration_reviewed_at=models.DateTimeField(null=True,blank=True)
+    registration_policy_version=models.CharField(max_length=64,blank=True,default='')
+    registration_policy_digest=models.CharField(max_length=64,blank=True,default='')
+    registration_adult_declared=models.BooleanField(default=False)
     class Meta:
         constraints=[models.CheckConstraint(condition=models.Q(minimized_at__isnull=True)|models.Q(active=False,user__isnull=True,unit=0,role='member',support_until__isnull=True),name='minimized_member_is_inert')]
 
