@@ -17,6 +17,7 @@ STAGE_DOMAIN {
         header_up X-Forwarded-Proto https
         header_up -X-Forwarded-Host
         header_up -Authorization
+        header_up X-AMHH-Client-IP {http.request.remote.host}
         header_up X-AMHH-Proxy PROXY_TOKEN
     }
 }
