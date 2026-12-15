@@ -26,6 +26,12 @@ class RegistrationForm(UserCreationForm):
         super().__init__(*args,**kwargs)
         self.fields['username'].label='Логин'
         self.fields['username'].help_text=''
+        self.fields['password1'].max_length=1024
+        self.fields['password2'].max_length=1024
+        from django.core.validators import MaxLengthValidator
+        for key in ('password1','password2'):
+            self.fields[key].validators.append(MaxLengthValidator(1024))
+            self.fields[key].widget.attrs['maxlength']=1024
         self.fields['password1'].label='Пароль'
         self.fields['password1'].help_text='Не менее 12 символов. Не используйте слишком простой пароль.'
         self.fields['password2'].label='Повторите пароль'
