@@ -81,3 +81,17 @@ class HandoverTests(TransactionTestCase):
         self.assertEqual((self.a.role,self.b.role),('central_admin','member'))
         budget_decide(self.a.pk,plan.pk,'withdraw','Synthetic withdrawal')
         self.assertEqual(decide(self.b.pk,offer.pk,'accept',self.password).status,'accepted')
+
+    def test_self_registered_member_must_be_reviewed_before_privileged_transfer(self):
+        from .self_registration import mark_reviewed
+        self.b.self_registered_at=timezone.now()
+        self.b.save(update_fields=['self_registered_at'])
+        with self.assertRaises(Rejected): propose(self.a.pk,self.b.pk,self.password)
+        self.client.force_login(self.b.user)
+        self.assertEqual(self.client.get('/').status_code,200)
+        mark_reviewed(self.a.pk,self.b.pk)
+        row=propose(self.a.pk,self.b.pk,self.password)
+        self.b.registration_reviewed_at=None
+        self.b.save(update_fields=['registration_reviewed_at'])
+        with self.assertRaises(Rejected): decide(self.b.pk,row.pk,'accept',self.password)
+        self.assertEqual(Member.objects.get(pk=self.b.pk).role,'member')
