@@ -2,6 +2,8 @@
 from django import forms
 from django.contrib.auth import get_user_model,login
 from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.password_validation import password_validators_help_text_html
+from django.utils.html import format_html
 from django.core.exceptions import ValidationError
 from django.shortcuts import render,redirect
 from django.views.decorators.cache import never_cache
@@ -31,7 +33,8 @@ class RegistrationForm(UserCreationForm):
             self.fields[key].validators.append(MaxLengthValidator(1024))
             self.fields[key].widget.attrs['maxlength']=1024
         self.fields['password1'].label='Пароль'
-        self.fields['password1'].help_text='Не менее 12 символов. Не используйте слишком простой пароль.'
+        self.fields['password1'].help_text=format_html('{}<p>Не более 1024 символов.</p>', password_validators_help_text_html())
+        self.fields['password1'].widget.attrs['aria-describedby']='id_password1_helptext'
         self.fields['password2'].label='Повторите пароль'
         self.fields['password2'].help_text=''
         if self.policy:
