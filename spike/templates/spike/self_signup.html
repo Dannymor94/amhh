@@ -9,7 +9,11 @@
 <details class="card"><summary>Правила сообщества ({{ admission_policy.version }})</summary>{{ admission_policy.rules|linebreaksbr }}</details>
 <details class="card"><summary>Уведомление об обработке данных</summary>{{ admission_policy.privacy_notice|linebreaksbr }}</details>
 {% endif %}
-<div class="editor-field">{{ field.errors }}{{ field.label_tag }}{{ field }}{% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}</div>
+<div class="editor-field">{{ field.errors }}{{ field.label_tag }}
+{% if field.name == 'password1' and field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+{{ field }}
+{% if field.name != 'password1' and field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}
+</div>
 {% endfor %}
 <p id="password-match" role="status" aria-live="polite"></p>
 <button type="button" class="secondary" id="password-visibility" hidden aria-pressed="false">Показать пароли</button>
