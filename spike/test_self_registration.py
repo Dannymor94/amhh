@@ -22,6 +22,22 @@ class SelfRegistrationTests(TransactionTestCase):
         self.assertRedirects(response,reverse('personal_feed'))
         return Member.objects.get(user__username=self.data['username'])
 
+    def test_password_requirements_visible_before_entry(self):
+        from django.contrib.auth.password_validation import password_validators_help_texts
+        from django.utils.html import escape
+        response=self.client.get('/register/')
+        self.assertEqual(response.status_code,200)
+        html=response.content.decode(response.charset)
+        start=html.index('id="id_password1_helptext"')
+        end=html.index('id="id_password1"')
+        self.assertLess(start,end)
+        hints=html[start:end]
+        for requirement in password_validators_help_texts():
+            self.assertIn(str(escape(requirement)),hints)
+        self.assertIn('Не более 1024 символов.',hints)
+        self.assertContains(response,'aria-describedby="id_password1_helptext"')
+        self.assertEqual(html.count('id="id_password1_helptext"'),1)
+
     def test_password_mismatch_no_account_or_notice(self):
         response=self.client.post('/register/',dict(self.data,password2='Synthetic-different!42'))
         self.assertEqual(response.status_code,200)
